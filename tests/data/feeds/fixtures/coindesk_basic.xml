@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>CoinDesk</title>
+    <link>https://www.coindesk.com/</link>
+    <description>Crypto news.</description>
+    <item>
+      <title>Bitcoin spot ETFs see record $312M daily inflow led by Fidelity</title>
+      <link>https://www.coindesk.com/markets/2026/05/14/btc-etf-inflow</link>
+      <guid isPermaLink="false">cd-2026-05-14-btc-etf-inflow</guid>
+      <pubDate>Thu, 14 May 2026 09:30:00 +0000</pubDate>
+      <description>Fidelity's FBTC saw $312M of net inflows in the past 24 hours, the largest single-day haul since November 2025, according to issuer data.</description>
+    </item>
+    <item>
+      <title>Powell drops 'data-dependent' language in Senate testimony</title>
+      <link>https://www.coindesk.com/policy/2026/05/14/powell-testimony</link>
+      <guid isPermaLink="false">cd-2026-05-14-powell</guid>
+      <pubDate>Thu, 14 May 2026 11:05:00 +0000</pubDate>
+      <description>Fed Chair Jerome Powell told the Senate Banking Committee the FOMC has 'made considerable progress' toward its inflation target.</description>
+    </item>
+    <item>
+      <title>Ancient whale moves 1,200 BTC to Coinbase Prime</title>
+      <link>https://www.coindesk.com/onchain/2026/05/14/ancient-whale</link>
+      <guid isPermaLink="false">cd-2026-05-14-whale</guid>
+      <pubDate>Thu, 14 May 2026 11:22:00 +0000</pubDate>
+      <description>A wallet dormant since 2014 transferred 1,200 BTC to Coinbase Prime, on-chain trackers report.</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>CoinDesk</title>
+    <link>https://www.coindesk.com/</link>
+    <item>
+      <title>Old news from yesterday</title>
+      <link>https://www.coindesk.com/old/yesterday</link>
+      <guid isPermaLink="false">cd-old-1</guid>
+      <pubDate>Wed, 13 May 2026 09:30:00 +0000</pubDate>
+      <description>This item is 24+ hours old and should be filtered out by the 60-min max_age window.</description>
+    </item>
+    <item>
+      <title>Fresh item from 30 minutes ago</title>
+      <link>https://www.coindesk.com/fresh/today</link>
+      <guid isPermaLink="false">cd-fresh-1</guid>
+      <pubDate>Thu, 14 May 2026 11:30:00 +0000</pubDate>
+      <description>This item is well inside the 60-min window when scanned at 12:00.</description>
+    </item>
+  </channel>
+</rss>
