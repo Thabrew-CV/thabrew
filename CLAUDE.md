@@ -14,12 +14,16 @@ The name is the project. Throughout this repo, "Thabrew" refers to the entire sy
 
 ## Mission
 
-Grow $500–1000 of starting capital systematically using a hybrid architecture — two engines, three venues:
+Grow $500–1000 of starting capital systematically. The book is a **venture-style, confidence-graded** book — concentrated swings at high-conviction asymmetric setups, sized by LLM-emitted confidence (see `docs/03-risk-rules.md`), not a fixed-percent vol-targeting book.
 
-1. **Trend-following bot (50% of active capital)** — fully automated, Hyperliquid + Bybit perps only.
-2. **Event/edge engine (50% of active capital)** — venue-flexible across Hyperliquid, Bybit, and Polymarket. Two sub-strategies:
-   - **LLM event router** — Claude monitors news/social/on-chain data, decides best venue per catalyst, surfaces structured proposals to the operator on Telegram for approval.
-   - **Polymarket structural arbitrage scanner** — pure-math hunt for negative-spread mispricings, stale-price arb, cross-market inconsistencies. No LLM, no approval — risk manager approves and bot executes deterministic trades.
+Current strategy roster (see `docs/02-strategies.md` for the canonical spec):
+
+1. **Strategy 2 — LLM event router (PRIMARY).** Claude monitors news/social/on-chain data, decides the best venue per catalyst, surfaces structured proposals to the operator on Telegram for approval. Covers directional perps (Hyperliquid) **and** asymmetric Polymarket bets (the asymmetric-bets sub-strategy is a first-class router output, not a diversifier).
+2. **Strategy 3 — Polymarket structural arbitrage scanner.** Pure-math negative-spread / cross-market mispricing hunt. No LLM, no approval — risk manager approves and the bot executes deterministically. Lands with Phase 7.5.
+3. **Strategy 4 — memecoin / early-listing sniper (OPTIONAL).** Off by default (`STRATEGIES_MEMECOIN_ENABLED=false`); opt-in no earlier than Phase 9/10.
+4. **Strategy 1 — trend bot: KILLED.** Phase 2 backtests produced no edge over BTC buy-and-hold on a clean 4-year window across every variant tried (EMA20-breakout, Donchian+chandelier, tuned/no-trailing/Variant C/D). Implementation is correct — the signal has no edge. Removed from active rotation 2026-05. Full negative-result write-up in `docs/02-strategies.md → Strategy 1`.
+
+**Venues:** Hyperliquid is the **sole active crypto-perp venue**. Bybit is built + unit-tested but **DEFERRED** — derivatives geofenced from the operator's jurisdiction (Sri Lanka); dormant until `BYBIT_API_KEY` is populated (`docs/05-api-integrations.md → Bybit`). Polymarket is the third venue, integrated in Phase 7.5. Binance is **backtest-only** historical data (no keys, no funds, never a deployment venue).
 
 This is a production system, not a one-off script.
 
@@ -163,4 +167,22 @@ If a future change appears to require relaxing one of these, stop and ask the op
 
 ## Status
 
-Phase 0 — repo bootstrap. Start at `docs/07-build-phases.md` Phase 1.
+**Phase 7.6e — web-dashboard visual upgrade, in progress (2026-05).**
+
+Completed and accepted:
+
+- **Phases 1, 3 (Hyperliquid PASS / Bybit DEFERRED), 4, 5a (paper plumbing), 7 steps 1–6b** — done.
+- **Phase 2 — closed with a documented negative result.** Backtest infra complete; Strategy 1 produced no edge → KILLED (`docs/02-strategies.md`).
+- **Phase 7.6 a–c (dashboard structure) + 7.6d (`system_events` persistence)** — done; structure locked and visual contract ack'd by the operator.
+
+In flight:
+
+- **Phase 7.6e visual upgrade.** Structural work done and ack'd. The polish pass (P1 rich demo seed, P2 drawdown tile, P3 `/equity` KPI hero band, plus items 1/3/4/6/7) is **implemented and committed (`4902d08`)** but is **pending operator lock-confirmation** — treat the polish pass as not-yet-accepted until the operator signs off on the three views.
+
+Queued (do not start until the gate above clears):
+
+- Phase 7.6e operator lock-confirmation → live LLM dry-run (operator-run, needs `ANTHROPIC_API_KEY` + `TELEGRAM_*`).
+- Phase 7 step 7 — remaining feed clients (dry-run is CoinDesk-only).
+- Phase 7.5 Polymarket integration; Phase 8 venture-book paper-trade validation.
+
+See `docs/STATE.md` for the full cross-machine resume path and `docs/07-build-phases.md` for per-phase acceptance detail.
