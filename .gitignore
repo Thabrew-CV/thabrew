@@ -23,9 +23,12 @@ htmlcov/
 .tox/
 
 # Data, logs, backups (operational, not source)
-data/
-logs/
-backups/
+# Anchored to repo root with a leading slash — an unanchored `data/`
+# also matches the `src/thabrew/data/` SOURCE package and silently
+# drops it from version control. Keep these root-only.
+/data/
+/logs/
+/backups/
 *.db
 *.db-journal
 *.db-wal
