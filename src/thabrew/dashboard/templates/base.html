@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Thabrew · operator console{% endblock %}</title>
+  <!-- Tailwind via CDN. Single-operator local console; build pipeline
+       is Phase 9+ work. -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'panel': '#1c1c1f',
+            'panel-2': '#26262b',
+            'border': '#3a3a40',
+          },
+          fontFamily: {
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <!-- HTMX: hx-boost on the nav swaps the main region in place. -->
+  <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+  <!-- Phase 7.6e visual upgrade: ApexCharts for sparklines, radial
+       gauges, bar/donut/funnel charts. TradingView lightweight-charts
+       for the equity-curve centerpiece on /equity. Both via CDN per
+       the dashboard's "single-operator local console, no build
+       pipeline until Phase 9+" rule. -->
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.54.1/dist/apexcharts.min.js"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+  {% block head %}{% endblock %}
+</head>
+
+<body class="bg-zinc-950 text-zinc-100 min-h-screen font-sans antialiased">
+
+  <header class="bg-panel border-b border-border">
+    <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <span class="text-lg font-semibold tracking-tight">Thabrew</span>
+        <span class="text-xs uppercase tracking-wider text-zinc-400">
+          operator console
+        </span>
+      </div>
+      {# hx-boost intercepts these anchor clicks: fetches the target
+         URL with `HX-Request: true`, extracts the new #main-content
+         from the response and *replaces* the existing one
+         (hx-select + hx-swap=outerHTML). Pushes the new URL via the
+         History API.
+
+         WHY hx-select + outerHTML, not innerHTML: without hx-select,
+         HTMX would inject the entire response (full base.html with
+         its own header + nav) inside #main-content — duplicating
+         the nav inside the page. hx-select="#main-content" + swap
+         outerHTML extracts just the inner-content region from the
+         response and swaps it cleanly, leaving the outer header
+         alone for the OOB nav block below to update.
+
+         Full-page reload still works (refresh, direct link sharing)
+         because each tab href is a real path. #}
+      <nav id="main-nav"
+           hx-boost="true"
+           hx-target="#main-content"
+           hx-select="#main-content"
+           hx-swap="outerHTML show:window:top"
+           hx-push-url="true"
+           class="flex gap-1 sm:gap-2 text-sm">
+        {% set views = [
+          ('live', '/live', 'Live ops'),
+          ('proposals', '/proposals', 'Proposals & trades'),
+          ('equity', '/equity', 'Equity & attribution'),
+        ] %}
+        {% for key, href, label in views %}
+        <a href="{{ href }}"
+           class="px-3 py-1.5 rounded-md transition
+                  {% if active_view == key %}
+                    bg-indigo-600 text-white
+                  {% else %}
+                    text-zinc-300 hover:bg-panel-2 hover:text-white
+                  {% endif %}">
+          {{ label }}
+        </a>
+        {% endfor %}
+      </nav>
+      <div class="text-xs text-zinc-500 font-mono">
+        UTC · local: +5:30h
+      </div>
+    </div>
+  </header>
+
+  {# #main-content is the hx-boost swap target. On a tab click,
+     HTMX fetches the new view and replaces *just this region's
+     innerHTML*; the nav above the body re-renders separately via
+     hx-swap-oob in the response so the active-tab indigo highlight
+     stays in sync. #}
+  <main id="main-content" class="max-w-screen-2xl mx-auto px-4 sm:px-6 py-6">
+    {% block content %}{% endblock %}
+  </main>
+
+  {# Out-of-band nav swap: when a response includes a
+     <nav id="main-nav" hx-swap-oob="true">…</nav>, HTMX replaces the
+     header nav with this fragment. The view renderer emits one of
+     these per response so the active-tab indicator updates without
+     a full reload. #}
+  {% if hx_request %}
+  <nav id="main-nav" hx-swap-oob="true"
+       hx-boost="true"
+       hx-target="#main-content"
+       hx-select="#main-content"
+       hx-swap="outerHTML show:window:top"
+       hx-push-url="true"
+       class="flex gap-1 sm:gap-2 text-sm">
+    {% for key, href, label in [
+        ('live', '/live', 'Live ops'),
+        ('proposals', '/proposals', 'Proposals & trades'),
+        ('equity', '/equity', 'Equity & attribution'),
+    ] %}
+    <a href="{{ href }}"
+       class="px-3 py-1.5 rounded-md transition
+              {% if active_view == key %}
+                bg-indigo-600 text-white
+              {% else %}
+                text-zinc-300 hover:bg-panel-2 hover:text-white
+              {% endif %}">
+      {{ label }}
+    </a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+
+  <footer class="max-w-screen-2xl mx-auto px-4 sm:px-6 py-6 text-xs text-zinc-600">
+    {% block footer %}
+    <div>
+      thabrew dashboard ·
+      read-only · local-only ·
+      no auth (chat-id-lock on Telegram is the trust anchor)
+    </div>
+    {% endblock %}
+  </footer>
+
+</body>
+</html>

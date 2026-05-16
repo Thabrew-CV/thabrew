@@ -1,0 +1,133 @@
+{# Equity attribution — three side-by-side cards:
+     - Per-strategy donut (trend vs event vs manual)
+     - Per-venue: info card (hyperliquid only — Polymarket in 7.5)
+     - Per-confidence-tier grouped bar (wins / losses per tier)
+#}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+  <!-- Per-strategy donut -->
+  <div class="bg-panel border border-border rounded-lg p-5">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-4">
+      Per strategy
+    </h2>
+    {% if breakdowns.by_strategy %}
+      <div id="strategy-donut"></div>
+    {% else %}
+      <div class="text-sm text-zinc-500 italic">
+        No closed trades in the {{ active_window }} window.
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Per-venue: info card per operator decision (hide single-slice donut) -->
+  <div class="bg-panel border border-border rounded-lg p-5">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-4">
+      Per venue
+    </h2>
+    <div class="flex flex-col items-center justify-center text-center py-6">
+      <div class="text-3xl font-mono font-bold text-zinc-100">Hyperliquid</div>
+      <div class="text-xs text-zinc-500 mt-2 max-w-xs">
+        Only one venue is active. The per-venue attribution card
+        renders a chart once a second venue (Polymarket) lands in
+        <span class="text-zinc-400 font-mono">Phase 7.5</span>.
+      </div>
+    </div>
+  </div>
+
+  <!-- Per-confidence-tier grouped bar -->
+  <div class="bg-panel border border-border rounded-lg p-5">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-4">
+      Per confidence tier
+    </h2>
+    {% if breakdowns.by_confidence_tier and breakdowns.by_confidence_tier | sum(attribute='win_count') + breakdowns.by_confidence_tier | sum(attribute='loss_count') > 0 %}
+      <div id="confidence-tier-bar"></div>
+    {% else %}
+      <div class="text-sm text-zinc-500 italic">
+        No event-signal-driven closed trades in the {{ active_window }} window.
+      </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<script id="equity-breakdowns-data" type="application/json">
+{{ breakdowns_data | tojson | safe }}
+</script>
+
+<script>
+(function () {
+  const data = JSON.parse(document.getElementById('equity-breakdowns-data').textContent);
+  if (typeof ApexCharts === 'undefined') return;
+
+  // Per-strategy donut.
+  if (data.strategies.length > 0) {
+    new ApexCharts(document.querySelector('#strategy-donut'), {
+      chart: { type: 'donut', height: 260, foreColor: '#a1a1aa' },
+      series: data.strategies.map(s => s.count),
+      labels: data.strategies.map(s => s.name),
+      colors: ['#6366f1', '#10b981', '#94a3b8', '#f59e0b'],
+      stroke: { width: 0 },
+      legend: {
+        position: 'bottom',
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        labels: { colors: '#d4d4d8' },
+      },
+      dataLabels: {
+        formatter: function (val, opts) {
+          return data.strategies[opts.seriesIndex].count + ' trades';
+        },
+        style: { fontSize: '11px' },
+      },
+      plotOptions: {
+        pie: {
+          donut: {
+            size: '60%',
+            labels: {
+              show: true,
+              total: {
+                show: true,
+                label: 'Trades',
+                color: '#a1a1aa',
+                fontSize: '11px',
+                formatter: function (w) {
+                  return w.globals.seriesTotals.reduce((a, b) => a + b, 0);
+                },
+              },
+            },
+          },
+        },
+      },
+      tooltip: { theme: 'dark' },
+    }).render();
+  }
+
+  // Per-confidence-tier grouped bar.
+  const hasTierData = data.tiers.some(t => t.wins + t.losses > 0);
+  if (hasTierData) {
+    new ApexCharts(document.querySelector('#confidence-tier-bar'), {
+      chart: { type: 'bar', height: 260, stacked: false, toolbar: { show: false }, foreColor: '#a1a1aa' },
+      series: [
+        { name: 'Wins', data: data.tiers.map(t => t.wins) },
+        { name: 'Losses', data: data.tiers.map(t => t.losses) },
+      ],
+      colors: ['#10b981', '#f43f5e'],
+      plotOptions: { bar: { columnWidth: '55%', borderRadius: 2 } },
+      xaxis: {
+        categories: data.tiers.map(t => t.label),
+        labels: { style: { colors: '#71717a', fontFamily: 'ui-monospace, monospace' } },
+        axisBorder: { show: false },
+        axisTicks: { show: false },
+      },
+      yaxis: { labels: { style: { colors: '#71717a' } } },
+      grid: { borderColor: '#27272a' },
+      legend: {
+        position: 'top',
+        horizontalAlign: 'right',
+        labels: { colors: '#d4d4d8' },
+      },
+      dataLabels: { enabled: false },
+      tooltip: { theme: 'dark' },
+    }).render();
+  }
+})();
+</script>

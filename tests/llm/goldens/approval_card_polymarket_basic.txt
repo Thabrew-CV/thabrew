@@ -1,0 +1,17 @@
+🎯 Asymmetric Bet — fed-cuts-june-2026 YES (Polymarket)
+Confidence: 0.90 → 25% tier (clamped to $100 per-position cap)
+Catalyst: Powell dovish testimony + soft CPI + Treasury yields rolling over.
+Thesis: Polymarket 'Fed cuts June' YES resolves to $1.00.
+Max entry: $0.15/share
+Target exit: $0.40/share (~$0.25/share upside) or hold to resolution
+Position: $100 ≈ 666 shares at $0.15
+Horizon: ~864h
+Worst case: -$100 if YES loses
+
+Risk flags:
+  - assumes_no_fomc_schedule_change
+Lineage (feed item ids): gamma-1, cd-1
+
+⚠ Polymarket execution lands in Phase 7.5 — approval will be logged but the dispatcher rejects polymarket venue until then.
+
+[ Approve ] [ Reject ] [ Snooze 30m ]

@@ -1,0 +1,84 @@
+{# Proposal funnel — ApexCharts horizontal stepped bar.
+
+   Five steps, descending width:
+     LLM emitted → Surfaced → Approved → Executed → Closed.
+
+   Each bar is labelled with the absolute count + the % retained
+   from the previous step so the operator sees both the count and
+   the drop rate at a glance.
+#}
+<div class="bg-panel border border-border rounded-lg p-5">
+  <div class="flex items-center justify-between mb-4">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400">
+      Proposal funnel
+    </h2>
+    <span class="text-xs text-zinc-500 font-mono">window: {{ funnel.window_label }}</span>
+  </div>
+
+  <div id="proposal-funnel-chart"></div>
+</div>
+
+<script id="proposal-funnel-data" type="application/json">
+{{ {"steps": funnel_steps} | tojson | safe }}
+</script>
+
+<script>
+(function () {
+  const data = JSON.parse(document.getElementById('proposal-funnel-data').textContent);
+  if (typeof ApexCharts === 'undefined') return;
+
+  const steps = data.steps;
+  const counts = steps.map(s => s.count);
+  const names = steps.map(s => s.name);
+
+  // Pre-compute drop-rate labels: "12 (-25% from prior)".
+  const dataLabels = counts.map((n, i) => {
+    if (i === 0) return String(n);
+    const prior = counts[i - 1];
+    if (prior === 0) return String(n);
+    const pct = Math.round((n / prior) * 100);
+    return `${n}  (${pct}% kept)`;
+  });
+
+  // Indigo→purple gradient across the steps so the funnel reads visually.
+  const colors = ['#6366f1', '#7c3aed', '#9333ea', '#a855f7', '#c084fc'];
+
+  new ApexCharts(document.querySelector('#proposal-funnel-chart'), {
+    chart: {
+      type: 'bar',
+      height: 260,
+      toolbar: { show: false },
+      foreColor: '#a1a1aa',
+    },
+    series: [{ name: 'count', data: counts }],
+    plotOptions: {
+      bar: {
+        horizontal: true,
+        barHeight: '70%',
+        distributed: true,
+        dataLabels: { position: 'center' },
+      },
+    },
+    colors: colors,
+    legend: { show: false },
+    xaxis: {
+      categories: names,
+      labels: { style: { colors: '#71717a' } },
+      axisBorder: { show: false },
+      axisTicks: { show: false },
+    },
+    yaxis: {
+      labels: { style: { colors: '#d4d4d8', fontSize: '12px' } },
+    },
+    dataLabels: {
+      enabled: true,
+      formatter: function (val, opts) {
+        return dataLabels[opts.dataPointIndex];
+      },
+      style: { colors: ['#fafafa'], fontSize: '12px', fontWeight: 600 },
+    },
+    grid: { borderColor: '#27272a' },
+    tooltip: { theme: 'dark' },
+  }).render();
+})();
+</script>

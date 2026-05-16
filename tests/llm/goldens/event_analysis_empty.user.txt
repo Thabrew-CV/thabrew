@@ -1,0 +1,17 @@
+# Context
+Account equity (combined, USD): 1,000.00
+
+## Open positions
+(none)
+
+## Closed trades (last 24h)
+(none)
+
+## Available Polymarket markets (asymmetric-bet candidates)
+(none surfaced this scan)
+
+# Items to evaluate
+(none — emit an empty proposals list)
+
+# Task
+Evaluate the items above. For each tradeable setup at confidence >= 0.60, emit one proposal via `propose_trades`. Skip silently when no setup meets the bar — do not pad the response. Max 3 proposals.

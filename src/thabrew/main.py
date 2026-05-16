@@ -1,0 +1,788 @@
+"""Thabrew main entry point — Phase 5 paper-mode runtime.
+
+**Current state:** Phase 5 paper-trade-live composed runtime.
+
+Working subcommands today:
+
+    python -m thabrew.main --version
+    python -m thabrew.main --validate-config
+    python -m thabrew.main --mode paper
+
+`--mode live` remains gated behind Phase 6 (tiny live) acceptance and
+refuses with a structured pointer to that phase's deliverables.
+
+`--mode paper` composes the full runtime: scanner → risk → order_manager
+→ PaperClient (with simulated fills against live HL mid + the
+backtest-aligned slippage parameter), plus reconciliation, drawdown-halt
+orchestrator, telegram bot polling, and the hourly heartbeat — all in a
+single asyncio.TaskGroup with graceful SIGINT/SIGTERM shutdown.
+
+Strategy 1 is currently deferred (`docs/02-strategies.md`), so the
+scanner emits zero signals at runtime; the plumbing is exercised via
+`thabrew.scripts.inject_test_signal`. Phase 5b runs the 14-day acceptance
+trial when a successor strategy passes Phase 2.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import signal as _signal
+import subprocess
+import sys
+from typing import TYPE_CHECKING, Any
+
+import click
+
+from thabrew import __version__
+from thabrew.config import configure_logging, get_logger, get_settings
+
+if TYPE_CHECKING:
+    from thabrew.execution.protocol import ExchangeClient
+    from thabrew.monitoring.telegram_bot import TelegramBot
+
+
+_PHASE_5_DOC = "docs/07-build-phases.md -> Phase 5 (paper trade live, weeks 5-6)"
+_PHASE_6_DOC = "docs/07-build-phases.md -> Phase 6 (tiny live on crypto perps, weeks 7-8)"
+
+# Operator-safety ceiling on the LLM daily budget. A misconfigured .env
+# (e.g. `ANTHROPIC_DAILY_BUDGET_USD=5000`) shouldn't be able to drain
+# the operator's Anthropic balance silently — the runtime refuses to
+# start above this. The Phase-7 spec budget is $5/day; $100 leaves
+# generous headroom for ad-hoc analysis weeks without sliding into
+# "how did we spend $500" territory.
+_LLM_BUDGET_HARD_CEILING_USD = 100.0
+
+
+def _guard_llm_budget_ceiling(settings, log) -> None:
+    """Refuse to start when the LLM daily-budget setting exceeds the
+    operator-safety ceiling. Also surface the active cap + spend
+    bands to the operational log so a misconfigured value is loud.
+    """
+    cap = settings.anthropic_daily_budget_usd
+    if cap <= 0:
+        raise RuntimeError(
+            f"anthropic_daily_budget_usd must be > 0, got {cap!r}"
+        )
+    if cap > _LLM_BUDGET_HARD_CEILING_USD:
+        raise RuntimeError(
+            f"anthropic_daily_budget_usd={cap!r} exceeds the "
+            f"${_LLM_BUDGET_HARD_CEILING_USD:.0f} operator-safety ceiling. "
+            f"If this is intentional, raise _LLM_BUDGET_HARD_CEILING_USD "
+            f"in src/thabrew/main.py and document why."
+        )
+    alert_at = cap * settings.llm_alert_threshold_pct
+    halt_at = cap * settings.llm_halt_threshold_multiplier
+    log.info(
+        "llm_budget_active daily_cap_usd=%.2f "
+        "alert_at=$%.2f over_at=$%.2f halt_at=$%.2f "
+        "primary=%s fallback=%s",
+        cap, alert_at, cap, halt_at,
+        settings.llm_primary_model, settings.llm_fallback_model,
+    )
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Live-wire stubs preserved for symbol parity. Each delegates to the
+# composed runtime when called from --mode paper; tests asserting these
+# functions exist still pass. The composed loop is the real implementation;
+# the per-task wrappers here are convenience kickoffs that future code
+# (e.g. integration tests, ad-hoc scripts) may use.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+async def run_scanner_dispatcher_loop(*, trade_loop) -> None:
+    """Run the scanner→dispatcher→risk→order_manager pipeline."""
+    await trade_loop.run()
+
+
+async def run_risk_to_order_manager(*, trade_loop) -> None:
+    """Alias for the trade loop — the risk→order_manager wire is part of it."""
+    await trade_loop.run()
+
+
+async def run_reconciliation_tick(loop) -> None:
+    """Run the reconciliation loop."""
+    await loop.run()
+
+
+async def run_telegram_polling(bot) -> None:
+    """Run the Telegram bot's long-poll loop."""
+    await bot.run()
+
+
+async def run_heartbeat(heartbeat) -> None:
+    """Run the hourly heartbeat DM task."""
+    await heartbeat.run()
+
+
+async def run_drawdown_halt_orchestrator(*, orchestrator) -> None:
+    """Run the drawdown-halt orchestrator."""
+    await orchestrator.run()
+
+
+async def run_main_loop(
+    *,
+    clients: dict[str, ExchangeClient],
+    bot: TelegramBot | None,
+) -> None:
+    """Compose the Phase-5 runtime under one TaskGroup.
+
+    Caller pre-builds:
+      - `clients`: `{venue: ExchangeClient}` — PaperClient in paper mode.
+      - `bot`: optional `TelegramBot`. If None, the telegram/heartbeat tasks
+        are skipped (used by tests + headless paper runs without credentials).
+
+    Wiring detail lives in `_compose_runtime` below — kept separate so the
+    composed object graph is testable without spinning the TaskGroup.
+    """
+    # Late imports — these modules pull in the SDK, DB, etc. We don't want
+    # `--version` or `--validate-config` to pay that import cost.
+    from thabrew.runtime import (
+        DrawdownHaltOrchestrator,
+        PaperBracketWatcher,
+        TradeLoop,
+        VenueDispatcher,
+    )
+
+    if not clients:
+        raise RuntimeError("run_main_loop requires at least one ExchangeClient")
+
+    runtime = _RuntimeHandle(
+        clients=clients,
+        bot=bot,
+    )
+    await runtime.start_and_run(
+        DrawdownHaltOrchestrator=DrawdownHaltOrchestrator,
+        PaperBracketWatcher=PaperBracketWatcher,
+        TradeLoop=TradeLoop,
+        VenueDispatcher=VenueDispatcher,
+    )
+
+
+class _RuntimeHandle:
+    """Holds the composed asyncio.TaskGroup wiring for `--mode paper`.
+
+    Pulled into a class so signal handlers can call `.request_stop()`
+    without reaching into closure scopes.
+    """
+
+    def __init__(
+        self,
+        *,
+        clients: dict[str, ExchangeClient],
+        bot: TelegramBot | None,
+    ) -> None:
+        self._clients = clients
+        self._bot = bot
+        self._stoppers: list = []
+        self._log = get_logger("thabrew.main")
+
+    def request_stop(self) -> None:
+        """Ask every long-running task to drain. Called from SIGINT/SIGTERM."""
+        self._log.info("runtime_stop_requested")
+        for s in self._stoppers:
+            try:
+                s()
+            except Exception as exc:  # pragma: no cover
+                self._log.error("runtime_stopper_failed err=%s", exc)
+
+    async def start_and_run(
+        self,
+        *,
+        DrawdownHaltOrchestrator,
+        PaperBracketWatcher,
+        TradeLoop,
+        VenueDispatcher,
+    ) -> None:
+        from thabrew.execution.order_manager import OrderManager
+        from thabrew.execution.paper_client import PaperClient
+        from thabrew.execution.reconciliation import ReconciliationLoop
+        from thabrew.storage.db import session_scope
+
+        settings = get_settings()
+        # Build OrderManagers (paper=True for every venue in paper mode).
+        order_managers: dict[str, OrderManager] = {}
+        paper_clients: list[PaperClient] = []
+        for venue, client in self._clients.items():
+            paper_mode = isinstance(client, PaperClient)
+            om = OrderManager(
+                client=client,
+                session_factory=session_scope,
+                paper=paper_mode,
+            )
+            order_managers[venue] = om
+            if paper_mode:
+                paper_clients.append(client)
+
+        dispatcher = VenueDispatcher(order_managers=order_managers)
+        venues = sorted(self._clients)
+
+        trade_loop = TradeLoop(
+            dispatcher=dispatcher,
+            session_factory=session_scope,
+            venues=venues,
+        )
+        reconcile = ReconciliationLoop(
+            clients=self._clients,
+            session_factory=session_scope,
+            paper=dispatcher.paper,
+        )
+        watchers: list[PaperBracketWatcher] = []
+        if dispatcher.paper:
+            for pc in paper_clients:
+                # Pick the OrderManager that owns this client. There is
+                # exactly one per venue, and PaperClient.venue gives the
+                # routing key.
+                om = order_managers[pc.venue]
+                watchers.append(
+                    PaperBracketWatcher(
+                        paper_client=pc,
+                        order_manager=om,
+                        poll_seconds=settings.paper_bracket_poll_seconds,
+                    )
+                )
+        drawdown = DrawdownHaltOrchestrator(
+            order_managers=order_managers,
+            session_factory=session_scope,
+            paper=dispatcher.paper,
+        )
+
+        # ── Phase 7 step 6b: event scanner integration ─────────────────
+        # Scanner is opt-in. We require:
+        #   - ANTHROPIC_API_KEY (without it, no LLM, no point)
+        #   - Telegram bot (without it, no path for the operator to
+        #     approve the proposals the scanner emits)
+        # The budget ceiling guard runs FIRST so a misconfigured .env
+        # (e.g. $5000/day) fails fast before any SDK is constructed.
+        scanner = None
+        if (
+            _secret_present(settings.anthropic_api_key)
+            and self._bot is not None
+        ):
+            _guard_llm_budget_ceiling(settings, self._log)
+            scanner = await self._build_event_scanner(
+                settings=settings,
+                dispatcher=dispatcher,
+                paper_clients=paper_clients,
+            )
+        else:
+            self._log.info(
+                "event_scanner_disabled "
+                "anthropic_key_present=%s telegram_configured=%s",
+                _secret_present(settings.anthropic_api_key),
+                self._bot is not None,
+            )
+
+        # Register stoppers for signal-driven shutdown.
+        self._stoppers = [
+            trade_loop.request_stop,
+            reconcile.request_stop,
+            drawdown.request_stop,
+            *(w.request_stop for w in watchers),
+        ]
+        if self._bot is not None:
+            self._stoppers.append(self._bot.request_stop)
+        if scanner is not None:
+            self._stoppers.append(scanner.request_stop)
+
+        self._log.info(
+            "runtime_starting venues=%s paper=%s telegram=%s scanner=%s",
+            venues, dispatcher.paper, self._bot is not None,
+            scanner is not None,
+        )
+
+        # Read starting equity from the first paper client (best-effort)
+        # so the scanner has prompt-context numbers without a separate
+        # provider hop. The risk manager always re-reads live state via
+        # the account_state_provider.
+        start_equity = 1.0
+        if paper_clients:
+            try:
+                bal = await paper_clients[0].get_balance()
+                if bal.equity > 0:
+                    start_equity = float(bal.equity)
+            except Exception:
+                pass
+
+        scanner_seen_ids: set[str] = set()
+
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(trade_loop.run(), name="trade_loop")
+            tg.create_task(reconcile.run(), name="reconciliation")
+            tg.create_task(drawdown.run(), name="drawdown_orchestrator")
+            for w in watchers:
+                tg.create_task(w.run(), name=f"paper_watcher:{w._client.venue}")
+            if self._bot is not None:
+                tg.create_task(self._bot.run(), name="telegram_bot")
+            if scanner is not None:
+                tg.create_task(
+                    scanner.run(
+                        seen_ids=scanner_seen_ids,
+                        account_equity_usd=start_equity,
+                    ),
+                    name="event_scanner",
+                )
+
+        self._log.info("runtime_stopped_cleanly")
+
+    # ── Phase 7 step 6b helpers ────────────────────────────────────────────
+
+    async def _build_event_scanner(
+        self,
+        *,
+        settings,
+        dispatcher,
+        paper_clients,
+    ):
+        """Compose the LLM client, feeds, account-state provider, current-
+        price provider, ApprovalManager, ApprovalOrchestrator, and
+        EventScanner — and attach the ApprovalManager to the bot so its
+        callback handler routes through the same instance the
+        orchestrator holds.
+
+        Returns the constructed scanner. None of this side-effects the
+        TaskGroup; the caller spawns scanner.run() as a task.
+        """
+        from thabrew.data.feeds.coindesk import CoinDeskRSSFeed
+        from thabrew.data.hyperliquid_client import HyperliquidReadClient
+        from thabrew.llm.client import LLMClient
+        from thabrew.llm.schemas import LLMProposal
+        from thabrew.monitoring.approval import ApprovalManager
+        from thabrew.runtime.account_state import (
+            build_account_state,
+            load_volume_context,
+        )
+        from thabrew.runtime.approval_orchestrator import ApprovalOrchestrator
+        from thabrew.storage.db import session_scope
+        from thabrew.storage.schemas import ProposedOrder
+        from thabrew.strategies.event_scanner import EventScanner
+
+        assert self._bot is not None  # gated upstream
+        assert settings.anthropic_api_key is not None  # gated upstream
+        api_key = settings.anthropic_api_key.get_secret_value()
+
+        # AlertRouter alert callback: route LLM budget alerts through
+        # the bot's alerts channel.
+        async def llm_alert(event: str, payload: dict) -> None:
+            from thabrew.monitoring.alerts import AlertLevel
+            text = f"{event}: " + ", ".join(
+                f"{k}={v}" for k, v in payload.items()
+            )
+            try:
+                # AlertRouter API is `notify(message, *, level, key)`.
+                # The `llm_budget*` key prefix triggers a `kind="budget"`
+                # row in `system_events` (Phase 7.6d).
+                await self._bot.alerts.notify(  # type: ignore[union-attr]
+                    text, level=AlertLevel.WARNING, key=event,
+                )
+            except RuntimeError:
+                # Bot not yet started; log + drop.
+                self._log.warning("llm_alert_pre_bot event=%s text=%s", event, text)
+
+        llm_client = LLMClient(
+            api_key=api_key,
+            session_factory=session_scope,
+            primary_model=settings.llm_primary_model,
+            fallback_model=settings.llm_fallback_model,
+            daily_budget_usd=settings.anthropic_daily_budget_usd,
+            alert_threshold_pct=settings.llm_alert_threshold_pct,
+            halt_threshold_multiplier=settings.llm_halt_threshold_multiplier,
+            alert=llm_alert,
+        )
+
+        # Read client: always mainnet info per the Phase-5 architectural
+        # fix (HyperliquidReadClient ignores the testnet flag).
+        read_client = HyperliquidReadClient(
+            testnet=settings.hyperliquid_testnet,
+        )
+
+        async def current_price_provider(
+            proposal: LLMProposal,
+        ) -> float | None:
+            """Mid for the proposal's symbol. Perp venues only; for
+            polymarket the share-price provider lands in Phase 7.5."""
+            if proposal.venue not in ("hyperliquid", "bybit"):
+                return None
+            try:
+                mids = await read_client.fetch_mid_prices(
+                    symbols=[proposal.symbol_or_market],
+                )
+            except Exception as exc:
+                self._log.warning(
+                    "current_price_provider_failed symbol=%s err=%s",
+                    proposal.symbol_or_market, exc,
+                )
+                return None
+            return mids.get(proposal.symbol_or_market)
+
+        # Pick the paper client to use for AccountState assembly. Single-
+        # client paper mode is the common case; multi-venue paper would
+        # route per-venue (Phase 7.5+ when Polymarket execution lands).
+        paper_client = paper_clients[0] if paper_clients else None
+
+        async def account_state_provider(
+            proposed: ProposedOrder,
+        ) -> Any:
+            """Build the AccountState for the risk pre-check (and the
+            APPROVED re-check). Pulls market volume from the universe-
+            snapshot table, same as TradeLoop. Returns None when the
+            paper client isn't wired (live mode would supply a real
+            client; not in scope for step 6b)."""
+            if paper_client is None:
+                return None
+            vol_24h, vol_1h = await load_volume_context(
+                session_scope, venue=proposed.venue, symbol=proposed.symbol,
+            )
+            try:
+                return await build_account_state(
+                    client=paper_client,
+                    session_factory=session_scope,
+                    market_24h_volume_usd=vol_24h,
+                    market_last_hour_volume_usd=vol_1h,
+                    paper=True,
+                )
+            except Exception as exc:
+                self._log.warning(
+                    "account_state_provider_failed venue=%s symbol=%s err=%s",
+                    proposed.venue, proposed.symbol, exc,
+                )
+                return None
+
+        # Build the shared ApprovalManager BEFORE the bot so the
+        # orchestrator and the bot reference the same instance. The
+        # AM's sender binds to the bot's lazy send_approval_message —
+        # safe to call even before bot.start() since the AM only sends
+        # when .submit() is invoked (which happens after the scanner is
+        # up).
+        approval_manager = ApprovalManager(
+            sender=self._bot.send_approval_message,
+        )
+        # Wire the AM into the bot so its callback handler dispatches
+        # to the SAME instance the orchestrator submitted into.
+        self._bot._approvals = approval_manager
+
+        orchestrator = ApprovalOrchestrator(
+            approval_manager=approval_manager,
+            dispatcher=dispatcher,
+            account_state_provider=account_state_provider,
+            current_price_provider=current_price_provider,
+            session_factory=session_scope,
+            alert=llm_alert,
+        )
+
+        feeds = [CoinDeskRSSFeed()]
+        scanner = EventScanner(
+            feeds=feeds,
+            llm_client=llm_client,
+            account_state_provider=account_state_provider,
+            current_price_provider=current_price_provider,
+            approval_submit=orchestrator.submit,
+            session_factory=session_scope,
+        )
+        return scanner
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Working subcommand: --version
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def _git_short_hash() -> str | None:
+    """Return the current git short hash, or None if not in a git repo."""
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True, text=True, timeout=2.0, check=False,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    out = result.stdout.strip()
+    return out or None
+
+
+def render_version() -> str:
+    short = _git_short_hash()
+    suffix = f" ({short})" if short else " (no git repo)"
+    return f"thabrew {__version__}{suffix}"
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Working subcommand: --validate-config
+# ────────────────────────────────────────────────────────────────────────────
+
+
+_HEX_PRIVATE_KEY_LEN = 66    # 0x + 64 hex
+_HEX_ADDRESS_LEN = 42        # 0x + 40 hex
+
+
+def _is_hex(s: str, expected_len: int) -> bool:
+    if not s.startswith("0x") or len(s) != expected_len:
+        return False
+    body = s[2:]
+    try:
+        int(body, 16)
+    except ValueError:
+        return False
+    return True
+
+
+def _secret_present(secret) -> bool:
+    """A SecretStr is "present" only when its inner value is non-empty.
+    pydantic-settings reads `KEY=` in .env as `SecretStr("")`, not None,
+    so the simpler `is not None` check would wrongly flag empty values as
+    configured."""
+    if secret is None:
+        return False
+    return bool(secret.get_secret_value())
+
+
+def validate_config() -> tuple[bool, list[str], list[str]]:
+    """Validate environment configuration.
+
+    Returns `(passed, configured_venues, failures)`.
+    A venue is "configured" if its required credentials are non-empty.
+    `failures` lists any malformed values *for configured venues*.
+    """
+    settings = get_settings()
+    failures: list[str] = []
+    configured: list[str] = []
+
+    # Hyperliquid: configured if either private key or main address is set.
+    hl_pk = settings.hyperliquid_private_key
+    hl_addr = settings.hyperliquid_main_address
+    if _secret_present(hl_pk) or hl_addr:
+        configured.append("hyperliquid")
+        if not _secret_present(hl_pk):
+            failures.append("HYPERLIQUID_MAIN_ADDRESS set but HYPERLIQUID_PRIVATE_KEY missing")
+        else:
+            pk_str = hl_pk.get_secret_value()
+            if not _is_hex(pk_str, _HEX_PRIVATE_KEY_LEN):
+                failures.append(
+                    f"HYPERLIQUID_PRIVATE_KEY malformed: expected 0x + 64 hex chars, "
+                    f"got len={len(pk_str)}"
+                )
+        if not hl_addr:
+            failures.append("HYPERLIQUID_PRIVATE_KEY set but HYPERLIQUID_MAIN_ADDRESS missing")
+        elif not _is_hex(hl_addr, _HEX_ADDRESS_LEN):
+            failures.append(
+                f"HYPERLIQUID_MAIN_ADDRESS malformed: expected 0x + 40 hex chars, "
+                f"got len={len(hl_addr)}"
+            )
+
+    # Bybit: configured if either key or secret is set; both required.
+    if _secret_present(settings.bybit_api_key) or _secret_present(settings.bybit_api_secret):
+        configured.append("bybit")
+        if not _secret_present(settings.bybit_api_key):
+            failures.append("BYBIT_API_SECRET set but BYBIT_API_KEY missing")
+        if not _secret_present(settings.bybit_api_secret):
+            failures.append("BYBIT_API_KEY set but BYBIT_API_SECRET missing")
+
+    # Telegram: configured if either token or chat is set; both required.
+    if _secret_present(settings.telegram_bot_token) or settings.telegram_chat_id:
+        configured.append("telegram")
+        if not _secret_present(settings.telegram_bot_token):
+            failures.append("TELEGRAM_CHAT_ID set but TELEGRAM_BOT_TOKEN missing")
+        if not settings.telegram_chat_id:
+            failures.append("TELEGRAM_BOT_TOKEN set but TELEGRAM_CHAT_ID missing")
+        else:
+            try:
+                int(settings.telegram_chat_id)
+            except ValueError:
+                failures.append(
+                    f"TELEGRAM_CHAT_ID must be numeric, got {settings.telegram_chat_id!r}"
+                )
+
+    # Database URL must use the aiosqlite (or future async) driver.
+    if not settings.database_url:
+        failures.append("DATABASE_URL is empty")
+    elif "sqlite+aiosqlite" not in settings.database_url and "postgresql+asyncpg" not in settings.database_url:
+        failures.append(
+            f"DATABASE_URL uses non-async driver: {settings.database_url!r}. "
+            "Use sqlite+aiosqlite:/// or postgresql+asyncpg://."
+        )
+
+    # Trading mode sanity.
+    if settings.trading_mode not in ("paper", "live"):
+        failures.append(
+            f"TRADING_MODE must be 'paper' or 'live', got {settings.trading_mode!r}"
+        )
+
+    return (len(failures) == 0, configured, failures)
+
+
+def render_validate_config_report() -> tuple[bool, str]:
+    """Run validate_config and format a human report. Returns (ok, text)."""
+    ok, configured, failures = validate_config()
+    lines = ["thabrew config validation"]
+    lines.append(f"  configured venues: {', '.join(configured) if configured else '(none)'}")
+    if failures:
+        lines.append("  failures:")
+        for f in failures:
+            lines.append(f"    - {f}")
+    else:
+        lines.append("  failures: (none)")
+    lines.append("")
+    lines.append("PASS" if ok else "FAIL")
+    return ok, "\n".join(lines)
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Paper-mode bootstrap. Builds the runtime object graph from settings.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+async def _run_paper_mode() -> None:
+    """Compose the paper-mode runtime and drive it under SIGINT/SIGTERM."""
+    from thabrew.data.hyperliquid_client import HyperliquidReadClient
+    from thabrew.execution.paper_client import PaperClient
+    from thabrew.storage.db import create_engine, dispose_engine, session_scope
+
+    settings = get_settings()
+    configure_logging("main", log_dir=settings.log_dir, level=settings.log_level)
+    log = get_logger("thabrew.main")
+
+    create_engine(settings.database_url)
+    try:
+        read_client = HyperliquidReadClient(testnet=settings.hyperliquid_testnet)
+        paper_client = PaperClient(
+            mid_provider=read_client,
+            session_factory=session_scope,
+            starting_equity_usd=settings.paper_starting_equity_usd,
+            slippage_bps=settings.paper_slippage_bps,
+        )
+        await paper_client.rehydrate_from_db()
+
+        clients: dict = {"hyperliquid": paper_client}
+        # Phase 5 ships without Telegram wiring on by default — the bot/
+        # heartbeat tasks integrate cleanly but require the operator's
+        # credentials in `.env`. When TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
+        # are both populated we wire them; otherwise the paper loop runs
+        # headless (acceptable for the plumbing pass).
+        bot = None
+        if _secret_present(settings.telegram_bot_token) and settings.telegram_chat_id:
+            from thabrew.monitoring.telegram_bot import (
+                TelegramBot,
+                TelegramBotConfig,
+            )
+            # TelegramBot constructs its own AlertRouter at start() when
+            # we don't pass one — internal router wires its `send_text`
+            # bound method as the Telegram sender. We do NOT pre-build an
+            # AlertRouter here because it would need a Telegram-bound
+            # `send` callable that doesn't exist until the bot starts.
+            # The internally-constructed router is what `self._bot.alerts`
+            # exposes after start(); Phase 7.6d will get a session_factory
+            # plumbed in via a follow-up (kept off this paper bootstrap to
+            # avoid leaking writes from headless paper runs).
+            cfg = TelegramBotConfig.from_settings(settings)
+            bot = TelegramBot(
+                config=cfg,
+                session_factory=session_scope,
+            )
+            log.info("telegram_bot_configured chat=%s", settings.telegram_chat_id)
+        else:
+            log.info(
+                "telegram_bot_disabled — TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID unset"
+            )
+
+        # Wire signal handlers so Ctrl+C drains the TaskGroup cleanly.
+        # The handle is constructed by run_main_loop() — we need a forward
+        # ref. Do this via a small adapter.
+        loop = asyncio.get_running_loop()
+        stop_event = asyncio.Event()
+
+        def _on_signal(sig: int) -> None:
+            log.info("signal_received signum=%s", sig)
+            stop_event.set()
+
+        for sig_name in ("SIGINT", "SIGTERM"):
+            sig = getattr(_signal, sig_name, None)
+            if sig is None:
+                continue
+            # Windows + ProactorEventLoop doesn't support add_signal_handler
+            # for SIGTERM. We fall back to letting KeyboardInterrupt propagate,
+            # which the task group will surface.
+            with contextlib.suppress(NotImplementedError, RuntimeError):
+                loop.add_signal_handler(sig, _on_signal, int(sig))
+
+        # Race the runtime against the stop signal. The runtime's stoppers
+        # are wired inside run_main_loop; we trigger a request_stop on the
+        # whole object graph by passing a wrapper that exposes the handle.
+        runtime_task = asyncio.create_task(
+            run_main_loop(clients=clients, bot=bot),
+            name="thabrew_main_runtime",
+        )
+        stop_wait_task = asyncio.create_task(
+            stop_event.wait(), name="thabrew_main_stop_wait",
+        )
+        await asyncio.wait(
+            {runtime_task, stop_wait_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if stop_event.is_set() and not runtime_task.done():
+            # Cancel — the TaskGroup will surface as CancelledError /
+            # ExceptionGroup of CancelledErrors. Both are expected on
+            # graceful shutdown.
+            runtime_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, BaseExceptionGroup):
+                await runtime_task
+        if not stop_wait_task.done():
+            stop_wait_task.cancel()
+        # If the runtime task finished first (e.g. crash), re-raise.
+        if runtime_task.done() and runtime_task.exception() is not None:
+            raise runtime_task.exception()  # type: ignore[misc]
+    finally:
+        await dispose_engine()
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# CLI
+# ────────────────────────────────────────────────────────────────────────────
+
+
+@click.command()
+@click.option(
+    "--version", "show_version", is_flag=True, default=False,
+    help="Print package version + git short hash and exit.",
+)
+@click.option(
+    "--validate-config", "show_validate_config", is_flag=True, default=False,
+    help="Check .env config for the configured venues. No network calls.",
+)
+@click.option(
+    "--mode", type=click.Choice(["paper", "live"]), default=None,
+    help="Run the trade loop. `paper` runs the Phase 5 paper-mode runtime; "
+    "`live` remains gated behind Phase 6.",
+)
+def main(
+    show_version: bool, show_validate_config: bool, mode: str | None,
+) -> None:
+    """Thabrew entry point."""
+    if show_version:
+        click.echo(render_version())
+        return
+    if show_validate_config:
+        ok, text = render_validate_config_report()
+        click.echo(text)
+        sys.exit(0 if ok else 1)
+    if mode == "live":
+        raise click.ClickException(
+            f"--mode live is gated behind Phase 6 acceptance. See {_PHASE_6_DOC}. "
+            "Run `--mode paper` to exercise the runtime in paper mode."
+        )
+    if mode == "paper":
+        try:
+            asyncio.run(_run_paper_mode())
+        except KeyboardInterrupt:
+            # Clean exit from operator Ctrl+C.
+            click.echo("paper-mode runtime stopped (KeyboardInterrupt)")
+            sys.exit(0)
+        return
+    # No flags supplied — surface the same help block.
+    click.echo(main.get_help(click.Context(main)))
+
+
+if __name__ == "__main__":
+    main()

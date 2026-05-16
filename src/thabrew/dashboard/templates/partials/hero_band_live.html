@@ -1,0 +1,181 @@
+{# /live hero band — Phase 7.6e refinement.
+
+   Four hero tiles across the top of /live:
+     1. Equity (massive number) + 24h sparkline + delta pill
+     2. Day P&L  (massive number) + sparkline + delta pill (tinted by sign)
+     3. Drawdown radial gauge — 0% → -60% halt threshold
+     4. LLM budget bar gauge — today's spend vs $daily-cap, band-tinted
+
+   ApexCharts via CDN (loaded in base.html). Each chart binds to a
+   uniquely-named div + module-scoped initialiser. The data is
+   server-rendered as JSON into a tojson|safe block so the JS just
+   reads it from the script tag — no fetch round-trip.
+
+   The four tiles share a 12-col grid: 3 / 3 / 3 / 3 on lg+,
+   stacked on mobile. Hero stat font sizes peak at text-5xl (and
+   step down on smaller screens) so the numbers dominate the page
+   per the brief.
+#}
+
+{% set day_pnl_tint = 'text-emerald-400' if account.day_pnl_usd >= 0 else 'text-rose-400' %}
+{% set day_pnl_sign = '+' if account.day_pnl_usd >= 0 else '' %}
+{% set dd_pct = (account.drawdown_pct * 100) %}
+{% set dd_halt_pct = (account.drawdown_halt_threshold * 100) %}
+{# Drawdown is negative (e.g. -0.09). Radial gauge wants a 0-100
+   "fraction of halt budget used" — i.e. 0 means flat, 100 means
+   we're at the halt threshold. #}
+{% set dd_to_halt_pct = ((dd_pct / dd_halt_pct) * 100) if dd_halt_pct else 0 %}
+{% if dd_to_halt_pct < 0 %}{% set dd_to_halt_pct = 0 %}{% endif %}
+{% if dd_to_halt_pct > 100 %}{% set dd_to_halt_pct = 100 %}{% endif %}
+
+{# LLM budget %s for the bar gauge. Daily budget hard-coded via the
+   queries layer default (5.0 USD) — the queries.py band classifier
+   uses the same constant. #}
+{% set llm_budget = 5.0 %}
+{% set llm_spent_pct = ((account.llm_today_usd / llm_budget) * 100) if llm_budget else 0 %}
+{% if llm_spent_pct > 200 %}{% set llm_spent_pct = 200 %}{% endif %}
+{% set llm_band_color = {
+    'HEALTHY': '#10b981',
+    'APPROACHING': '#f59e0b',
+    'OVER': '#f97316',
+    'HALTED': '#f43f5e',
+}.get(account.llm_today_band, '#71717a') %}
+
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
+
+  {# 1. Equity hero tile #}
+  <div class="bg-panel border border-border rounded-lg p-5 relative overflow-hidden">
+    <div class="flex items-start justify-between">
+      <div class="text-xs uppercase tracking-wider text-zinc-400">Equity</div>
+      <div class="text-xs font-mono text-zinc-500">USD</div>
+    </div>
+    <div class="mt-2 text-5xl font-bold font-mono text-zinc-100 tracking-tight">
+      ${{ "%.2f"|format(account.equity_usd) }}
+    </div>
+    <div class="mt-1 text-xs text-zinc-500 font-mono">
+      HWM ${{ "%.2f"|format(account.high_water_mark_usd) }}
+    </div>
+    <div id="hero-spark-equity" class="mt-3 -mx-1"></div>
+  </div>
+
+  {# 2. Day P&L hero tile #}
+  <div class="bg-panel border border-border rounded-lg p-5 relative overflow-hidden">
+    <div class="flex items-start justify-between">
+      <div class="text-xs uppercase tracking-wider text-zinc-400">Day P&amp;L</div>
+      <div class="text-xs font-mono text-zinc-500">UTC day</div>
+    </div>
+    <div class="mt-2 text-5xl font-bold font-mono {{ day_pnl_tint }} tracking-tight">
+      {{ day_pnl_sign }}${{ "%.2f"|format(account.day_pnl_usd) }}
+    </div>
+    <div class="mt-1 text-xs font-mono {{ day_pnl_tint }}">
+      {{ day_pnl_sign }}{{ "%.2f"|format(account.day_pnl_pct * 100) }}%
+    </div>
+    <div id="hero-spark-day-pnl" class="mt-3 -mx-1"></div>
+  </div>
+
+  {# 3. Drawdown radial gauge #}
+  <div class="bg-panel border border-border rounded-lg p-5 relative overflow-hidden">
+    <div class="flex items-start justify-between">
+      <div class="text-xs uppercase tracking-wider text-zinc-400">Drawdown</div>
+      <div class="text-xs font-mono text-zinc-500">halt @ {{ "%.0f"|format(dd_halt_pct) }}%</div>
+    </div>
+    <div id="hero-dd-radial" class="-mt-2"></div>
+  </div>
+
+  {# 4. LLM budget bar gauge #}
+  <div class="bg-panel border border-border rounded-lg p-5 relative overflow-hidden">
+    <div class="flex items-start justify-between">
+      <div class="text-xs uppercase tracking-wider text-zinc-400">LLM budget</div>
+      <div class="text-xs font-mono"
+           style="color: {{ llm_band_color }};">
+        {{ account.llm_today_band }}
+      </div>
+    </div>
+    <div class="mt-2 flex items-baseline gap-2">
+      <span class="text-3xl font-bold font-mono text-zinc-100">
+        ${{ "%.4f"|format(account.llm_today_usd) }}
+      </span>
+      <span class="text-sm text-zinc-500 font-mono">
+        / ${{ "%.2f"|format(llm_budget) }}
+      </span>
+    </div>
+    <div class="mt-3 w-full bg-zinc-800 rounded-full h-2 overflow-hidden">
+      <div class="h-full rounded-full transition-all"
+           style="width: {{ llm_spent_pct }}%; background-color: {{ llm_band_color }};"></div>
+    </div>
+    <div class="mt-2 text-xs text-zinc-500 font-mono">
+      {{ account.llm_today_call_count }} call{{ '' if account.llm_today_call_count == 1 else 's' }}
+      · {{ "%.0f"|format(llm_spent_pct) }}% of daily cap
+    </div>
+  </div>
+
+</div>
+
+{# JSON payload for the JS initialisers. We pre-serialise the
+   sparkline + radial inputs server-side so the page renders without
+   a follow-up fetch. #}
+<script id="hero-band-data" type="application/json">
+{{ {"sparkline": sparkline_data, "drawdown_pct_of_halt": dd_to_halt_pct, "drawdown_pct": dd_pct, "day_pnl_positive": account.day_pnl_usd >= 0} | tojson | safe }}
+</script>
+
+<script>
+(function () {
+  const data = JSON.parse(document.getElementById('hero-band-data').textContent);
+
+  // Equity sparkline — solid emerald line, no axes, no grid.
+  const sparkSeries = data.sparkline.map(p => ({ x: p.x, y: p.y }));
+  if (sparkSeries.length > 0 && typeof ApexCharts !== 'undefined') {
+    new ApexCharts(document.querySelector('#hero-spark-equity'), {
+      chart: { type: 'area', height: 60, sparkline: { enabled: true } },
+      series: [{ name: 'Equity', data: sparkSeries }],
+      colors: ['#10b981'],
+      stroke: { curve: 'smooth', width: 2 },
+      fill: { type: 'gradient', gradient: { opacityFrom: 0.4, opacityTo: 0 } },
+      tooltip: { theme: 'dark', x: { format: 'HH:mm' } },
+    }).render();
+
+    // Day P&L sparkline: same data, tinted by sign of the day.
+    const color = data.day_pnl_positive ? '#10b981' : '#f43f5e';
+    new ApexCharts(document.querySelector('#hero-spark-day-pnl'), {
+      chart: { type: 'area', height: 60, sparkline: { enabled: true } },
+      series: [{ name: 'Equity', data: sparkSeries }],
+      colors: [color],
+      stroke: { curve: 'smooth', width: 2 },
+      fill: { type: 'gradient', gradient: { opacityFrom: 0.4, opacityTo: 0 } },
+      tooltip: { theme: 'dark', x: { format: 'HH:mm' } },
+    }).render();
+  }
+
+  // Drawdown radial gauge — 0% = flat, 100% = at halt threshold.
+  if (typeof ApexCharts !== 'undefined') {
+    const ddPct = data.drawdown_pct_of_halt;
+    // Color steps: emerald (0-33%), amber (33-66%), rose (66-100%).
+    const ddColor = ddPct < 33 ? '#10b981'
+                  : ddPct < 66 ? '#f59e0b' : '#f43f5e';
+    new ApexCharts(document.querySelector('#hero-dd-radial'), {
+      chart: { type: 'radialBar', height: 200, sparkline: { enabled: true } },
+      series: [ddPct],
+      colors: [ddColor],
+      plotOptions: {
+        radialBar: {
+          hollow: { size: '60%' },
+          track: { background: '#27272a' },
+          dataLabels: {
+            name: { show: false },
+            value: {
+              show: true,
+              fontSize: '24px',
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              color: '#fafafa',
+              offsetY: 6,
+              formatter: function () {
+                return (data.drawdown_pct).toFixed(2) + '%';
+              },
+            },
+          },
+        },
+      },
+    }).render();
+  }
+})();
+</script>

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Equity & attribution · Thabrew{% endblock %}
+
+{% block content %}
+
+{# Phase 7.6e — window chip row drives the equity curve + aggregate
+   + breakdowns. #}
+{% with target_path='/equity' %}
+  {% include "partials/window_filter_chips.html" %}
+{% endwith %}
+
+<div class="space-y-4">
+
+  {# Equity curve — TradingView lightweight-charts, full width. #}
+  {% include "partials/equity_curve.html" %}
+
+  {# Trade-statistic summary stats (existing partial). #}
+  {% include "partials/equity_aggregate.html" %}
+
+  {# Attribution row: per-strategy donut + per-venue copy + per-tier bar. #}
+  {% include "partials/equity_breakdowns.html" %}
+
+</div>
+{% endblock %}

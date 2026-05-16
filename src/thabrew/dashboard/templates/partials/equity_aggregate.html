@@ -1,0 +1,75 @@
+{# View 3 / Equity aggregate — summary stats over closed trades. #}
+{% set pnl_color = 'text-emerald-400' if agg.realized_pnl_usd > 0 else ('text-rose-400' if agg.realized_pnl_usd < 0 else 'text-zinc-300') %}
+{% set dd_color = 'text-rose-400' if agg.drawdown_pct <= -0.10 else 'text-zinc-300' %}
+
+<div class="bg-panel border border-border rounded-lg p-5">
+  <div class="flex items-baseline justify-between mb-4">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400">Aggregate</h2>
+    <span class="text-xs text-zinc-500 font-mono">window: {{ agg.window_label }}</span>
+  </div>
+
+  <dl class="grid grid-cols-2 gap-x-6 gap-y-3 font-mono">
+
+    <div>
+      <dt class="text-xs text-zinc-500">trades</dt>
+      <dd class="text-lg text-zinc-100">{{ agg.trade_count }}</dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">win rate</dt>
+      <dd class="text-lg text-zinc-100">
+        {% if agg.trade_count > 0 %}
+          {{ '%.0f'|format(agg.win_rate * 100) }}%
+          <span class="text-xs text-zinc-500">({{ agg.win_count }}/{{ agg.trade_count }})</span>
+        {% else %}
+          <span class="text-zinc-500">—</span>
+        {% endif %}
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">W/L ratio</dt>
+      <dd class="text-lg text-zinc-100">
+        {% if agg.win_loss_ratio is none %}
+          {% if agg.win_count > 0 %}
+            <span class="text-emerald-400">∞</span>
+            <span class="text-xs text-zinc-500">(no losses)</span>
+          {% else %}
+            <span class="text-zinc-500">—</span>
+          {% endif %}
+        {% else %}
+          {{ '%.2f'|format(agg.win_loss_ratio) }}
+        {% endif %}
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">realized P&amp;L</dt>
+      <dd class="text-lg {{ pnl_color }}">
+        {% if agg.realized_pnl_usd >= 0 %}+{% endif %}${{ '%.2f'|format(agg.realized_pnl_usd) }}
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">avg win</dt>
+      <dd class="text-sm text-emerald-400">
+        +${{ '%.2f'|format(agg.avg_win_usd) }}
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">avg loss</dt>
+      <dd class="text-sm text-rose-400">
+        -${{ '%.2f'|format(agg.avg_loss_usd) }}
+      </dd>
+    </div>
+
+    <div class="col-span-2 pt-2 border-t border-border">
+      <dt class="text-xs text-zinc-500">current drawdown</dt>
+      <dd class="text-base {{ dd_color }}">
+        {{ '%.2f'|format(agg.drawdown_pct * 100) }}%
+      </dd>
+    </div>
+
+  </dl>
+</div>

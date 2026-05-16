@@ -1,0 +1,114 @@
+{# View 1 / Account panel — read-only summary of bot status + equity. #}
+{% set pnl = account.day_pnl_usd %}
+{% set pnl_color = 'text-emerald-400' if pnl > 0 else ('text-rose-400' if pnl < 0 else 'text-zinc-400') %}
+{% set dd_color = 'text-rose-400' if account.drawdown_pct <= account.drawdown_halt_threshold else 'text-zinc-300' %}
+{% set status_color = {
+    'running': 'text-emerald-400',
+    'halted_drawdown': 'text-rose-400',
+    'halted_daily_loss': 'text-amber-400',
+    'halted_manual': 'text-amber-400',
+    'not_started': 'text-slate-400',
+}.get(account.bot_status, 'text-zinc-300') %}
+{% set band_color = {
+    'HEALTHY': 'text-emerald-400',
+    'APPROACHING': 'text-amber-400',
+    'OVER': 'text-amber-400',
+    'HALTED': 'text-rose-400',
+}.get(account.llm_today_band, 'text-zinc-400') %}
+
+<div class="bg-panel border border-border rounded-lg p-5">
+  <div class="flex items-baseline justify-between mb-4">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400">Account (paper)</h2>
+    <span class="text-xs text-zinc-500 font-mono">
+      {% if account.last_snapshot_at %}
+        snap {{ account.last_snapshot_at.strftime('%H:%M:%S') }} UTC
+      {% else %}
+        no snapshots yet
+      {% endif %}
+    </span>
+  </div>
+
+  <dl class="grid grid-cols-2 gap-x-6 gap-y-3 font-mono">
+
+    <div>
+      <dt class="text-xs text-zinc-500">bot status</dt>
+      <dd class="text-lg {{ status_color }}">
+        {{ account.bot_status|upper }}
+        {% if account.bot_halt_reason %}
+          <span class="text-xs text-zinc-500 block truncate">
+            {{ account.bot_halt_reason }}
+          </span>
+        {% endif %}
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">equity</dt>
+      <dd class="text-lg text-zinc-100">
+        ${{ '%.2f'|format(account.equity_usd) }}
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">day P&amp;L</dt>
+      <dd class="text-lg {{ pnl_color }}">
+        {% if pnl >= 0 %}+{% endif %}${{ '%.2f'|format(pnl) }}
+        <span class="text-xs">
+          ({% if account.day_pnl_pct >= 0 %}+{% endif %}{{ '%.2f'|format(account.day_pnl_pct * 100) }}%)
+        </span>
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">HWM</dt>
+      <dd class="text-lg text-zinc-100">
+        ${{ '%.2f'|format(account.high_water_mark_usd) }}
+      </dd>
+    </div>
+
+    <div class="col-span-2 pt-2 border-t border-border">
+      <dt class="text-xs text-zinc-500">drawdown</dt>
+      <dd class="text-base {{ dd_color }}">
+        {{ '%.2f'|format(account.drawdown_pct * 100) }}%
+        <span class="text-xs text-zinc-500">
+          (halt at {{ '%.0f'|format(account.drawdown_halt_threshold * 100) }}%)
+        </span>
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">paper positions</dt>
+      <dd class="text-base text-zinc-100">{{ account.paper_position_count }}</dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">live positions</dt>
+      <dd class="text-base text-zinc-100">{{ account.live_position_count }}</dd>
+    </div>
+
+  </dl>
+
+  <div class="mt-4 pt-3 border-t border-border text-xs font-mono space-y-1">
+    <div class="flex justify-between text-zinc-400">
+      <span>Last scan:</span>
+      <span>
+        {% if account.last_scan_at %}
+          {{ account.last_scan_at.strftime('%H:%M:%S') }} UTC
+        {% else %}
+          <span class="italic text-zinc-500">No scans yet</span>
+        {% endif %}
+      </span>
+    </div>
+    <div class="flex justify-between text-zinc-400">
+      <span>LLM today:</span>
+      <span>
+        {% if account.llm_today_call_count > 0 %}
+          <span class="text-zinc-200">${{ '%.4f'|format(account.llm_today_usd) }}</span>
+          <span class="{{ band_color }}">({{ account.llm_today_band }})</span>
+        {% else %}
+          <span class="italic text-zinc-500">No LLM activity today</span>
+        {% endif %}
+      </span>
+    </div>
+  </div>
+</div>

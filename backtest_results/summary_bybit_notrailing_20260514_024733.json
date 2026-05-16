@@ -1,0 +1,18 @@
+{
+  "n_trades": 191,
+  "initial_equity": 1000.0,
+  "final_equity": 517.485054737312,
+  "total_return_pct": -48.2514945262688,
+  "win_rate": 0.10471204188481675,
+  "avg_win_pnl": 16.23015818153288,
+  "avg_loss_pnl": -4.719988940896754,
+  "win_loss_ratio": 3.4386008918167716,
+  "profit_factor": 0.40217554290254637,
+  "max_drawdown_pct": 50.85893057267494,
+  "sharpe_annualised": -2.7408057505215537,
+  "exits_stop": 102,
+  "exits_regime_stop": 13,
+  "exits_time_stop": 56,
+  "exits_tp": 18,
+  "exits_trailing_stop": 2
+}

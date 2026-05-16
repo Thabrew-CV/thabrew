@@ -1,0 +1,282 @@
+"""FastAPI route table for the Phase 7.6 dashboard.
+
+The app is read-only: every route returns rendered HTML driven by a
+single per-panel query against the SQLite DB. No mutations, no
+forms, no auth. Operator runs this as a separate process; the main
+runtime's TaskGroup is untouched.
+
+HTMX nav: each view route detects the `HX-Request` header and sets
+`hx_request=True` in the template context. base.html uses that flag
+to emit an out-of-band `<nav hx-swap-oob>` block so the header's
+active-tab indicator updates on a tab swap. When `HX-Request` is
+absent (direct hit / refresh / share-link), the full page renders
+with the correct active state baked in.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from thabrew.dashboard.queries import (
+    account_summary,
+    bot_status_detail,
+    equity_aggregate,
+    equity_breakdowns,
+    equity_sparkline,
+    open_positions,
+    proposal_funnel,
+    proposal_kpi_band,
+    reason_code_frequencies,
+    risk_filtered_proposals,
+)
+
+_HERE = Path(__file__).parent
+_TEMPLATES_DIR = _HERE / "templates"
+_STATIC_DIR = _HERE / "static"
+
+# Phase 7.6e: canonical window labels map to hours (mirrors
+# queries._canonical_window_label). Used by route handlers to
+# normalise the `?window=` query param to the same vocabulary the
+# query layer expects.
+_WINDOW_HOURS: dict[str, int | None] = {
+    "24h": 24,
+    "7d": 168,
+    "30d": 720,
+    "all": None,
+}
+_DEFAULT_WINDOW = "24h"
+
+
+def _parse_window(raw: str | None) -> tuple[str, int | None]:
+    """Return ``(label, hours)`` for a ``?window=`` query param.
+
+    Unknown / missing values fall back to the dashboard's canonical
+    default of 24h (matching the layout's first-tab default).
+    """
+    label = raw if raw in _WINDOW_HOURS else _DEFAULT_WINDOW
+    return label, _WINDOW_HOURS[label]
+
+
+def _running_hwm(curve_points: list[Any]) -> list[dict[str, Any]]:
+    """Derive a running high-water-mark series from the equity curve.
+
+    Used by the /equity chart's HWM overlay so the operator can see
+    when equity has been making new highs vs. sitting under a prior
+    peak. Each point is shaped for TradingView lightweight-charts:
+    ``{"time": <unix-seconds>, "value": <float>}``.
+    """
+    hwm = 0.0
+    out: list[dict[str, Any]] = []
+    for p in curve_points:
+        if p.equity > hwm:
+            hwm = p.equity
+        out.append({"time": int(p.ts.timestamp()), "value": hwm})
+    return out
+
+
+def _is_hx_request(request: Request) -> bool:
+    """HTMX adds an `HX-Request: true` header on every fetch it
+    initiates. We use that flag to opt the base template into the
+    out-of-band nav swap so the active-tab highlight updates on
+    in-place navigation."""
+    return request.headers.get("hx-request", "").lower() == "true"
+
+
+def create_app(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    mid_provider: Any = None,
+) -> FastAPI:
+    """Build the dashboard app.
+
+    Args:
+        session_factory: async DB session factory.
+        mid_provider: optional duck-typed object with
+            `async fetch_mid_prices(symbols=[...])` returning a dict
+            mapping symbol to current mid. When provided, the
+            open-positions panel surfaces live marks; when None, the
+            panel renders entry-price-derived stop/TP distances and
+            "—" in the mark / u-P&L cells. In production this is
+            the `HyperliquidReadClient`.
+    """
+    templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+    app = FastAPI(
+        title="Thabrew operator console",
+        description="Phase 7.6 — read-only dashboard.",
+        # Disable the auto-generated docs surfaces — this is an
+        # operator console, not an API for external callers.
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+
+    if _STATIC_DIR.exists():
+        app.mount(
+            "/static",
+            StaticFiles(directory=str(_STATIC_DIR)),
+            name="static",
+        )
+
+    # ── Root redirects to /live ────────────────────────────────────────────
+
+    @app.get("/", response_class=HTMLResponse)
+    async def root(request: Request) -> Any:
+        return await live(request)
+
+    # ── View 1: /live ──────────────────────────────────────────────────────
+
+    @app.get("/live", response_class=HTMLResponse)
+    async def live(request: Request) -> Any:
+        account = await account_summary(session_factory)
+        positions = await open_positions(
+            session_factory, mid_provider=mid_provider,
+        )
+        detail = await bot_status_detail(session_factory)
+        # Phase 7.6e: 24h sparkline + drawdown radial + LLM budget gauge.
+        sparkline = await equity_sparkline(session_factory, window_hours=24)
+        sparkline_data = [
+            {"x": p.ts.isoformat(), "y": p.equity} for p in sparkline
+        ]
+        return templates.TemplateResponse(
+            request, "live.html",
+            {
+                "active_view": "live",
+                "account": account,
+                "positions": positions,
+                "detail": detail,
+                "sparkline": sparkline,
+                "sparkline_data": sparkline_data,
+                "now": datetime.now(UTC),
+                "hx_request": _is_hx_request(request),
+            },
+        )
+
+    # ── View 2: /proposals ─────────────────────────────────────────────────
+
+    @app.get("/proposals", response_class=HTMLResponse)
+    async def proposals(request: Request) -> Any:
+        # Phase 7.6e: window chip row drives every panel on this view.
+        window_label, window_hours = _parse_window(
+            request.query_params.get("window")
+        )
+        risk_filtered = await risk_filtered_proposals(
+            session_factory,
+            # Risk-filtered uses an int default; pass a large value
+            # for "all" so we still capture everything in the window.
+            window_hours=window_hours if window_hours is not None else 24 * 365,
+        )
+        kpi = await proposal_kpi_band(
+            session_factory, window_hours=window_hours,
+        )
+        funnel = await proposal_funnel(
+            session_factory, window_hours=window_hours,
+        )
+        reason_codes = await reason_code_frequencies(
+            session_factory, window_hours=window_hours,
+        )
+        # Pre-shape chart data in Python so the Jinja templates only
+        # have to dump JSON (Jinja's expression syntax doesn't support
+        # multi-line dict literals inside list comprehensions cleanly).
+        funnel_steps = [
+            {"name": "LLM emitted", "count": funnel.llm_emitted},
+            {"name": "Surfaced", "count": funnel.surfaced},
+            {"name": "Approved", "count": funnel.approved},
+            {"name": "Executed", "count": funnel.executed},
+            {"name": "Closed", "count": funnel.closed},
+        ]
+        reason_code_data = {
+            "codes": [r.reason_code for r in reason_codes],
+            "counts": [r.count for r in reason_codes],
+        }
+        return templates.TemplateResponse(
+            request, "proposals.html",
+            {
+                "active_view": "proposals",
+                "active_window": window_label,
+                "risk_filtered": risk_filtered,
+                "kpi": kpi,
+                "funnel": funnel,
+                "reason_codes": reason_codes,
+                "funnel_steps": funnel_steps,
+                "reason_code_data": reason_code_data,
+                "hx_request": _is_hx_request(request),
+            },
+        )
+
+    # ── View 3: /equity ────────────────────────────────────────────────────
+
+    @app.get("/equity", response_class=HTMLResponse)
+    async def equity(request: Request) -> Any:
+        window_label, window_hours = _parse_window(
+            request.query_params.get("window")
+        )
+        agg = await equity_aggregate(
+            session_factory, window_hours=window_hours,
+        )
+        breakdowns = await equity_breakdowns(
+            session_factory, window_hours=window_hours,
+        )
+        # Curve points: same equity_sparkline query, just over the
+        # selected window. HWM points are derived from the curve so
+        # the JS doesn't have to do another fetch.
+        curve_points = await equity_sparkline(
+            session_factory,
+            window_hours=(
+                window_hours if window_hours is not None else 24 * 365 * 10
+            ),
+            max_points=2000,
+        )
+        # Pre-shape for lightweight-charts: epoch seconds + value.
+        # Doing this in Python avoids Jinja2 list-comprehension /
+        # filter-pipe parsing gotchas in the template.
+        curve_data = [
+            {"time": int(p.ts.timestamp()), "value": p.equity}
+            for p in curve_points
+        ]
+        hwm_points = _running_hwm(curve_points)
+        breakdowns_data = {
+            "strategies": [
+                {
+                    "name": s.strategy,
+                    "count": s.trade_count,
+                    "realized": s.realized_pnl_usd,
+                }
+                for s in breakdowns.by_strategy
+            ],
+            "tiers": [
+                {
+                    "label": t.tier_label,
+                    "wins": t.win_count,
+                    "losses": t.loss_count,
+                    "realized": t.realized_pnl_usd,
+                }
+                for t in breakdowns.by_confidence_tier
+            ],
+        }
+        return templates.TemplateResponse(
+            request, "equity.html",
+            {
+                "active_view": "equity",
+                "active_window": window_label,
+                "agg": agg,
+                "breakdowns": breakdowns,
+                "breakdowns_data": breakdowns_data,
+                "curve_points": curve_points,
+                "curve_data": curve_data,
+                "hwm_points": hwm_points,
+                "hx_request": _is_hx_request(request),
+            },
+        )
+
+    return app
+
+
+__all__ = ["create_app"]

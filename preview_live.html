@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live ops · Thabrew</title>
+  <!-- Tailwind via CDN. Single-operator local console; build pipeline
+       is Phase 9+ work. -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            // Restrained palette: zinc base + indigo accent + status
+            // colors borrowed from Tailwind's defaults.
+            'panel': '#1c1c1f',
+            'panel-2': '#26262b',
+            'border': '#3a3a40',
+          },
+          fontFamily: {
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <!-- HTMX for the 10-second poll. Loaded but not wired until the
+       step 7.6c polling pass. -->
+  <script src="https://unpkg.com/htmx.org@2.0.3"></script>
+  <!-- Chart.js for the equity curve (View 3). Lazy-loaded only on
+       /equity to keep /live + /proposals snappy. -->
+  
+</head>
+
+<body class="bg-zinc-950 text-zinc-100 min-h-screen font-sans antialiased">
+
+  <header class="bg-panel border-b border-border">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <span class="text-lg font-semibold tracking-tight">Thabrew</span>
+        <span class="text-xs uppercase tracking-wider text-zinc-400">
+          operator console
+        </span>
+      </div>
+      <nav class="flex gap-1 sm:gap-2 text-sm">
+        
+        
+        <a href="/live"
+           class="px-3 py-1.5 rounded-md transition
+                  
+                    bg-indigo-600 text-white
+                  ">
+          Live ops
+        </a>
+        
+        <a href="/proposals"
+           class="px-3 py-1.5 rounded-md transition
+                  
+                    text-zinc-300 hover:bg-panel-2 hover:text-white
+                  ">
+          Proposals &amp; trades
+        </a>
+        
+        <a href="/equity"
+           class="px-3 py-1.5 rounded-md transition
+                  
+                    text-zinc-300 hover:bg-panel-2 hover:text-white
+                  ">
+          Equity &amp; attribution
+        </a>
+        
+      </nav>
+      <div class="text-xs text-zinc-500 font-mono">
+        UTC · local: +5:30h
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+    
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+  
+  
+
+
+
+
+
+<div class="bg-panel border border-border rounded-lg p-5">
+  <div class="flex items-baseline justify-between mb-4">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400">Account (paper)</h2>
+    <span class="text-xs text-zinc-500 font-mono">
+      
+        no snapshots yet
+      
+    </span>
+  </div>
+
+  <dl class="grid grid-cols-2 gap-x-6 gap-y-3 font-mono">
+
+    <div>
+      <dt class="text-xs text-zinc-500">bot status</dt>
+      <dd class="text-lg text-emerald-400">
+        RUNNING
+        
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">equity</dt>
+      <dd class="text-lg text-zinc-100">
+        $0.00
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">day P&amp;L</dt>
+      <dd class="text-lg text-zinc-400">
+        +$0.00
+        <span class="text-xs">
+          (+0.00%)
+        </span>
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">HWM</dt>
+      <dd class="text-lg text-zinc-100">
+        $0.00
+      </dd>
+    </div>
+
+    <div class="col-span-2 pt-2 border-t border-border">
+      <dt class="text-xs text-zinc-500">drawdown</dt>
+      <dd class="text-base text-zinc-300">
+        0.00%
+        <span class="text-xs text-zinc-500">
+          (halt at -60%)
+        </span>
+      </dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">paper positions</dt>
+      <dd class="text-base text-zinc-100">2</dd>
+    </div>
+
+    <div>
+      <dt class="text-xs text-zinc-500">live positions</dt>
+      <dd class="text-base text-zinc-100">0</dd>
+    </div>
+
+  </dl>
+</div>
+
+  
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">Bot status detail</h2>
+    <div class="italic text-sm">
+      Panel reserved for: detailed bot-state breakdown (halt history,
+      last reconciliation tick, paper-bracket-watcher last-poll
+      timestamp).
+      <br><span class="text-xs">Wired in step 7.6c after layout ack.</span>
+    </div>
+  </div>
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500 lg:col-span-2">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">Open positions</h2>
+    <div class="italic text-sm">
+      Panel reserved for: live position table with current mark,
+      unrealized P&amp;L, time-in-position, stop / TP distance.
+    </div>
+  </div>
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500 lg:col-span-2">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">Pending approvals</h2>
+    <div class="italic text-sm">
+      Panel reserved for: in-flight Telegram approval cards with
+      time-to-expiry countdown, signal_id, venue, confidence.
+    </div>
+  </div>
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">LLM today</h2>
+    <div class="italic text-sm">
+      Panel reserved for: today's spend, budget band, call count.
+      Mirrors <code class="bg-panel-2 px-1 rounded">show_llm_spend</code> CLI.
+    </div>
+  </div>
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">Last LLM call</h2>
+    <div class="italic text-sm">
+      Panel reserved for: most recent LLMCall row (model, latency,
+      tokens, cost, purpose).
+    </div>
+  </div>
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500 lg:col-span-2">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">Recent feed activity</h2>
+    <div class="italic text-sm">
+      Panel reserved for: last 10 feed items polled across configured
+      feeds (timestamp, source, headline).
+    </div>
+  </div>
+
+</div>
+
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 py-6 text-xs text-zinc-600">
+    
+    <div>
+      thabrew dashboard ·
+      read-only · local-only ·
+      no auth (chat-id-lock on Telegram is the trust anchor)
+    </div>
+    
+  </footer>
+
+</body>
+</html>

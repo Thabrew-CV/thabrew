@@ -1,0 +1,25 @@
+{# Window filter chip row. Drives every panel on /proposals
+   (refinement: chip → reloads view at ?window=24h|7d|30d|all).
+   Uses hx-boost-friendly anchor tags so the nav semantics match
+   the rest of the dashboard — no JS, no global state, the URL is
+   the source of truth.
+
+   Caller passes:
+     - `active_window`: one of '24h' | '7d' | '30d' | 'all'
+     - `target_path`: e.g. '/proposals'
+#}
+<div class="flex items-center gap-2 mb-4">
+  <span class="text-xs uppercase tracking-wider text-zinc-500 mr-2">window:</span>
+  {% for key in ['24h', '7d', '30d', 'all'] %}
+    {% set is_active = (key == active_window) %}
+    <a href="{{ target_path }}?window={{ key }}"
+       class="px-3 py-1 rounded-md text-xs font-mono transition
+              {% if is_active %}
+                bg-indigo-600 text-white
+              {% else %}
+                bg-panel-2 text-zinc-400 hover:bg-zinc-800 hover:text-white
+              {% endif %}">
+      {{ key }}
+    </a>
+  {% endfor %}
+</div>

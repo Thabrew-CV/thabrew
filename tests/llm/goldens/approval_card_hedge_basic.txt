@@ -1,0 +1,14 @@
+🎯 Hedge Setup — BTC + ETF-NO hedge
+Confidence: 0.80 → 15% tier ($150.00 total risk budget across legs)
+Catalyst: Spot ETF decision Friday.
+Thesis: BTC closes above $85k OR ETF-NO resolves YES — one wins.
+Horizon: ~72h
+
+Legs:
+  1. BTC LONG on Hyperliquid; stop 2.00%, TP 5.00%
+  2. etf-approved-no YES on Polymarket; max $0.30/share, target $0.60
+Lineage (feed item ids): cd-1, gamma-2
+
+⚠ Hedge execution requires both legs — Polymarket leg blocked until Phase 7.5 lands. Approval logged for visibility.
+
+[ Approve ] [ Reject ] [ Snooze 30m ]

@@ -1,0 +1,14 @@
+🎯 Event Setup — BTC LONG (Hyperliquid)
+Confidence: 0.85 → 15% tier
+Catalyst: Fidelity reports $312M ETF inflow over past 24h.
+Thesis: BTC trades above $82,000 by Friday close.
+Suggested: stop 3.00%, TP 7.00%
+Horizon: ~48h
+Risk budget: $150.00 (15% of $1,000.00). Final sizing clamped by leverage + margin caps.
+
+Risk flags:
+  - thin_book_below_77k
+  - fomc_in_3_days
+Lineage (feed item ids): cp-1, wa-1
+
+[ Approve ] [ Reject ] [ Snooze 30m ]

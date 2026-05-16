@@ -1,0 +1,78 @@
+[
+  {
+    "catalyst": "Fidelity ETF inflow data",
+    "confidence": 0.82,
+    "hedge_legs": null,
+    "item_ids": [
+      "i-1"
+    ],
+    "polymarket_entry_price_max": null,
+    "polymarket_target_price": null,
+    "risk_flags": [],
+    "side": "long",
+    "suggested_stop_pct": 0.03,
+    "suggested_tp_pct": 0.07,
+    "symbol_or_market": "BTC",
+    "thesis": "ETF inflow + funding flip negative supports continuation.",
+    "time_horizon_hours": 24,
+    "venue": "hyperliquid"
+  },
+  {
+    "catalyst": "Powell dovish testimony + soft CPI",
+    "confidence": 0.88,
+    "hedge_legs": null,
+    "item_ids": [
+      "i-2"
+    ],
+    "polymarket_entry_price_max": 0.15,
+    "polymarket_target_price": 0.4,
+    "risk_flags": [
+      "depends_on_fomc_unchanged_schedule"
+    ],
+    "side": "yes",
+    "suggested_stop_pct": null,
+    "suggested_tp_pct": null,
+    "symbol_or_market": "fed-cuts-june-2026",
+    "thesis": "Market still anchored on no-cut base case; testimony pivot.",
+    "time_horizon_hours": 864,
+    "venue": "polymarket"
+  },
+  {
+    "catalyst": "Spot ETF decision Friday",
+    "confidence": 0.8,
+    "hedge_legs": [
+      {
+        "polymarket_entry_price_max": null,
+        "polymarket_target_price": null,
+        "side": "long",
+        "suggested_stop_pct": 0.02,
+        "suggested_tp_pct": 0.05,
+        "symbol_or_market": "BTC",
+        "venue": "hyperliquid"
+      },
+      {
+        "polymarket_entry_price_max": 0.3,
+        "polymarket_target_price": 0.6,
+        "side": "yes",
+        "suggested_stop_pct": null,
+        "suggested_tp_pct": null,
+        "symbol_or_market": "etf-approved-no",
+        "venue": "polymarket"
+      }
+    ],
+    "item_ids": [
+      "i-1",
+      "i-3"
+    ],
+    "polymarket_entry_price_max": null,
+    "polymarket_target_price": null,
+    "risk_flags": [],
+    "side": null,
+    "suggested_stop_pct": null,
+    "suggested_tp_pct": null,
+    "symbol_or_market": "BTC + ETF-NO hedge",
+    "thesis": "Win either way on the spot ETF decision Friday.",
+    "time_horizon_hours": 72,
+    "venue": "hedge"
+  }
+]

@@ -1,0 +1,36 @@
+# Context
+Account equity (combined, USD): 1,234.56
+
+## Open positions
+- hyperliquid:ETH side=long qty=0.500000 entry=3200.0000 unrealized_pnl=24.5000
+
+## Closed trades (last 24h)
+- hyperliquid:SOL side=long realized_pnl=-12.3000 exit_reason=paper_stop_loss
+
+## Available Polymarket markets (asymmetric-bet candidates)
+- slug=fed-cuts-june-2026 yes=0.15 no=0.85 vol_24h=82000 resolves_at=2026-06-18T18:00:00Z title='Fed cuts rates in June 2026?'
+- slug=btc-100k-by-2026-08 yes=0.22 no=0.78 vol_24h=156000 resolves_at=2026-08-31T23:59:00Z title='BTC > $100k by Aug 2026?'
+
+# Items to evaluate
+- id=cp-1
+  type=news source=cryptopanic timestamp=2026-05-14T09:30:00+00:00
+  symbols=BTC
+  content: Spot Bitcoin ETF inflows: Fidelity reports $312M net inflow over past 24h, largest since November 2025.
+  url: https://cryptopanic.com/news/12345
+- id=cd-1
+  type=news source=coindesk timestamp=2026-05-14T11:05:00+00:00
+  symbols=(none)
+  content: Powell testimony before Senate Banking: 'data-dependent' language replaced with 'we have made considerable progress'.
+  url: https://www.coindesk.com/markets/2026/05/14/powell
+- id=wa-1
+  type=onchain source=whale_alert timestamp=2026-05-14T11:22:00+00:00
+  symbols=BTC
+  content: 1,200 BTC moved from a dormant 2014 wallet to Coinbase Prime.
+- id=gamma-1
+  type=polymarket_market source=gamma timestamp=2026-05-14T11:30:00+00:00
+  symbols=(none)
+  content: Will the Fed cut rates at the June 2026 FOMC meeting?
+  polymarket_meta: slug=fed-cuts-june-2026 yes_price=0.15 no_price=0.85 volume_24h_usd=82000 resolves_at=2026-06-18T18:00:00Z
+
+# Task
+Evaluate the items above. For each tradeable setup at confidence >= 0.60, emit one proposal via `propose_trades`. Skip silently when no setup meets the bar — do not pad the response. Max 3 proposals.

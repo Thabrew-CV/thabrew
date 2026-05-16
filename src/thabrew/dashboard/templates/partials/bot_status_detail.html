@@ -1,0 +1,150 @@
+{# View 1 / Bot status detail — operational-health single-pane.
+   Per operator refinement #3 — folds reconciliation + alerts +
+   heartbeat under one panel. Reconciliation + alerts are now read
+   from system_events (Phase 7.6d). #}
+{% set status_color = {
+    'running': 'text-emerald-400',
+    'halted_drawdown': 'text-rose-400',
+    'halted_daily_loss': 'text-amber-400',
+    'halted_manual': 'text-amber-400',
+    'not_started': 'text-slate-400',
+}.get(detail.bot_status, 'text-zinc-300') %}
+
+{# Heartbeat dot: green when activity is fresh (<5min), amber
+   stale (5-30min), rose dead (>30min or no activity). #}
+{% set dot_color = 'text-zinc-600' %}
+{% set hb_label = 'No activity recorded yet' %}
+{% if detail.last_activity_at %}
+  {% set hb_seconds = ((now - detail.last_activity_at).total_seconds()) | int %}
+  {% if hb_seconds < 0 %}
+    {% set hb_seconds = 0 %}
+  {% endif %}
+  {% if hb_seconds < 300 %}
+    {% set dot_color = 'text-emerald-400' %}
+  {% elif hb_seconds < 1800 %}
+    {% set dot_color = 'text-amber-400' %}
+  {% else %}
+    {% set dot_color = 'text-rose-400' %}
+  {% endif %}
+  {% if hb_seconds < 60 %}
+    {% set hb_label = hb_seconds ~ 's ago' %}
+  {% elif hb_seconds < 3600 %}
+    {% set hb_label = ((hb_seconds / 60) | int) ~ 'm ago' %}
+  {% else %}
+    {% set hb_label = ((hb_seconds / 3600) | int) ~ 'h ago' %}
+  {% endif %}
+{% endif %}
+
+<div class="bg-panel border border-border rounded-lg p-5">
+  <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-4">
+    Bot status detail
+  </h2>
+
+  <dl class="space-y-3 font-mono text-sm">
+
+    {# Bot status #}
+    <div>
+      <dt class="text-xs uppercase tracking-wider text-zinc-500">Status</dt>
+      <dd class="{{ status_color }} text-base">
+        {{ detail.bot_status | upper }}
+      </dd>
+      {% if detail.bot_halt_reason %}
+      <dd class="text-xs text-zinc-500 mt-0.5">
+        reason: {{ detail.bot_halt_reason }}
+        {% if detail.bot_halted_at %}
+          · halted at {{ detail.bot_halted_at.strftime('%Y-%m-%d %H:%M') }} UTC
+        {% endif %}
+      </dd>
+      {% endif %}
+    </div>
+
+    {# Heartbeat / last activity #}
+    <div class="pt-2 border-t border-border/50">
+      <dt class="text-xs uppercase tracking-wider text-zinc-500">Heartbeat</dt>
+      <dd class="flex items-center gap-2">
+        <span class="{{ dot_color }} text-lg leading-none">●</span>
+        <span class="text-zinc-200">
+          {% if detail.last_activity_at %}
+            {{ detail.last_activity_at.strftime('%H:%M:%S') }} UTC
+          {% else %}
+            never
+          {% endif %}
+        </span>
+        <span class="text-xs text-zinc-500">{{ hb_label }}</span>
+      </dd>
+      {% if detail.last_activity_source %}
+      <dd class="text-xs text-zinc-500 mt-0.5">
+        proxy: {{ detail.last_activity_source }}
+      </dd>
+      {% endif %}
+    </div>
+
+    {# Last reconciliation tick (Phase 7.6d: persisted in system_events). #}
+    <div class="pt-2 border-t border-border/50">
+      <dt class="text-xs uppercase tracking-wider text-zinc-500">Last reconciliation</dt>
+      {% if detail.last_reconciliation %}
+        {% set recon = detail.last_reconciliation %}
+        {% set recon_color = 'text-amber-400' if recon.severity == 'warning' else 'text-emerald-400' %}
+        <dd class="flex items-center gap-2 text-zinc-200">
+          <span class="{{ recon_color }} text-lg leading-none">●</span>
+          <span>{{ recon.ts.strftime('%H:%M:%S') }} UTC</span>
+          <span class="text-xs text-zinc-500">
+            db={{ recon.n_db }} · exchange={{ recon.n_exchange }} · matched={{ recon.n_matched }}
+          </span>
+        </dd>
+        {% if recon.discrepancies %}
+          <dd class="mt-1 space-y-0.5">
+            {% for d in recon.discrepancies %}
+              <div class="text-xs text-amber-300">
+                <span class="text-zinc-500">{{ d.venue }}:{{ d.symbol }}</span>
+                <span class="text-zinc-300">{{ d.kind }}</span>
+                {% if d.detail %}<span class="text-zinc-500">— {{ d.detail }}</span>{% endif %}
+              </div>
+            {% endfor %}
+          </dd>
+        {% else %}
+          <dd class="text-xs text-zinc-500 mt-0.5">no discrepancies</dd>
+        {% endif %}
+      {% else %}
+        <dd class="text-xs text-zinc-500 italic">
+          no reconciliation ticks recorded yet
+        </dd>
+      {% endif %}
+    </div>
+
+    {# Last N alerts (Phase 7.6d: persisted in system_events). #}
+    <div class="pt-2 border-t border-border/50">
+      <dt class="text-xs uppercase tracking-wider text-zinc-500">Last 5 alerts</dt>
+      {% if detail.recent_alerts %}
+        <dd class="mt-1 space-y-1">
+          {% for a in detail.recent_alerts %}
+            {% set sev_color = {
+                'info': 'text-zinc-300',
+                'warning': 'text-amber-300',
+                'error': 'text-rose-300',
+            }.get(a.severity, 'text-zinc-300') %}
+            {% set kind_badge = 'bg-indigo-900/40 text-indigo-300' if a.kind == 'budget'
+                                else 'bg-zinc-800 text-zinc-400' %}
+            <div class="flex items-start gap-2 text-xs">
+              <span class="text-zinc-500 font-mono">
+                {{ a.ts.strftime('%H:%M:%S') }}
+              </span>
+              <span class="{{ kind_badge }} px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider">
+                {{ a.kind }}
+              </span>
+              <span class="{{ sev_color }} flex-1">
+                {{ a.message }}
+                {% if a.key %}<span class="text-zinc-600">({{ a.key }})</span>{% endif %}
+              </span>
+            </div>
+          {% endfor %}
+        </dd>
+      {% else %}
+        <dd class="text-xs text-zinc-500 italic">
+          no alerts recorded yet
+        </dd>
+      {% endif %}
+    </div>
+
+  </dl>
+</div>

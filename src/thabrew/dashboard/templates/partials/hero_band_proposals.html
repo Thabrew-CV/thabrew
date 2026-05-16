@@ -1,0 +1,74 @@
+{# /proposals hero KPI band — Phase 7.6e.
+
+   Seven KPIs across the top of the view, all scoped to the
+   window-filter chip selection above:
+     1. Proposals total (window)
+     2. Surfaced % (surfaced / llm_emitted)
+     3. Approved % (approved / surfaced)
+     4. Executed % (executed / approved)
+     5. Win rate (closed-trade wins / total closed in window)
+     6. Avg confidence (mean across emitted signals in window)
+     7. Today's realized (UTC-day sum of trade.realized_pnl)
+
+   Compact tiles — these are summary stats, NOT the marquee number
+   from /live. Each tile is one stat + one label.
+#}
+
+{% set realized_color = 'text-emerald-400' if kpi.realized_today_usd >= 0
+                        else 'text-rose-400' %}
+{% set realized_sign = '+' if kpi.realized_today_usd >= 0 else '' %}
+
+<div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3 mb-4">
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">
+      Proposals · {{ kpi.window_label }}
+    </div>
+    <div class="text-2xl font-mono font-bold text-zinc-100 mt-1">
+      {{ kpi.proposals_total }}
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Surfaced</div>
+    <div class="text-2xl font-mono font-bold text-zinc-100 mt-1">
+      {{ "%.0f"|format(kpi.surfaced_pct * 100) }}%
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Approved</div>
+    <div class="text-2xl font-mono font-bold text-zinc-100 mt-1">
+      {{ "%.0f"|format(kpi.approved_pct * 100) }}%
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Executed</div>
+    <div class="text-2xl font-mono font-bold text-zinc-100 mt-1">
+      {{ "%.0f"|format(kpi.executed_pct * 100) }}%
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Win rate</div>
+    <div class="text-2xl font-mono font-bold text-zinc-100 mt-1">
+      {{ "%.0f"|format(kpi.win_rate * 100) }}%
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Avg conf</div>
+    <div class="text-2xl font-mono font-bold text-zinc-100 mt-1">
+      {{ "%.2f"|format(kpi.avg_confidence) }}
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Today realized</div>
+    <div class="text-2xl font-mono font-bold {{ realized_color }} mt-1">
+      {{ realized_sign }}${{ "%.2f"|format(kpi.realized_today_usd) }}
+    </div>
+  </div>
+
+</div>

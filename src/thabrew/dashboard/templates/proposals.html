@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Proposals & trades · Thabrew{% endblock %}
+
+{% block content %}
+
+{# Phase 7.6e — window chip row drives every panel below. #}
+{% with target_path='/proposals' %}
+  {% include "partials/window_filter_chips.html" %}
+{% endwith %}
+
+{# KPI hero band — 7 stats spanning the page. #}
+{% include "partials/hero_band_proposals.html" %}
+
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+
+  {# Proposal funnel (left) — LLM → surfaced → approved → executed → closed. #}
+  {% include "partials/proposal_funnel.html" %}
+
+  {# Reason-code frequencies (right) — horizontal bar above the table. #}
+  {% include "partials/reason_code_frequencies.html" %}
+
+</div>
+
+<div class="mt-4">
+  {# Risk-filtered diagnostic table — operator-requested in 7.6c. #}
+  {% include "partials/risk_filtered_proposals.html" %}
+</div>
+
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">All proposals</h2>
+    <div class="italic text-sm">
+      Panel reserved for: every event-proposal row (executed,
+      surfaced/pending, rejected_risk, rejected_venue, timeout,
+      approval_rejected, approval_timeout). Venue + status filters.
+      <br><span class="text-xs">Wired post-7.6e.</span>
+    </div>
+  </div>
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">Closed trades</h2>
+    <div class="italic text-sm">
+      Panel reserved for: every closed trade with entry / exit / P&amp;L /
+      exit reason / paper flag.
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}

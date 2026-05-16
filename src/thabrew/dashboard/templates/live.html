@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Live ops · Thabrew{% endblock %}
+
+{% block content %}
+
+{# Phase 7.6e hero band — equity / day P&L / drawdown / LLM budget,
+   spanning full content width, on top of the existing two-column
+   grid. The hero stats are the single largest visual element on
+   the page per the operator brief. #}
+{% include "partials/hero_band_live.html" %}
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+  {# Account panel — wired in 7.6 step 1 (refinement #5 folds in
+     footer lines: last scan + LLM today). Now narrower since the
+     hero band carries the marquee numbers. #}
+  <div class="lg:col-span-1">
+    {% include "partials/account_summary.html" %}
+  </div>
+
+  {# Bot status detail — wired in 7.6c (refinement #3 folds in
+     reconciliation + alerts + heartbeat). Phase 7.6d wires in
+     real DB-backed recon + alert rows from system_events. #}
+  <div class="lg:col-span-2">
+    {% include "partials/bot_status_detail.html" %}
+  </div>
+
+  {# Open positions — wired in 7.6c (refinement #1). #}
+  <div class="lg:col-span-3">
+    {% include "partials/open_positions.html" %}
+  </div>
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500 lg:col-span-3">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">Pending approvals</h2>
+    <div class="italic text-sm">
+      Panel reserved for: in-flight Telegram approval cards with
+      time-to-expiry countdown, signal_id, venue, confidence.
+    </div>
+  </div>
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">Last LLM call</h2>
+    <div class="italic text-sm">
+      Panel reserved for: most recent LLMCall row (model, latency,
+      tokens, cost, purpose).
+    </div>
+  </div>
+
+  <div class="bg-panel border border-dashed border-border rounded-lg p-5 text-zinc-500">
+    <h2 class="text-sm uppercase tracking-wider text-zinc-400 mb-3">Recent feed activity</h2>
+    <div class="italic text-sm">
+      Panel reserved for: last 10 feed items polled across configured
+      feeds (timestamp, source, headline).
+    </div>
+  </div>
+
+</div>
+{% endblock %}
