@@ -3,6 +3,12 @@
 
 {% block content %}
 
+{# Phase 7.6e item 1 — window chip row. Drives the hero sparkline
+   span; point-in-time tiles stay "now". #}
+{% with target_path='/live' %}
+  {% include "partials/window_filter_chips.html" %}
+{% endwith %}
+
 {# Phase 7.6e hero band — equity / day P&L / drawdown / LLM budget,
    spanning full content width, on top of the existing two-column
    grid. The hero stats are the single largest visual element on

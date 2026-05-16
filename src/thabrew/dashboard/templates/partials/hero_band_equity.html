@@ -1,0 +1,81 @@
+{# /equity KPI hero band — Phase 7.6e P3.
+
+   Eight primary statistics spanning the page, same visual weight
+   as the /live hero band, placed ABOVE the TradingView curve so
+   the view leads with the headline numbers before the chart.
+
+   Stats: Total Return / Sharpe / Max DD / Win Rate /
+           Profit Factor / Trades / Avg Win / Avg Loss
+#}
+
+{% set tr_color = 'text-emerald-400' if ekpi.total_return_pct >= 0
+                  else 'text-rose-400' %}
+{% set tr_sign = '+' if ekpi.total_return_pct >= 0 else '' %}
+{% set sharpe_color = 'text-emerald-400' if (ekpi.sharpe is not none and ekpi.sharpe >= 1.0)
+                      else ('text-amber-400' if (ekpi.sharpe is not none and ekpi.sharpe >= 0)
+                            else 'text-rose-400') %}
+{% set pf_color = 'text-emerald-400' if (ekpi.profit_factor is not none and ekpi.profit_factor >= 1.0)
+                  else ('text-zinc-100' if ekpi.profit_factor is none
+                        else 'text-rose-400') %}
+
+<div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3 mb-4">
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">
+      Total return · {{ ekpi.window_label }}
+    </div>
+    <div class="text-2xl font-mono font-bold {{ tr_color }} mt-1">
+      {{ tr_sign }}{{ "%.2f"|format(ekpi.total_return_pct * 100) }}%
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Sharpe</div>
+    <div class="text-2xl font-mono font-bold {{ sharpe_color }} mt-1">
+      {{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe is not none else "—" }}
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Max DD</div>
+    <div class="text-2xl font-mono font-bold text-rose-400 mt-1">
+      {{ "%.2f"|format(ekpi.max_drawdown_pct * 100) }}%
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Win rate</div>
+    <div class="text-2xl font-mono font-bold text-zinc-100 mt-1">
+      {{ "%.0f"|format(ekpi.win_rate * 100) }}%
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Profit factor</div>
+    <div class="text-2xl font-mono font-bold {{ pf_color }} mt-1">
+      {{ "%.2f"|format(ekpi.profit_factor) if ekpi.profit_factor is not none else "∞" }}
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Trades</div>
+    <div class="text-2xl font-mono font-bold text-zinc-100 mt-1">
+      {{ ekpi.trade_count }}
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Avg win</div>
+    <div class="text-2xl font-mono font-bold text-emerald-400 mt-1">
+      +${{ "%.2f"|format(ekpi.avg_win_usd) }}
+    </div>
+  </div>
+
+  <div class="bg-panel border border-border rounded-lg p-4">
+    <div class="text-[10px] uppercase tracking-wider text-zinc-500">Avg loss</div>
+    <div class="text-2xl font-mono font-bold text-rose-400 mt-1">
+      -${{ "%.2f"|format(ekpi.avg_loss_usd) }}
+    </div>
+  </div>
+
+</div>

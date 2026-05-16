@@ -30,6 +30,7 @@ from thabrew.dashboard.queries import (
     bot_status_detail,
     equity_aggregate,
     equity_breakdowns,
+    equity_kpis,
     equity_sparkline,
     open_positions,
     proposal_funnel,
@@ -135,13 +136,24 @@ def create_app(
 
     @app.get("/live", response_class=HTMLResponse)
     async def live(request: Request) -> Any:
+        # Phase 7.6e item 1: window chip row drives the hero
+        # sparkline span. The point-in-time tiles (equity, drawdown,
+        # LLM budget) are always "now"; only the sparkline trajectory
+        # follows the selected window.
+        window_label, window_hours = _parse_window(
+            request.query_params.get("window")
+        )
         account = await account_summary(session_factory)
         positions = await open_positions(
             session_factory, mid_provider=mid_provider,
         )
         detail = await bot_status_detail(session_factory)
-        # Phase 7.6e: 24h sparkline + drawdown radial + LLM budget gauge.
-        sparkline = await equity_sparkline(session_factory, window_hours=24)
+        sparkline = await equity_sparkline(
+            session_factory,
+            window_hours=(
+                window_hours if window_hours is not None else 24 * 365 * 10
+            ),
+        )
         sparkline_data = [
             {"x": p.ts.isoformat(), "y": p.equity} for p in sparkline
         ]
@@ -149,6 +161,7 @@ def create_app(
             request, "live.html",
             {
                 "active_view": "live",
+                "active_window": window_label,
                 "account": account,
                 "positions": positions,
                 "detail": detail,
@@ -221,6 +234,9 @@ def create_app(
         agg = await equity_aggregate(
             session_factory, window_hours=window_hours,
         )
+        ekpi = await equity_kpis(
+            session_factory, window_hours=window_hours,
+        )
         breakdowns = await equity_breakdowns(
             session_factory, window_hours=window_hours,
         )
@@ -267,6 +283,7 @@ def create_app(
                 "active_view": "equity",
                 "active_window": window_label,
                 "agg": agg,
+                "ekpi": ekpi,
                 "breakdowns": breakdowns,
                 "breakdowns_data": breakdowns_data,
                 "curve_points": curve_points,

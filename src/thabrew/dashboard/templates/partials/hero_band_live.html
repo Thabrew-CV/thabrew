@@ -73,13 +73,40 @@
     <div id="hero-spark-day-pnl" class="mt-3 -mx-1"></div>
   </div>
 
-  {# 3. Drawdown radial gauge #}
+  {# 3. Drawdown tile — big number + horizontal gauge toward halt.
+       Plain DOM (no chart lib) so the number always renders; the
+       bar fill is the fraction of the -60% halt budget consumed. #}
+  {% set dd_color = 'text-emerald-400' if dd_to_halt_pct < 33
+                    else ('text-amber-400' if dd_to_halt_pct < 66
+                          else 'text-rose-400') %}
+  {% set dd_bar_color = '#10b981' if dd_to_halt_pct < 33
+                        else ('#f59e0b' if dd_to_halt_pct < 66
+                              else '#f43f5e') %}
   <div class="bg-panel border border-border rounded-lg p-5 relative overflow-hidden">
     <div class="flex items-start justify-between">
       <div class="text-xs uppercase tracking-wider text-zinc-400">Drawdown</div>
       <div class="text-xs font-mono text-zinc-500">halt @ {{ "%.0f"|format(dd_halt_pct) }}%</div>
     </div>
-    <div id="hero-dd-radial" class="-mt-2"></div>
+    <div class="mt-2 text-5xl font-bold font-mono {{ dd_color }} tracking-tight">
+      {{ "%.2f"|format(dd_pct) }}%
+    </div>
+    <div class="mt-1 text-xs text-zinc-500 font-mono">
+      from HWM ${{ "%.2f"|format(account.high_water_mark_usd) }}
+    </div>
+    {# Gauge: 0% (flat) on the left → halt threshold on the right.
+       Marker shows current position; the fill is the consumed
+       fraction of the halt budget. #}
+    <div class="mt-4">
+      <div class="relative w-full bg-zinc-800 rounded-full h-2 overflow-hidden">
+        <div class="h-full rounded-full transition-all"
+             style="width: {{ '%.1f'|format(dd_to_halt_pct) }}%; background-color: {{ dd_bar_color }};"></div>
+      </div>
+      <div class="flex justify-between mt-1.5 text-[10px] font-mono text-zinc-600">
+        <span>0%</span>
+        <span>{{ "%.0f"|format(dd_to_halt_pct) }}% of halt budget</span>
+        <span>{{ "%.0f"|format(dd_halt_pct) }}%</span>
+      </div>
+    </div>
   </div>
 
   {# 4. LLM budget bar gauge #}
@@ -146,36 +173,7 @@
     }).render();
   }
 
-  // Drawdown radial gauge — 0% = flat, 100% = at halt threshold.
-  if (typeof ApexCharts !== 'undefined') {
-    const ddPct = data.drawdown_pct_of_halt;
-    // Color steps: emerald (0-33%), amber (33-66%), rose (66-100%).
-    const ddColor = ddPct < 33 ? '#10b981'
-                  : ddPct < 66 ? '#f59e0b' : '#f43f5e';
-    new ApexCharts(document.querySelector('#hero-dd-radial'), {
-      chart: { type: 'radialBar', height: 200, sparkline: { enabled: true } },
-      series: [ddPct],
-      colors: [ddColor],
-      plotOptions: {
-        radialBar: {
-          hollow: { size: '60%' },
-          track: { background: '#27272a' },
-          dataLabels: {
-            name: { show: false },
-            value: {
-              show: true,
-              fontSize: '24px',
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              color: '#fafafa',
-              offsetY: 6,
-              formatter: function () {
-                return (data.drawdown_pct).toFixed(2) + '%';
-              },
-            },
-          },
-        },
-      },
-    }).render();
-  }
+  // Drawdown tile is now plain DOM (number + horizontal gauge),
+  // rendered server-side — no chart init needed here.
 })();
 </script>

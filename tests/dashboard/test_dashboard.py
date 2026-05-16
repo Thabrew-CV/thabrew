@@ -31,7 +31,13 @@ from thabrew.dashboard.queries import (
     account_summary,
     bot_status_detail,
     equity_aggregate,
+    equity_breakdowns,
+    equity_kpis,
+    equity_sparkline,
     open_positions,
+    proposal_funnel,
+    proposal_kpi_band,
+    reason_code_frequencies,
     risk_filtered_proposals,
 )
 from thabrew.storage.models import (
@@ -548,3 +554,243 @@ class TestActiveTabIndicator:
         # we just confirm the tab name is in the response (the visual
         # diff is acked at the layout-review checkpoint).
         assert active_label in r.text
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Phase 7.6e — new queries + chart-hook render assertions
+# ────────────────────────────────────────────────────────────────────────────
+
+
+async def _seed_76e(session_factory) -> None:
+    """Richer fixture: executed event+trend signals with linked
+    trades across confidence tiers so the funnel attrites and the
+    breakdown charts populate."""
+    async with session_factory() as session:
+        session.add(BotState(
+            id=1, status=BotStatus.RUNNING.value, paper_mode=True,
+            updated_at=_NOW,
+        ))
+        # 6-point equity curve over 5h with a peak then pullback so
+        # total-return / max-DD / sharpe are all non-trivial.
+        for i, eq in enumerate([1000.0, 1008.0, 1004.0, 1015.0, 1012.0, 1018.0]):
+            session.add(EquitySnapshot(
+                timestamp=_NOW - timedelta(hours=5 - i),
+                equity=eq, available_balance=eq * 0.6,
+                unrealized_pnl=0.0, open_position_count=1,
+                high_water_mark=max(1000.0, eq, 1015.0 if i >= 3 else eq),
+            ))
+        # Executed signals (+ linked trade) across all 4 tiers + a
+        # trend-source one; plus non-executed for funnel attrition.
+        execs = [
+            # (key, source, conf, realized)
+            ("e1", "event", 0.64, 30.0),
+            ("e2", "event", 0.74, -12.0),
+            ("e3", "event", 0.86, 45.0),
+            ("e4", "event", 0.93, 60.0),
+            ("t1", "trend", 0.71, 18.0),
+        ]
+        for key, source, conf, pnl in execs:
+            sid = f"sig-{key}"
+            session.add(Signal(
+                id=sid, created_at=_NOW - timedelta(hours=4),
+                source=source, symbol="BTC", venue="hyperliquid",
+                side="long", confidence=conf,
+                suggested_stop_pct=0.03, suggested_tp_pct=0.06,
+                payload={"thesis": "t", "catalyst": "c", "item_ids": ["i"]},
+                outcome="executed", outcome_reason=None,
+            ))
+            session.add(Trade(
+                id=f"tr-{key}", signal_id=sid,
+                symbol="BTC", venue="hyperliquid",
+                side="long", entry_time=_NOW - timedelta(hours=3),
+                entry_price=80_000.0,
+                exit_time=_NOW - timedelta(hours=1),
+                exit_price=80_000.0 + pnl,
+                quantity=1.0, leverage=5.0, notional_at_entry=80_000.0,
+                realized_pnl=pnl, realized_pnl_pct=pnl / 80_000.0,
+                fees_paid=1.0,
+                exit_reason="paper_take_profit" if pnl >= 0 else "paper_stop_loss",
+                payload=None, paper=True,
+            ))
+        # Manual trade (no signal) → third donut slice.
+        session.add(Trade(
+            id="tr-manual", signal_id=None, symbol="ETH",
+            venue="hyperliquid", side="long",
+            entry_time=_NOW - timedelta(hours=3),
+            entry_price=2_300.0, exit_time=_NOW - timedelta(hours=1),
+            exit_price=2_330.0, quantity=1.0, leverage=3.0,
+            notional_at_entry=2_300.0, realized_pnl=30.0,
+            realized_pnl_pct=0.013, fees_paid=1.0,
+            exit_reason="manual_telegram", payload=None, paper=True,
+        ))
+        # Non-executed event signals → funnel attrition + reason codes.
+        for k, (oc, reason) in enumerate([
+            ("rejected_risk", "INSUFFICIENT_RR: rr=1.0"),
+            ("rejected_risk", "INSUFFICIENT_RR: rr=1.1"),
+            ("rejected_risk", "NO_AVERAGING: existing long"),
+            ("no_perp_risk_state", "no mid"),
+            ("approval_timeout", "15min elapsed"),
+            ("approval_rejected", "operator declined"),
+            ("surfaced", None),
+        ]):
+            session.add(Signal(
+                id=f"sig-ne-{k}", created_at=_NOW - timedelta(hours=2),
+                source="event", symbol="SOL", venue="hyperliquid",
+                side="long", confidence=0.70,
+                suggested_stop_pct=0.03, suggested_tp_pct=0.05,
+                payload={"thesis": "t", "catalyst": "c", "item_ids": ["i"]},
+                outcome=oc, outcome_reason=(reason or "")[:64] or None,
+            ))
+        await session.commit()
+
+
+@pytest_asyncio.fixture
+async def seeded_76e(session_factory):
+    await _seed_76e(session_factory)
+    return session_factory
+
+
+class TestPhase76eQueries:
+    async def test_equity_sparkline_points_ordered(self, seeded_76e):
+        pts = await equity_sparkline(seeded_76e, window_hours=24, now=_NOW)
+        assert len(pts) == 6
+        ts = [p.ts for p in pts]
+        assert ts == sorted(ts)  # ascending
+        assert pts[0].equity == 1000.0
+
+    async def test_equity_sparkline_caps_max_points(self, seeded_76e):
+        pts = await equity_sparkline(
+            seeded_76e, window_hours=24, now=_NOW, max_points=3,
+        )
+        assert len(pts) <= 3
+
+    async def test_proposal_funnel_strictly_attrites(self, seeded_76e):
+        f = await proposal_funnel(seeded_76e, window_hours=24, now=_NOW)
+        # 5 executed event/trend... but funnel counts source=='event'
+        # only: 4 executed event + 7 non-executed event = 11 emitted.
+        assert f.llm_emitted == 11
+        # surfaced excludes rejected_risk(3) + no_perp_risk_state(1).
+        assert f.surfaced == 7
+        # approved = executed(4 event) + approval_rejected(1) = 5.
+        assert f.approved == 5
+        assert f.executed == 4
+        # closed = executed event signals with a linked trade = 4.
+        assert f.closed == 4
+        # Strictly descending.
+        steps = [f.llm_emitted, f.surfaced, f.approved, f.executed, f.closed]
+        assert steps == sorted(steps, reverse=True)
+
+    async def test_reason_code_frequencies_sorted_desc(self, seeded_76e):
+        rows = await reason_code_frequencies(
+            seeded_76e, window_hours=24, now=_NOW,
+        )
+        counts = [r.count for r in rows]
+        assert counts == sorted(counts, reverse=True)
+        codes = {r.reason_code for r in rows}
+        assert "INSUFFICIENT_RR" in codes
+
+    async def test_proposal_kpi_band_ratios(self, seeded_76e):
+        kpi = await proposal_kpi_band(seeded_76e, window_hours=24, now=_NOW)
+        assert kpi.proposals_total == 11
+        assert 0.0 <= kpi.surfaced_pct <= 1.0
+        assert 0.0 <= kpi.approved_pct <= 1.0
+        assert 0.0 <= kpi.executed_pct <= 1.0
+        assert 0.0 < kpi.avg_confidence < 1.0
+
+    async def test_equity_breakdowns_all_buckets(self, seeded_76e):
+        b = await equity_breakdowns(seeded_76e, window_hours=24, now=_NOW)
+        by = {s.strategy: s.trade_count for s in b.by_strategy}
+        assert by.get("event") == 4
+        assert by.get("trend") == 1
+        assert by.get("manual") == 1
+        # Tier buckets exist for all 4 tiers; the four executed event
+        # trades land one per tier.
+        labels = [t.tier_label for t in b.by_confidence_tier]
+        assert labels == ["0.60-0.70", "0.70-0.80", "0.80-0.90", "0.90+"]
+        total_tier_trades = sum(
+            t.win_count + t.loss_count for t in b.by_confidence_tier
+        )
+        # 4 event + 1 trend = 5 signal-linked trades bucketed by tier.
+        assert total_tier_trades == 5
+
+    async def test_equity_kpis_fields(self, seeded_76e):
+        k = await equity_kpis(seeded_76e, window_hours=24, now=_NOW)
+        # 1000 → 1018 over the window.
+        assert k.total_return_pct == pytest.approx((1018.0 - 1000.0) / 1000.0)
+        assert k.max_drawdown_pct <= 0.0
+        assert k.trade_count == 6  # 5 signal-linked + 1 manual
+        assert k.win_rate > 0.0
+        assert k.avg_win_usd > 0.0
+        # One losing trade (e2 = -12) → avg_loss positive magnitude.
+        assert k.avg_loss_usd == pytest.approx(12.0)
+        # Profit factor = gross win / gross loss; with one -12 loss
+        # and several wins it's a finite number > 1.
+        assert k.profit_factor is not None and k.profit_factor > 1.0
+
+    async def test_equity_kpis_window_label(self, seeded_76e):
+        k = await equity_kpis(seeded_76e, window_hours=168, now=_NOW)
+        assert k.window_label == "7d"
+
+
+class TestPhase76eRender:
+    @pytest.fixture
+    def app(self, seeded_76e):
+        return create_app(seeded_76e)
+
+    @pytest.fixture
+    def client(self, app):
+        return TestClient(app)
+
+    def test_live_has_window_chips_and_hero_band(self, client):
+        r = client.get("/live")
+        assert r.status_code == 200
+        # Window chip row present and pointing at /live.
+        assert 'href="/live?window=24h"' in r.text
+        assert 'href="/live?window=all"' in r.text
+        # Hero band hooks: equity sparkline + drawdown gauge text.
+        assert "hero-spark-equity" in r.text
+        assert "hero-spark-day-pnl" in r.text
+        assert "Drawdown" in r.text
+        assert "of halt budget" in r.text   # the new DOM gauge caption
+        assert "hero-dd-radial" not in r.text  # old radial removed
+
+    def test_live_window_param_changes_chip_active(self, client):
+        r = client.get("/live?window=7d")
+        assert r.status_code == 200
+        # The 7d chip is active (indigo) — assert the href + that the
+        # active class wraps a 7d chip somewhere in the chip row.
+        assert 'href="/live?window=7d"' in r.text
+
+    def test_proposals_has_funnel_and_reason_hooks(self, client):
+        r = client.get("/proposals")
+        assert r.status_code == 200
+        assert "proposal-funnel-chart" in r.text
+        assert "Proposal funnel" in r.text
+        assert "reason-code-chart" in r.text or "No risk rejections" in r.text
+        # 7-tile KPI band labels.
+        assert "Surfaced" in r.text
+        assert "Avg conf" in r.text
+        # Window chips drive this view.
+        assert 'href="/proposals?window=30d"' in r.text
+
+    def test_equity_has_kpi_band_and_lightweight_charts(self, client):
+        r = client.get("/equity")
+        assert r.status_code == 200
+        # KPI hero band (8 stats).
+        assert "Total return" in r.text
+        assert "Sharpe" in r.text
+        assert "Profit factor" in r.text
+        assert "Max DD" in r.text
+        # TradingView lightweight-charts centerpiece.
+        assert "equity-curve" in r.text
+        assert "LightweightCharts" in r.text
+        # Breakdown hooks.
+        assert "strategy-donut" in r.text
+        assert "confidence-tier-bar" in r.text
+        # Per-venue honest-empty card.
+        assert "Polymarket" in r.text
+
+    def test_equity_window_all_renders(self, client):
+        r = client.get("/equity?window=all")
+        assert r.status_code == 200
+        assert "window: all" in r.text

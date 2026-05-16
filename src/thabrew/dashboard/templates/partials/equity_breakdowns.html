@@ -12,6 +12,15 @@
     </h2>
     {% if breakdowns.by_strategy %}
       <div id="strategy-donut"></div>
+      <div class="mt-3 text-[11px] text-zinc-500 leading-relaxed">
+        Attribution by signal source.
+        <span class="text-indigo-300">Event</span> = LLM router ·
+        <span class="text-emerald-300">Trend</span> = trend bot
+        {% if not (breakdowns.by_strategy | selectattr('strategy', 'equalto', 'trend') | list) %}
+          (dormant until Phase 8)
+        {% endif %} ·
+        <span class="text-slate-300">Manual</span> = operator close.
+      </div>
     {% else %}
       <div class="text-sm text-zinc-500 italic">
         No closed trades in the {{ active_window }} window.
@@ -64,7 +73,9 @@
     new ApexCharts(document.querySelector('#strategy-donut'), {
       chart: { type: 'donut', height: 260, foreColor: '#a1a1aa' },
       series: data.strategies.map(s => s.count),
-      labels: data.strategies.map(s => s.name),
+      labels: data.strategies.map(
+        s => s.name.charAt(0).toUpperCase() + s.name.slice(1)
+      ),
       colors: ['#6366f1', '#10b981', '#94a3b8', '#f59e0b'],
       stroke: { width: 0 },
       legend: {

@@ -1127,6 +1127,133 @@ async def equity_breakdowns(
     )
 
 
+# ────────────────────────────────────────────────────────────────────────────
+# Phase 7.6e — KPI hero band for /equity (parity with /proposals)
+# ────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class EquityKPIBand:
+    """Top-of-page KPI strip for /equity. Eight primary statistics
+    spanning the page above the TradingView curve.
+
+    `sharpe` and `max_drawdown_pct` are derived from the
+    equity-snapshot series in the window; the rest come from closed
+    trades. All ratios are fractions (×100 for display)."""
+
+    window_label: str
+    total_return_pct: float    # (last_equity - first_equity) / first_equity
+    sharpe: float | None       # annualised; None when <2 snapshots / zero vol
+    max_drawdown_pct: float    # most negative peak-to-trough in the window
+    win_rate: float            # wins / total closed (0..1)
+    profit_factor: float | None  # gross profit / gross loss; None = no losses
+    trade_count: int
+    avg_win_usd: float
+    avg_loss_usd: float        # positive magnitude
+
+
+async def equity_kpis(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    window_hours: int | None = 24,
+    now: datetime | None = None,
+) -> EquityKPIBand:
+    """Compute the eight /equity hero KPIs over the window.
+
+    Sharpe is annualised from snapshot-to-snapshot simple returns:
+    ``mean / stdev * sqrt(periods_per_year)`` where
+    ``periods_per_year`` is inferred from the median spacing between
+    snapshots (so it's correct whether snapshots are 1-min in prod
+    or 1-hour in the demo seed). Returns None when there are fewer
+    than two snapshots or volatility is zero (flat curve)."""
+    import math
+    import statistics
+
+    t = now or datetime.now(UTC)
+    if window_hours is None:
+        cutoff = None
+        label = "all"
+    else:
+        cutoff = t - timedelta(hours=window_hours)
+        label = _canonical_window_label(window_hours)
+
+    async with session_factory() as session:
+        snap_q = select(EquitySnapshot).order_by(EquitySnapshot.timestamp)
+        if cutoff is not None:
+            snap_q = snap_q.where(EquitySnapshot.timestamp >= cutoff)
+        snaps = (await session.execute(snap_q)).scalars().all()
+
+        trade_q = select(Trade)
+        if cutoff is not None:
+            trade_q = trade_q.where(Trade.exit_time >= cutoff)
+        trades = (await session.execute(trade_q)).scalars().all()
+
+    # Total return + max drawdown from the equity series.
+    total_return = 0.0
+    max_dd = 0.0
+    sharpe: float | None = None
+    if len(snaps) >= 2:
+        first_eq = float(snaps[0].equity)
+        last_eq = float(snaps[-1].equity)
+        if first_eq > 0:
+            total_return = (last_eq - first_eq) / first_eq
+
+        peak = float(snaps[0].equity)
+        for s in snaps:
+            eq = float(s.equity)
+            if eq > peak:
+                peak = eq
+            if peak > 0:
+                dd = (eq - peak) / peak
+                if dd < max_dd:
+                    max_dd = dd
+
+        rets: list[float] = []
+        for prev, cur in zip(snaps, snaps[1:], strict=False):
+            pe = float(prev.equity)
+            if pe > 0:
+                rets.append((float(cur.equity) - pe) / pe)
+        if len(rets) >= 2:
+            mean_r = statistics.fmean(rets)
+            stdev_r = statistics.pstdev(rets)
+            if stdev_r > 0:
+                deltas = [
+                    (b.timestamp - a.timestamp).total_seconds()
+                    for a, b in zip(snaps, snaps[1:], strict=False)
+                ]
+                med_delta = statistics.median(deltas) if deltas else 0.0
+                if med_delta > 0:
+                    periods_per_year = (365.0 * 24 * 3600) / med_delta
+                    sharpe = (mean_r / stdev_r) * math.sqrt(periods_per_year)
+
+    wins = [tr for tr in trades if tr.realized_pnl > 0]
+    losses = [tr for tr in trades if tr.realized_pnl < 0]
+    total_count = len(trades)
+    win_rate = (len(wins) / total_count) if total_count else 0.0
+    avg_win = (
+        sum(tr.realized_pnl for tr in wins) / len(wins) if wins else 0.0
+    )
+    avg_loss = (
+        sum(abs(tr.realized_pnl) for tr in losses) / len(losses)
+        if losses else 0.0
+    )
+    gross_profit = sum(tr.realized_pnl for tr in wins)
+    gross_loss = sum(abs(tr.realized_pnl) for tr in losses)
+    profit_factor = (gross_profit / gross_loss) if gross_loss > 0 else None
+
+    return EquityKPIBand(
+        window_label=label,
+        total_return_pct=total_return,
+        sharpe=sharpe,
+        max_drawdown_pct=max_dd,
+        win_rate=win_rate,
+        profit_factor=profit_factor,
+        trade_count=total_count,
+        avg_win_usd=avg_win,
+        avg_loss_usd=avg_loss,
+    )
+
+
 __all__ = [
     "AccountSummary",
     "AlertRow",
@@ -1134,6 +1261,7 @@ __all__ = [
     "ConfidenceTierBucket",
     "EquityAggregate",
     "EquityBreakdowns",
+    "EquityKPIBand",
     "OpenPositionRow",
     "ProposalFunnel",
     "ProposalKPIBand",
@@ -1146,6 +1274,7 @@ __all__ = [
     "bot_status_detail",
     "equity_aggregate",
     "equity_breakdowns",
+    "equity_kpis",
     "equity_sparkline",
     "open_positions",
     "proposal_funnel",
