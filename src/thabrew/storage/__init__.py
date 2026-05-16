@@ -41,11 +41,11 @@ __all__ = [
     "SystemEvent",
     "Trade",
     "UniverseSnapshot",
-    "write_system_event",
     "create_engine",
     "create_session_factory",
     "dispose_engine",
     "get_engine",
     "get_session_factory",
     "session_scope",
+    "write_system_event",
 ]

@@ -12,6 +12,7 @@ component's structured log.
 
 from __future__ import annotations
 
+import contextlib
 from datetime import UTC, datetime
 from typing import Any
 
@@ -61,15 +62,13 @@ async def write_system_event(
             await session.commit()
     except Exception as exc:  # pragma: no cover - defensive
         if logger is not None:
-            try:
+            with contextlib.suppress(Exception):
                 logger.warning(
                     "system_event_write_failed",
                     kind=kind,
                     source=source,
                     error=str(exc),
                 )
-            except Exception:
-                pass
 
 
 __all__ = ["write_system_event"]

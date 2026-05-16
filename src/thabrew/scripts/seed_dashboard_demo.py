@@ -28,7 +28,6 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import click
 from sqlalchemy import delete
@@ -265,10 +264,11 @@ async def _seed(session_factory, equity_curve: bool = True) -> dict[str, int]:
                 # Spread exit_time over the last ~22h; freshest ~12 min.
                 exit_t = now - timedelta(minutes=12) - timedelta(hours=idx * 1.6)
                 entry_t = exit_t - timedelta(hours=2, minutes=18)
-                if side == "long":
-                    realized = (exit_p - entry_p) * qty
-                else:
-                    realized = (entry_p - exit_p) * qty
+                realized = (
+                    (exit_p - entry_p) * qty
+                    if side == "long"
+                    else (entry_p - exit_p) * qty
+                )
                 notional = entry_p * qty
                 reason = (
                     "paper_take_profit" if realized >= 0 else "paper_stop_loss"
@@ -292,10 +292,11 @@ async def _seed(session_factory, equity_curve: bool = True) -> dict[str, int]:
         for j, (sym, side, entry_p, exit_p, qty) in enumerate(_MANUAL_TRADES):
             exit_t = now - timedelta(hours=3 + j * 5, minutes=20)
             entry_t = exit_t - timedelta(hours=1, minutes=40)
-            if side == "long":
-                realized = (exit_p - entry_p) * qty
-            else:
-                realized = (entry_p - exit_p) * qty
+            realized = (
+                (exit_p - entry_p) * qty
+                if side == "long"
+                else (entry_p - exit_p) * qty
+            )
             notional = entry_p * qty
             session.add(Trade(
                 id=f"{_DEMO_TAG_PREFIX}trade-manual-{j}",

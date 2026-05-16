@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from typing import Any
 
 from sqlalchemy import desc, func, select
@@ -942,10 +943,7 @@ async def proposal_kpi_band(
         session_factory, window_hours=window_hours, now=t,
     )
 
-    if window_hours is None:
-        cutoff = None
-    else:
-        cutoff = t - timedelta(hours=window_hours)
+    cutoff = None if window_hours is None else t - timedelta(hours=window_hours)
 
     async with session_factory() as session:
         q = select(Signal).where(Signal.source == "event")
@@ -1139,7 +1137,7 @@ class EquityKPIBand:
 
     `sharpe` and `max_drawdown_pct` are derived from the
     equity-snapshot series in the window; the rest come from closed
-    trades. All ratios are fractions (×100 for display)."""
+    trades. All ratios are fractions (x100 for display)."""
 
     window_label: str
     total_return_pct: float    # (last_equity - first_equity) / first_equity
@@ -1209,7 +1207,7 @@ async def equity_kpis(
                     max_dd = dd
 
         rets: list[float] = []
-        for prev, cur in zip(snaps, snaps[1:], strict=False):
+        for prev, cur in pairwise(snaps):
             pe = float(prev.equity)
             if pe > 0:
                 rets.append((float(cur.equity) - pe) / pe)
@@ -1219,7 +1217,7 @@ async def equity_kpis(
             if stdev_r > 0:
                 deltas = [
                     (b.timestamp - a.timestamp).total_seconds()
-                    for a, b in zip(snaps, snaps[1:], strict=False)
+                    for a, b in pairwise(snaps)
                 ]
                 med_delta = statistics.median(deltas) if deltas else 0.0
                 if med_delta > 0:

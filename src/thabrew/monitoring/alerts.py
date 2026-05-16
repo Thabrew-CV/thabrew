@@ -63,7 +63,7 @@ class AlertRouter:
         *,
         send: SendCallable,
         dedupe_window_s: float = 300.0,
-        session_factory: "async_sessionmaker[AsyncSession] | None" = None,
+        session_factory: async_sessionmaker[AsyncSession] | None = None,
     ) -> None:
         """Construct an AlertRouter.
 
