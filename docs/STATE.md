@@ -1,0 +1,139 @@
+# STATE — cross-machine resume pointer
+
+> **Purpose.** This file is the single place a returning operator (or a
+> fresh Claude Code session on a new machine) reads first to understand
+> where the build is, what's deferred and why, and exactly how to bring
+> the system back up. It is intentionally short and operational. The
+> canonical specs live in `docs/0X-*.md`; the phase ledger lives in
+> `docs/07-build-phases.md`; project rules live in `CLAUDE.md`.
+>
+> Last synced: 2026-05 (Phase 7.6e in flight).
+
+---
+
+## 1. Where we are
+
+**Phase 7.6e — web-dashboard visual upgrade, in progress.**
+
+- Done & accepted: Phases 1, 3 (Hyperliquid PASS / Bybit DEFERRED), 4,
+  5a (paper plumbing), 7 steps 1–6b. Phase 2 closed with a documented
+  negative result (Strategy 1 KILLED). Phase 7.6 a–c (dashboard
+  structure) + 7.6d (`system_events` persistence) done & ack'd.
+- In flight: **Phase 7.6e**. Structural work done and the visual
+  contract ack'd by the operator. The polish pass (P1 rich demo seed,
+  P2 `/live` drawdown tile, P3 `/equity` KPI hero band, plus window
+  chip row on `/live`, donut-legend tightening, responsive sanity, new
+  tests) is **implemented and committed (`4902d08`)** but is **pending
+  operator lock-confirmation** of the three views. Treat the polish
+  pass as *not yet accepted* until the operator signs off — do not
+  re-implement it; it exists in the tree.
+
+**Next gate:** operator lock-confirms 7.6e → live LLM dry-run →
+Phase 7 step 7 (remaining feeds) → Phase 7.5 (Polymarket) → Phase 8
+(venture paper validation).
+
+---
+
+## 2. What's deferred / killed, and why
+
+| Item | State | Why |
+|---|---|---|
+| **Strategy 1 (trend bot)** | KILLED (2026-05) | No edge over BTC buy-and-hold on a clean 4-yr window across every variant (EMA20-breakout, Donchian+chandelier, tuned / no-trailing / Variant C / D). Implementation is correct; the signal has no edge. Full write-up: `docs/02-strategies.md → Strategy 1`. |
+| **Bybit** | DEFERRED (geofenced) | Derivatives blocked from the operator's jurisdiction (Sri Lanka): retCode 10024 + KYC prompt on every derivative order. Code is complete + unit-tested but dormant. Auto-activates when `BYBIT_API_KEY` is populated (entity/jurisdiction change). `docs/05-api-integrations.md → Bybit`. |
+| **Polymarket** | Queued for Phase 7.5 | Third venue. Router already emits Polymarket proposals; the dispatcher rejects the venue with a "Phase 7.5 required" error until that phase lands. |
+| **Strategy 4 (memecoin sniper)** | OPTIONAL, off by default | `STRATEGIES_MEMECOIN_ENABLED=false`. Not enabled before Phase 9/10. |
+| **Phase 5b (calendar paper trial)** | DEFERRED INDEFINITELY | Replaced by Phase 8 (trade-count-driven) — an event-driven book can't be validated on a fixed calendar window. |
+| **Phase 6 (conservative tiny-live)** | DEFERRED INDEFINITELY | Superseded by Phase 9 (tiny-live under venture sizing). The conservative-sizing scope no longer matches the book. |
+| **Binance** | Backtest-only data | Historical OHLCV only. No keys, no funds, never a deployment venue. |
+
+---
+
+## 3. Resume path on a new machine
+
+```bash
+# 1. Clone (private repo).
+git clone https://github.com/Thabrew-CV/thabrew.git
+cd thabrew
+
+# 2. Python 3.11+ venv + deps.
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install --upgrade pip
+.venv/Scripts/python.exe -m pip install -e ".[dev]"     # see pyproject.toml
+
+# 3. Secrets — copy the template and fill in. NEVER commit .env.
+cp .env.example .env
+#   Operator TODO — populate before the live dry-run:
+#     ANTHROPIC_API_KEY      (scanner refuses to start without it)
+#     TELEGRAM_BOT_TOKEN     (approval cards; required with chat id)
+#     TELEGRAM_CHAT_ID       (chat-id-lock trust anchor)
+#   For the dry-run also: HYPERLIQUID_TESTNET=true, TRADING_MODE=paper
+#   (ANTHROPIC_DAILY_BUDGET_USD optional; defaults to 5.0)
+
+# 4. DB migrations + (optional) dashboard demo data.
+.venv/Scripts/python.exe -m thabrew.scripts.seed_dashboard_demo --reset
+
+# 5. Dashboard (read-only, local-only, http://127.0.0.1:8080).
+.venv/Scripts/python.exe -m thabrew.scripts.dashboard
+
+# 6. Live LLM dry-run (only after 7.6e lock-confirmation; operator-run).
+.venv/Scripts/python.exe -m thabrew.main --mode paper
+```
+
+The full dry-run runbook (expected log signature, cost profile, stop
+conditions, success criteria) is in
+`docs/07-build-phases.md → Phase 7 → Operator runbook — live dry-run`.
+
+**Smoke checks (no creds needed):**
+
+```bash
+.venv/Scripts/python.exe -m thabrew.main --version
+.venv/Scripts/python.exe -m thabrew.scripts.dashboard --help
+.venv/Scripts/python.exe -m pytest -q
+.venv/Scripts/python.exe -m ruff check .
+```
+
+---
+
+## 4. Working contract (unchanged — still operating today)
+
+- **Surface ambiguities before deciding.** When two instructions
+  conflict or scope is unclear, ask — don't guess.
+- **Tests as you go.** Money-path modules (`strategies/`, `risk/`,
+  `execution/`) carry real coverage; the rest tested lighter.
+- **Checkpoint visual/structural work for operator ack** before
+  locking a contract (the 7.6 layout-review pattern).
+- **No risk-rule relaxation without explicit operator confirmation in
+  chat.** The `CLAUDE.md → Critical rules` floors are hard.
+- **Read the relevant `docs/0X-*.md` before touching a module.**
+- **Secrets only via `.env` / systemd EnvironmentFile** — never
+  committed, never logged.
+- **Don't mix backtest and live execution paths.**
+
+---
+
+## 5. Test / lint baseline (at last sync)
+
+- `pytest -q`: **622 passing, 1 failing.** The single failure is
+  `tests/strategies/test_event_scanner.py::TestHaltAndSubmit::test_budget_halt_propagates`
+  — a **pre-existing, unrelated** test-clock bug: the test pins
+  `_NOW = 2026-05-14` while `LLMClient.daily_spend_usd` uses real
+  wall-clock UTC, so the seeded over-budget `llm_calls` row falls
+  outside "today" and the budget gate doesn't trip. Not caused by the
+  dashboard work; flagged for a separate fix (inject a time provider
+  into the test). Do not treat this as a 7.6e regression.
+- `ruff check .`: **clean** (10 pre-existing lint nits in the
+  7.6d/7.6e code were cleared in a dedicated chore commit during this
+  state-sync; no behavior change, full suite re-verified green).
+
+---
+
+## 6. Known stale-doc flags (not fixed here — operator's call)
+
+- `docs/07-build-phases.md` Phase 6 is correctly recorded as
+  **DEFERRED INDEFINITELY**. The operator's running shorthand
+  occasionally lists "6" among completed phases; the canonical phase
+  table at the top of that file documents the reconciliation. No doc
+  change made — flagged per the state-sync contract.
+- The polish pass is committed (`4902d08`) yet labelled "pending"
+  everywhere because *pending = pending operator acceptance*, not
+  *pending implementation*. A resuming session must not re-build it.
