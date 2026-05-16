@@ -4,6 +4,27 @@ Phased roadmap. Each phase has a goal, deliverables, and acceptance criteria. Do
 
 ---
 
+## Current status (2026-05)
+
+| Phase | State |
+|---|---|
+| 1 — Foundation | ✅ Complete |
+| 2 — Trend strategy + backtest | ✅ Infra complete · ⚠️ Strategy 1 **KILLED** (documented negative result) |
+| 3 — Risk + crypto execution | ✅ Complete — **Hyperliquid PASS**, **Bybit DEFERRED** (geofenced) |
+| 4 — Telegram + monitoring | ✅ Complete |
+| 5 — Paper trade (5a plumbing) | ✅ 5a plumbing complete · 5b **DEFERRED INDEFINITELY** (replaced by Phase 8) |
+| 6 — Conservative tiny-live | ⛔ **DEFERRED INDEFINITELY** — superseded by Phase 9 (venture sizing). *Not "complete"; the conservative-sizing scope no longer matches the book.* |
+| 7 — LLM event router | ✅ Steps 1–6b complete + tested · 🔜 step 7 (remaining feed clients) queued |
+| 7.6 — Web dashboard | 🔄 **In progress.** 7.6a–c (structure) + 7.6d (`system_events`) done & ack'd. **7.6e visual upgrade**: structural work done & ack'd; polish pass implemented + committed (`4902d08`), **pending operator lock-confirmation**. |
+| Live LLM dry-run | 🔜 Queued — unblocks on 7.6e lock-confirmation; operator-run (`ANTHROPIC_API_KEY` + `TELEGRAM_*`). |
+| 7.5 — Polymarket | 🔜 Queued |
+| 8 — Venture paper validation | 🔜 Queued (replaces calendar-driven 5b) |
+| 9 / 10 / 11+ | 🔜 Future |
+
+> Phase 6 note: the operator's running shorthand sometimes lists "6" among completed phases — that refers to the Phase 4 monitoring + Phase 5a plumbing that *scaffolded* the live gate. The numbered **Phase 6 (conservative tiny-live) is DEFERRED INDEFINITELY and replaced by Phase 9**, per the 2026-05 venture-book pivot. This table is the canonical record.
+
+---
+
 ## Phase 1 — Foundation (week 1)
 
 **Goal:** Repo bootstrapped, data flowing in; backtest module itself lands in
@@ -279,6 +300,17 @@ Monitor cost during the run via `python -m thabrew.scripts.show_llm_spend` (prin
 ## Phase 7.6 — Web dashboard (CRITICAL PATH, ahead of dry-run)
 
 **Status:** Pivoted ahead of the live dry-run (2026-05). Reasoning: the dashboard is read-only against existing DB state and adds no failure surface to the live LLM/Telegram path. Building it first means when the operator runs the dry-run, they observe it through structured panels rather than tailing JSONL.
+
+**Sub-phase progression (actual):**
+
+| Sub-phase | Scope | State |
+|---|---|---|
+| 7.6a–b | FastAPI app, base layout, HTMX nav, queries skeleton | ✅ Done |
+| 7.6c | Three views structured (Live / Proposals / Equity), demo-seed CLI, layout review | ✅ Done & ack'd |
+| 7.6d | `system_events` table + persistence (ReconciliationLoop / AlertRouter / EventScanner write rows; bot-status panel reads them); latent `main.py` alert-wiring bugs fixed | ✅ Done & ack'd |
+| 7.6e | Visual upgrade — hero KPI bands, ApexCharts (sparklines/funnel/donut/tier-bar), TradingView lightweight-charts equity curve, `?window=` chip rows, full-viewport-ish layout | 🔄 Structural work done & ack'd. **Polish pass (P1 rich demo seed · P2 drawdown tile · P3 `/equity` KPI band · items 1/3/4/6/7) implemented + committed (`4902d08`), pending operator lock-confirmation.** |
+
+The HTMX nav-stacking regression (duplicate `<nav>` on boosted swaps) was found and fixed during 7.6e with a `hx-select="#main-content"` + `outerHTML` swap and a per-view single-nav regression test.
 
 **Goal:** Single operator-facing web console at `http://localhost:8080`. Read-only, local-only, no auth (chat-id-lock semantics on Telegram are the trust anchor; the dashboard's surface is one machine, one operator).
 
