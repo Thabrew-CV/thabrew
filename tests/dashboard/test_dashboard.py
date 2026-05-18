@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import pytest_asyncio
 from fastapi.testclient import TestClient
+from freezegun import freeze_time
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     async_sessionmaker,
@@ -408,6 +409,7 @@ class TestRouteRender:
         # paper badge per row.
         assert "paper</span>" in r.text or "paper" in r.text
 
+    @freeze_time(_NOW)
     def test_proposals_renders_risk_filter(self, client):
         r = client.get("/proposals")
         assert r.status_code == 200
@@ -773,6 +775,7 @@ class TestPhase76eRender:
         # Window chips drive this view.
         assert 'href="/proposals?window=30d"' in r.text
 
+    @freeze_time(_NOW)
     def test_equity_has_kpi_band_and_lightweight_charts(self, client):
         r = client.get("/equity")
         assert r.status_code == 200

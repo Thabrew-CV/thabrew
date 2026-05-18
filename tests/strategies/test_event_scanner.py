@@ -24,6 +24,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from freezegun import freeze_time
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -538,6 +539,7 @@ class TestBatchingAndCaps:
 
 
 class TestHaltAndSubmit:
+    @freeze_time(_NOW)
     async def test_budget_halt_propagates(self, session_factory) -> None:
         """LLMScannerHalted from the client must propagate from
         scan_once() so the caller (or run() loop) can handle it."""

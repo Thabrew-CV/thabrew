@@ -111,19 +111,35 @@ conditions, success criteria) is in
 
 ---
 
-## 5. Test / lint baseline (at last sync)
+## 5. Test / lint baseline
 
-- `pytest -q`: **622 passing, 1 failing.** The single failure is
-  `tests/strategies/test_event_scanner.py::TestHaltAndSubmit::test_budget_halt_propagates`
-  — a **pre-existing, unrelated** test-clock bug: the test pins
-  `_NOW = 2026-05-14` while `LLMClient.daily_spend_usd` uses real
-  wall-clock UTC, so the seeded over-budget `llm_calls` row falls
-  outside "today" and the budget gate doesn't trip. Not caused by the
-  dashboard work; flagged for a separate fix (inject a time provider
-  into the test). Do not treat this as a 7.6e regression.
+- `pytest -q`: **623 passing, 0 failing.** The previously-documented
+  test-clock fragility is **RESOLVED** (2026-05, new-machine setup).
+  Root cause was a class of test-clock bug: three tests pin a fixed
+  `_NOW` while the production path they exercise reads real wall-clock
+  UTC, so seeded fixtures age out of the default 24h window once the
+  real date passes `_NOW`. Affected (now fixed with
+  `@freeze_time(_NOW)`, `freezegun` was already a declared dev dep):
+    - `tests/strategies/test_event_scanner.py::TestHaltAndSubmit::test_budget_halt_propagates`
+      (the originally-documented single failure — seeded over-budget
+      `llm_calls` row fell outside "today" so the budget gate never
+      tripped)
+    - `tests/dashboard/test_dashboard.py::TestRouteRender::test_proposals_renders_risk_filter`
+    - `tests/dashboard/test_dashboard.py::TestPhase76eRender::test_equity_has_kpi_band_and_lightweight_charts`
+      (these two surfaced only when setup ran a day past `_NOW`:
+      seeded equity/proposal rows aged out of the routes' default 24h
+      window → empty render → assertions missed)
+  Fix is pure test-side (no production change); the shared
+  `_build_llm_client` helper was left untouched so the ~15 other tests
+  using it keep their behavior. Not a 7.6e regression in any case.
 - `ruff check .`: **clean** (10 pre-existing lint nits in the
-  7.6d/7.6e code were cleared in a dedicated chore commit during this
-  state-sync; no behavior change, full suite re-verified green).
+  7.6d/7.6e code were cleared in a dedicated chore commit during the
+  prior state-sync; the freezegun fix re-verified clean).
+- One benign artefact remains on Windows: pytest prints a
+  `Windows fatal exception: access violation` line from aiosqlite at
+  interpreter teardown. It fails **zero** tests (623/623, clean exit);
+  `pyproject.toml` already filter-ignores the related
+  Unraisable/Resource warnings for exactly this reason.
 
 ---
 
