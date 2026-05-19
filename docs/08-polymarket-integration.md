@@ -4,6 +4,14 @@ Polymarket is the third venue in the system, added in the hybrid build. This doc
 
 Read fully before any work in `src/execution/polymarket_client.py` or `src/strategies/polymarket_*`.
 
+> **Charter:** `docs/00-foundation.md` is the layer above this doc;
+> `docs/03-risk-rules.md → Part B` is canonical for every Polymarket
+> risk number. This file was reconciled 2026-05 to remove pre-pivot
+> figures (see the Risk-rules section below). Research framing for the
+> structural-arb and smart-money-copy ideas lives in
+> `docs/research/track-a-structural-arbitrage.md` and
+> `docs/research/track-b-whale-persistence-prereg.md`.
+
 ---
 
 ## Why Polymarket
@@ -169,18 +177,31 @@ Kalshi is US-regulated, US-only. Not available from Sri Lanka. Skip for now. Rev
 
 ## Risk rules specific to Polymarket
 
-These supplement (don't replace) the rules in `docs/03-risk-rules.md`.
+> **⚠️ Canonical source: `docs/03-risk-rules.md → Part B`.** The table
+> that previously sat here held **pre-pivot** numbers ($30 / 30% / 5
+> concurrent, sized off a $500 book). Those were superseded by the
+> 2026-05 venture-book revision and are **not** authoritative. Do not
+> code against them. Reconciled per the `docs/00-foundation.md`
+> single-source decision (charter §). This section now *points*, it does
+> not duplicate.
 
-| Rule | Default | Notes |
+These **supplement** (don't replace) the rules in
+`docs/03-risk-rules.md`. The current canonical Polymarket limits are:
+
+| Rule | Canonical default (`docs/03 → Part B`) | Hard cap |
 |---|---|---|
-| Max position size per market | $30 | At $500 capital that's 6%. Even on a total loss, only 6% gone. |
-| Max total Polymarket exposure | 30% of active capital | Allocated sleeve; the rest stays in crypto books. |
-| Minimum market volume (24h) | $50k | Below this, slippage on exit is too unpredictable. |
-| Minimum time to resolution | 1 hour | Fees eat shorter horizons. |
-| Maximum time to resolution | 180 days | Opportunity cost of locked capital. |
-| Maximum concurrent positions | 5 | Across all Polymarket strategies combined. |
-| Pre-trade liquidity check | Our intended size ≤ 5% of last-hour volume | Standard slippage protection. |
-| No averaging into a losing position | Same rule as crypto book | Code-level enforcement. |
+| Max USD per position | **$100** | $200 |
+| Max total Polymarket exposure | **40%** of active capital | 50% |
+| Max concurrent Polymarket positions | **7** | 10 |
+| Minimum market 24h volume | **$50,000** | — |
+| Min / max time to resolution | **1 hour / 180 days** | — |
+| Min / max entry price per share | **$0.05 / $0.95** | — |
+| Pre-trade liquidity check | our size ≤ **5%** of last-hour volume | — |
+| No averaging into a losing position | enforced in code (same as crypto) | — |
+
+Any number used in code or analysis comes from `docs/03-risk-rules.md`;
+if this list and `docs/03` ever differ, **`docs/03` wins** and this
+block is the bug.
 
 **Auto-redemption**: After a market resolves, winning shares need to be on-chain redeemed (the protocol doesn't auto-pay). The bot must run a redemption check daily at a fixed UTC time and process any resolved positions.
 
