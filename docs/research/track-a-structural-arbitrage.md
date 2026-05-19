@@ -4,9 +4,15 @@
 > Specs grounded in: `docs/02-strategies.md → Strategy 3`,
 > `docs/08-polymarket-integration.md → Strategy B`,
 > `docs/03-risk-rules.md → Part B`.
-> Status: **research design — zero capital, no keys.** This document is
-> the falsifiable plan; the data-collection harness is the next
-> engineering step (see §8). Nothing here trades real money.
+> Status: **plan frozen — zero capital, no keys.** Implementation
+> status (does NOT alter any frozen §3/§5/§6 parameter — recorded for
+> traceability, not an amendment): the read-only data-collection
+> harness is **built and live-validated** end-to-end vs Polymarket
+> (`scripts/record_polymarket_arb.py` + `data/polymarket_gamma.py` +
+> `data/polymarket_clob.py`; first slice `opportunities=0`, consistent
+> with §0). **Next:** run the sustained §6 window as a VPS systemd
+> service, then build the §6 verdict (replay/analysis) harness. Nothing
+> here trades real money.
 
 ---
 

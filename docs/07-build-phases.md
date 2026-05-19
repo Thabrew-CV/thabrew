@@ -24,8 +24,9 @@ Phased roadmap. Each phase has a goal, deliverables, and acceptance criteria. Do
 > Phase 6 note: the operator's running shorthand sometimes lists "6" among completed phases — that refers to the Phase 4 monitoring + Phase 5a plumbing that *scaffolded* the live gate. The numbered **Phase 6 (conservative tiny-live) is DEFERRED INDEFINITELY and replaced by Phase 9**, per the 2026-05 venture-book pivot. This table is the canonical record.
 
 > **Foundation charter (2026-05) — `docs/00-foundation.md` is the layer above this roadmap.** Active near-term workstream, in parallel with the 7.6e gate:
-> - **Research Track A** — Polymarket structural-arb math study (feeds the Strategy-3 / tournament arm; zero-cost, no keys).
-> - **Research Track B** — pre-registered whale-persistence study (tests the smart-money-copy premise *before* any data pull; zero-cost).
+> - **Research Track A** — structural-arb study + harness **built and live-validated** vs Polymarket (`opportunities=0` first slice, confirming the skeptical prior); next is the sustained §6 window as a VPS service.
+> - **Research Track B** — pre-registered whale-persistence study + trade ingester **built** (acquisition only; no analysis until the frozen plan runs; no-key public data source).
+> - **VPS deployment (operator-run, in progress)** — the two read-only, secret-free collectors → Hetzner CX22 (`docs/06`); also the eventual live-bot host. Zero keys/capital.
 > - **Track C (LLM-router)** held pending an inference hard-cap + the 7.6e dashboard sign-off.
 > These tracks operationalise the charter's **falsification pipeline + paper tournament w/ bandit allocation** (`00-foundation.md §3a`). Phase 8 below is the trade-count-driven validation gate the tournament winner must clear; Phase 10's stepped scaling ($100→$250→…) is the post-proof capital path. **No phase was renumbered or skipped** — the charter governs *why/whether* capital flows, not the phase order.
 

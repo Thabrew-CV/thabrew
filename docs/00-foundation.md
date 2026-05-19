@@ -231,34 +231,45 @@ unbuilt Polymarket integration). The research itself is unblocked today.
 
 ## 7. Research plan (active)
 
-- **Track A — Structural-arb math study** → **DELIVERED:**
-  `docs/research/track-a-structural-arbitrage.md`. Edge classes
-  (complementary-pair; cross-market logical inconsistency; stale-quote
-  lag), full friction model (fees, gas, capital-lock, resolution-risk
-  haircut, adversarial decay), $100 capacity reality, deterministic
-  detection design, and a **pre-registered pass/fail gate**. Plan
-  frozen; next step is a read-only data-collection + replay harness.
-- **Track B — Whale-persistence pre-registration** → **DELIVERED:**
-  `docs/research/track-b-whale-persistence-prereg.md`. A *frozen*
-  pre-registration: disjoint P1/P2 split, fixed cohorts (incl. the
-  tweet's exact >70%-win-rate screen), net-of-friction metric, a
-  luck/null Monte-Carlo bar (99th pct), a copyability test (latency +
-  impact + risk-rule filter), and a locked decision rule. The
-  structural antidote to the tweet's select-on-the-winner fallacy;
-  negative results will be published.
+- **Track A — Structural-arb math study** → **DELIVERED + HARNESS
+  BUILT + LIVE-VALIDATED:** plan `docs/research/track-a-structural-arbitrage.md`;
+  harness `scripts/record_polymarket_arb.py` + read-only
+  `data/polymarket_gamma.py` / `data/polymarket_clob.py`. Run live
+  end-to-end against Polymarket (2000 markets paged; eligibility + the
+  full §3 friction model applied; first slice `opportunities=0`,
+  confirming the §0 skeptical prior). 15 fixture tests. **Next: the
+  sustained §6 observation window as a VPS systemd service** (an
+  interrupted window = contaminated dataset; reliability is a §6
+  research-integrity requirement).
+- **Track B — Whale-persistence pre-registration** → **DELIVERED +
+  INGESTER BUILT:** frozen plan
+  `docs/research/track-b-whale-persistence-prereg.md`; ingester
+  `scripts/ingest_polymarket_trades.py` + read-only
+  `data/polymarket_data_api.py` (no-key public Data API — no operator
+  to-do). **Acquisition only — no analysis implemented** (pre-
+  registration discipline). 3 fixture tests. The structural antidote to
+  the tweet's select-on-the-winner fallacy; negatives will be published.
 - **Track C — LLM-router** held pending: (a) inference hard-cap wired,
   (b) operator sign-off of Phase 7.6e dashboard. Then paper-only
   signal-calibration study.
 
 ## 8. Open items / next step
 
-1. ~~Operator ack of the §4 reconciliation~~ — **DONE** (status ACCEPTED).
-2. **Execute Track A and Track B now** (both zero-cost, no keys, no
-   capital). Track A feeds the tournament's structural-arb arm; Track B
-   pre-registers the whale-persistence test before any data pull.
-3. Stand up the §3a paper tournament harness once ≥1 candidate has a
-   research-validated signal definition to trade in paper.
-4. Phase 7.6e dashboard sign-off remains an **independent** prerequisite
+1. ~~Operator ack of the §4 reconciliation~~ — **DONE** (ACCEPTED).
+2. ~~Build Track A + Track B harnesses~~ — **DONE.** Track A
+   live-validated; Track B ingester built (acquisition only).
+3. **ACTIVE (operator-run):** deploy the two read-only, secret-free
+   collectors to a Hetzner CX22 VPS (`docs/06`) so the sustained Track A
+   §6 window collects uninterrupted. SSH key `~/.ssh/thabrew_vps`
+   generated; operator provisioning the server. This is the safe-first
+   deployment (zero keys, zero capital, read-only) and doubles as the
+   eventual live-bot host foundation.
+4. Build the Track A/B **analysis harnesses** (pure compute, no
+   network/keys) that turn collected data into the pre-registered
+   pass/fail verdicts — needed before any collected data means anything.
+5. Stand up the §3a paper tournament harness once ≥1 candidate has a
+   research-validated signal to trade in paper.
+6. Phase 7.6e dashboard sign-off remains an **independent** prerequisite
    for anything LLM-router live (tracked in `docs/07-build-phases.md`).
-5. Wire the LLM inference hard-cap (cents/day, cheap model) before the
+7. Wire the LLM inference hard-cap (cents/day, cheap model) before the
    LLM-router tournament arm consumes the ~$40 Anthropic credit.

@@ -6,9 +6,15 @@
 > pulled**. That ordering is the entire point — it is the structural
 > antidote to the failure mode in §0.
 > Status: **plan frozen 2026-05. Zero capital, no keys.** Implementation
-> (data ingestion + locked analysis) is the next engineering step and
-> must not deviate from this plan except via a dated §9 amendment
-> written *before* unblinding.
+> status (does NOT alter any frozen Sec.2/4/5 parameter — recorded for
+> traceability, not a §9 amendment): the read-only **trade ingester is
+> built** (`scripts/ingest_polymarket_trades.py` +
+> `data/polymarket_data_api.py`, no-key public Data API). It performs
+> **acquisition only — zero analysis** by design, so the frozen
+> methodology cannot be contaminated before it runs. **Next (still
+> unbuilt on purpose):** the locked-plan analysis harness, which must
+> not deviate from this plan except via a dated §9 amendment written
+> *before* unblinding.
 
 ---
 

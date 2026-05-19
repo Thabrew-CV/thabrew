@@ -7,7 +7,8 @@
 > canonical specs live in `docs/0X-*.md`; the phase ledger lives in
 > `docs/07-build-phases.md`; project rules live in `CLAUDE.md`.
 >
-> Last synced: 2026-05 (Phase 7.6e in flight).
+> Last synced: 2026-05 (foundation accepted; Track A/B harnesses built
+> & Track A live-validated; VPS collector deployment in progress).
 
 ---
 
@@ -40,6 +41,25 @@
   whale-persistence study) — both zero-cost, no keys, parallel to the
   7.6e gate. Track C (LLM-router) held pending inference hard-cap +
   7.6e sign-off.
+
+- **Research harnesses BUILT (2026-05):**
+  - **Track A** structural-arb recorder (`scripts/record_polymarket_arb.py`
+    + read-only `data/polymarket_gamma.py` / `data/polymarket_clob.py`)
+    is built **and live-validated end-to-end** against Polymarket
+    (2000 markets paged, eligibility + full §3 friction model applied;
+    first slice `opportunities=0` — pairs cost ~$1 pre-friction,
+    confirming the Track A §0 skeptical prior). 15 fixture tests.
+  - **Track B** trade ingester (`scripts/ingest_polymarket_trades.py`
+    + read-only `data/polymarket_data_api.py`) built; **acquisition
+    only, no analysis** (pre-registration discipline). 3 fixture tests.
+    Data source = no-key public Data API (no operator to-do).
+  - `docs/08` pre-pivot Polymarket caps reconciled to canonical
+    `docs/03 → Part B` (commit `1342107`).
+  - **Active operational workstream:** deploying the two **read-only,
+    secret-free** collectors to a Hetzner CX22 VPS (the eventual live-bot
+    home per `docs/06`). Operator is provisioning the server; an SSH
+    keypair `~/.ssh/thabrew_vps` was generated for it. This is the
+    safe-first deployment — zero keys, zero capital, read-only.
 
 **Next gate:** operator lock-confirms 7.6e → live LLM dry-run →
 Phase 7 step 7 (remaining feeds) → Phase 7.5 (Polymarket) → Phase 8
@@ -111,6 +131,22 @@ conditions, success criteria) is in
 .venv/Scripts/python.exe -m ruff check .
 ```
 
+**Research collectors (read-only, no keys, no capital):**
+
+```bash
+# Track A — bounded smoke (proves Gamma+CLOB reachable & math runs):
+.venv/Scripts/python.exe -m thabrew.scripts.record_polymarket_arb --once --max-markets 8
+# Track A — real window (operator/VPS, long-running, see docs/06):
+.venv/Scripts/python.exe -m thabrew.scripts.record_polymarket_arb --window-hours 720 --interval-seconds 300
+# Track B — single trade-history pull (acquisition only):
+.venv/Scripts/python.exe -m thabrew.scripts.ingest_polymarket_trades --once
+```
+
+Output appends JSONL under `data/research/polymarket/` (git-ignored).
+The sustained Track A window must run as a systemd service on the VPS
+(`docs/06`) — an interrupted window is a contaminated dataset; reliable
+collection is a Track A §6 research-integrity requirement, not a nicety.
+
 ---
 
 ## 4. Working contract (unchanged — still operating today)
@@ -132,7 +168,9 @@ conditions, success criteria) is in
 
 ## 5. Test / lint baseline
 
-- `pytest -q`: **623 passing, 0 failing.** The previously-documented
+- `pytest -q`: **641 passing, 0 failing.** (623 after the freezegun
+  fix; +15 Track A + +3 Track B fixture tests — all the new
+  research-harness pure logic, zero network.) The previously-documented
   test-clock fragility is **RESOLVED** (2026-05, new-machine setup).
   Root cause was a class of test-clock bug: three tests pin a fixed
   `_NOW` while the production path they exercise reads real wall-clock
@@ -156,7 +194,7 @@ conditions, success criteria) is in
   prior state-sync; the freezegun fix re-verified clean).
 - One benign artefact remains on Windows: pytest prints a
   `Windows fatal exception: access violation` line from aiosqlite at
-  interpreter teardown. It fails **zero** tests (623/623, clean exit);
+  interpreter teardown. It fails **zero** tests (641/641, clean exit);
   `pyproject.toml` already filter-ignores the related
   Unraisable/Resource warnings for exactly this reason.
 
@@ -172,3 +210,7 @@ conditions, success criteria) is in
 - The polish pass is committed (`4902d08`) yet labelled "pending"
   everywhere because *pending = pending operator acceptance*, not
   *pending implementation*. A resuming session must not re-build it.
+- **RESOLVED:** the `docs/08` pre-pivot Polymarket caps
+  ($30/30%/5) that contradicted canonical `docs/03 → Part B`
+  ($100/40%/7) were reconciled 2026-05 (commit `1342107`) — `docs/08`
+  now points to `docs/03` as authoritative. No longer an open flag.

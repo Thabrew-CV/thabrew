@@ -170,22 +170,24 @@ If a future change appears to require relaxing one of these, stop and ask the op
 
 ## Status
 
-**Phase 7.6e — web-dashboard visual upgrade, in progress (2026-05).**
+**Foundation charter ACCEPTED; research harnesses built; VPS collector deployment in progress (2026-05).**
+
+> Read `docs/00-foundation.md` (charter) and `docs/STATE.md` (live state) first — they are authoritative; this section is a summary.
 
 Completed and accepted:
 
-- **Phases 1, 3 (Hyperliquid PASS / Bybit DEFERRED), 4, 5a (paper plumbing), 7 steps 1–6b** — done.
-- **Phase 2 — closed with a documented negative result.** Backtest infra complete; Strategy 1 produced no edge → KILLED (`docs/02-strategies.md`).
-- **Phase 7.6 a–c (dashboard structure) + 7.6d (`system_events` persistence)** — done; structure locked and visual contract ack'd by the operator.
+- **Phases 1, 3 (Hyperliquid PASS / Bybit DEFERRED), 4, 5a, 7 steps 1–6b** — done. **Phase 2** closed as a documented negative result (Strategy 1 KILLED, `docs/02-strategies.md`). **Phase 7.6 a–d** done & ack'd.
+- **Foundation charter (`docs/00-foundation.md`) ACCEPTED.** Capital-follows-proven-edge doctrine, falsification bar + paper-tournament/bandit, upgraded risk philosophy, autonomy↔approval reconciliation, $100-tranche vs $500–1000-aspirational. **No risk rail or hard floor changed.**
+- **Research Track A** structural-arb harness built **and live-validated** end-to-end vs Polymarket (first slice `opportunities=0` — confirms the skeptical prior). **Track B** trade ingester built (acquisition only; pre-registration discipline). `docs/08` stale caps reconciled to canonical `docs/03`.
 
 In flight:
 
-- **Phase 7.6e visual upgrade.** Structural work done and ack'd. The polish pass (P1 rich demo seed, P2 drawdown tile, P3 `/equity` KPI hero band, plus items 1/3/4/6/7) is **implemented and committed (`4902d08`)** but is **pending operator lock-confirmation** — treat the polish pass as not-yet-accepted until the operator signs off on the three views.
+- **VPS collector deployment (operator-run).** Standing up the two **read-only, secret-free** research collectors on a Hetzner CX22 (`docs/06`) for the sustained, uninterrupted Track A window. Doubles as the eventual live-bot host. Zero keys, zero capital, read-only — the safe-first deployment.
+- **Phase 7.6e visual upgrade** — committed (`4902d08`), still **pending operator lock-confirmation** (independent of the research workstream; do not re-implement).
 
-Queued (do not start until the gate above clears):
+Queued:
 
-- Phase 7.6e operator lock-confirmation → live LLM dry-run (operator-run, needs `ANTHROPIC_API_KEY` + `TELEGRAM_*`).
-- Phase 7 step 7 — remaining feed clients (dry-run is CoinDesk-only).
-- Phase 7.5 Polymarket integration; Phase 8 venture-book paper-trade validation.
+- Track A/B analysis harnesses (pure compute) → §3a paper tournament.
+- 7.6e lock-confirmation → live LLM dry-run (needs `ANTHROPIC_API_KEY` + `TELEGRAM_*` + the inference hard-cap) → Phase 7 step 7 → Phase 7.5 Polymarket → Phase 8 venture paper validation.
 
-See `docs/STATE.md` for the full cross-machine resume path and `docs/07-build-phases.md` for per-phase acceptance detail.
+See `docs/STATE.md` for the full resume path and `docs/07-build-phases.md` for per-phase detail.
