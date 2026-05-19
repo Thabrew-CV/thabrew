@@ -322,4 +322,27 @@ Polymarket positions are valued at mark price (best bid for sell side, best ask 
 
 ## Change log
 
+- **2026-05 (foundation charter — `docs/00-foundation.md`):** **No rail
+  changed.** Governance/decisions recorded only:
+  - **Global drawdown halt kept at 60%** by explicit operator decision,
+    *overriding Claude's recommendation to tighten to 40%*. Claude's
+    dissent is on record: a 60% halt on an unsupervised autonomous book
+    means no human observes the descent and requires +150% to recover
+    vs +67% at 40% — mathematically self-defeating for a max-return
+    mandate. Operator accepts the trade-off; 70% hard cap + 25% daily
+    halt remain firm beneath it. 60% was already the documented
+    default, so no value/code change was made.
+  - **Capital sub-floor context:** the venture sizing here assumes
+    5–25% equity swings are dollar-meaningful. At the **current $100
+    tranche** that produces sub-`min_notional` perp orders and
+    fee-dominated Polymarket positions. Per `00-foundation.md §4` the
+    $100 is the *final live exam, not a compounding engine*; all edge
+    falsification is size-independent and runs in paper first. This is
+    context for anyone reading the risk math at small capital — **no
+    rail was relaxed to accommodate $100.**
+  - **Autonomy vs Hard floor 4:** operator chose fully-autonomous
+    operation; the Strategy-2 operator-approval hard floor is **not
+    relaxed**. Reconciliation in `00-foundation.md §2b` (paper
+    tournament is autonomous; live Strategy 2 keeps the approval gate
+    until the documented friction process changes it).
 - **2026-05 (this revision):** Conservative-sizing policy discarded. Confidence-graded sizing introduced. Single-position margin cap (40%) added as the binding constraint under isolated margin. Drawdown halt raised to -60% from -30%; daily loss raised to -25% from -8%; max leverage raised to 20x default; max concurrent perp positions raised to 5; Polymarket per-position cap raised to $100, total exposure cap to 40%, max concurrent 7. Hard floors section added codifying the always-on behaviors.

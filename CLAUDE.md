@@ -16,6 +16,8 @@ The name is the project. Throughout this repo, "Thabrew" refers to the entire sy
 
 Grow $500–1000 of starting capital systematically. The book is a **venture-style, confidence-graded** book — concentrated swings at high-conviction asymmetric setups, sized by LLM-emitted confidence (see `docs/03-risk-rules.md`), not a fixed-percent vol-targeting book.
 
+> **Read `docs/00-foundation.md` first — it is the charter above this file.** It records the operator profile, the capital-follows-proven-edge doctrine, the falsification bar + paper-tournament/bandit mechanism, the upgraded risk philosophy, and the autonomy-vs-approval-hard-floor reconciliation. The **$500–1000 above is the aspirational design basis; the actual current tranche is $100 one-shot** ("exam, not engine" — see `00-foundation.md §4`). No rule or hard floor was changed by the charter.
+
 Current strategy roster (see `docs/02-strategies.md` for the canonical spec):
 
 1. **Strategy 2 — LLM event router (PRIMARY).** Claude monitors news/social/on-chain data, decides the best venue per catalyst, surfaces structured proposals to the operator on Telegram for approval. Covers directional perps (Hyperliquid) **and** asymmetric Polymarket bets (the asymmetric-bets sub-strategy is a first-class router output, not a diversifier).
@@ -154,6 +156,7 @@ If a future change appears to require relaxing one of these, stop and ask the op
 
 ## Pointers
 
+- **`docs/00-foundation.md`** — **Charter above this file. Read first.** Operator profile, capital-follows-proven-edge doctrine, falsification bar + paper-tournament/bandit, upgraded risk philosophy, autonomy-vs-approval reconciliation, $100-vs-$500–1000 capital reconciliation.
 - **`docs/01-architecture.md`** — System architecture, components, data flow.
 - **`docs/02-strategies.md`** — Strategy specs: trend bot, LLM event router (with venue selection), Polymarket arb scanner.
 - **`docs/03-risk-rules.md`** — Risk manager spec. Read before any work in `src/thabrew/risk/`.

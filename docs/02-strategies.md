@@ -11,6 +11,19 @@ Specifications for the strategies that run in the venture-style risk book.
 
 The percentages are upper bounds, not targets. The risk manager's single-position margin cap (40% of equity) and concurrent-position counts (5 perps, 7 Polymarket) bind first in practice. If the LLM router produces no high-conviction signals on a given day, capital sits idle — that is correct behavior for a venture book.
 
+> **⚠️ Governance pointer — read `docs/00-foundation.md` (the charter above this file).**
+> The fixed 60/25/15% allocation and the Strategy-2 "semi-automated /
+> operator-approval" model below describe the **post-proof live**
+> design. They are **superseded during the current validation era** by
+> the foundation's **falsification pipeline + paper tournament with
+> bandit allocation** (`00-foundation.md §3a`): all candidates are
+> equal hypotheses competing for a *virtual* bankroll until each
+> independently clears the §3 statistical gate; **nothing here trades
+> real money until it passes**. The Strategy-2 operator-approval
+> **hard floor is unchanged** (`docs/03-risk-rules.md` Hard floor 4;
+> reconciliation in `00-foundation.md §2b`). No spec below was rewritten
+> — this banner is the single-source pointer.
+
 ---
 
 ## Strategy 1 — KILLED. Trend templates do not produce edge in this universe.

@@ -28,9 +28,24 @@
   pass as *not yet accepted* until the operator signs off — do not
   re-implement it; it exists in the tree.
 
+- **Foundation charter ACCEPTED (2026-05):** `docs/00-foundation.md`
+  is now the layer above `CLAUDE.md`. Codifies the operator profile,
+  capital-follows-proven-edge doctrine, falsification bar + paper
+  tournament with bandit allocation, the upgraded risk philosophy, the
+  $100-current-tranche vs $500–1000-aspirational reconciliation, and
+  the autonomy-vs-approval-hard-floor reconciliation. **No risk rail or
+  hard floor changed** (60% halt kept by explicit operator override,
+  Claude dissent on record). Active research workstream: **Track A**
+  (structural-arb math study) and **Track B** (pre-registered
+  whale-persistence study) — both zero-cost, no keys, parallel to the
+  7.6e gate. Track C (LLM-router) held pending inference hard-cap +
+  7.6e sign-off.
+
 **Next gate:** operator lock-confirms 7.6e → live LLM dry-run →
 Phase 7 step 7 (remaining feeds) → Phase 7.5 (Polymarket) → Phase 8
-(venture paper validation).
+(venture paper validation). The foundation's paper tournament rides
+on top of Phases 7/7.5/8 — it changes *which* candidate earns the
+$100 live exam, not the phase order.
 
 ---
 
@@ -49,6 +64,10 @@ Phase 7 step 7 (remaining feeds) → Phase 7.5 (Polymarket) → Phase 8
 ---
 
 ## 3. Resume path on a new machine
+
+> **Step 0 — read `docs/00-foundation.md` first.** It is the charter
+> above `CLAUDE.md`; everything below serves it.
+
 
 ```bash
 # 1. Clone (private repo).
