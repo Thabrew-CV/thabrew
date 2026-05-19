@@ -231,17 +231,21 @@ unbuilt Polymarket integration). The research itself is unblocked today.
 
 ## 7. Research plan (active)
 
-- **Track A — Structural-arb math study** (Task #11). Define the edge
-  classes (complementary YES+NO < $1 net of fees; cross-market logical
-  inconsistency; stale-quote lag), the full friction model, capacity
-  limits, and a falsifiable detection design. Grounded in
-  `docs/02-strategies.md` (Strategy 3) + `docs/08-polymarket-integration.md`.
-- **Track B — Whale-persistence pre-registration** (Task #12). A
-  *pre-registered* methodology to test whether past-winning Polymarket
-  wallets out-perform out-of-sample once survivorship and luck are
-  controlled — i.e. whether the tweet's premise is even real. Pre-
-  registration before any data pull is the explicit guard against the
-  overfitting trap the tweet falls into.
+- **Track A — Structural-arb math study** → **DELIVERED:**
+  `docs/research/track-a-structural-arbitrage.md`. Edge classes
+  (complementary-pair; cross-market logical inconsistency; stale-quote
+  lag), full friction model (fees, gas, capital-lock, resolution-risk
+  haircut, adversarial decay), $100 capacity reality, deterministic
+  detection design, and a **pre-registered pass/fail gate**. Plan
+  frozen; next step is a read-only data-collection + replay harness.
+- **Track B — Whale-persistence pre-registration** → **DELIVERED:**
+  `docs/research/track-b-whale-persistence-prereg.md`. A *frozen*
+  pre-registration: disjoint P1/P2 split, fixed cohorts (incl. the
+  tweet's exact >70%-win-rate screen), net-of-friction metric, a
+  luck/null Monte-Carlo bar (99th pct), a copyability test (latency +
+  impact + risk-rule filter), and a locked decision rule. The
+  structural antidote to the tweet's select-on-the-winner fallacy;
+  negative results will be published.
 - **Track C — LLM-router** held pending: (a) inference hard-cap wired,
   (b) operator sign-off of Phase 7.6e dashboard. Then paper-only
   signal-calibration study.
