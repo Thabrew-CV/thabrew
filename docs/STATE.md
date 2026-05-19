@@ -7,8 +7,9 @@
 > canonical specs live in `docs/0X-*.md`; the phase ledger lives in
 > `docs/07-build-phases.md`; project rules live in `CLAUDE.md`.
 >
-> Last synced: 2026-05 (foundation accepted; Track A/B harnesses built
-> & Track A live-validated; VPS collector deployment in progress).
+> Last synced: 2026-05 (foundation accepted; Track A/B harnesses built;
+> **collectors DEPLOYED & LIVE on a VPS** — Track A 30-day window now
+> running uninterrupted).
 
 ---
 
@@ -55,11 +56,28 @@
     Data source = no-key public Data API (no operator to-do).
   - `docs/08` pre-pivot Polymarket caps reconciled to canonical
     `docs/03 → Part B` (commit `1342107`).
-  - **Active operational workstream:** deploying the two **read-only,
-    secret-free** collectors to a Hetzner CX22 VPS (the eventual live-bot
-    home per `docs/06`). Operator is provisioning the server; an SSH
-    keypair `~/.ssh/thabrew_vps` was generated for it. This is the
-    safe-first deployment — zero keys, zero capital, read-only.
+  - **Collectors DEPLOYED & LIVE (2026-05):** the two read-only,
+    secret-free collectors run on a **DigitalOcean** droplet
+    (`165.22.68.198`, Ubuntu 24.04, hardened: unprivileged no-sudo
+    `thabrew` user, root SSH key-only, password auth disabled, UFW
+    SSH+outbound, 2 GB swap). Access: `ssh -i ~/.ssh/thabrew_vps
+    thabrew@165.22.68.198` (root@ for admin, key-only). Repo pulled via
+    a read-only GitHub **deploy key**. Two systemd units:
+    `thabrew-track-a.service` (continuous, Restart=always, boot-enabled
+    — the uninterrupted §6 window) and `thabrew-track-b.timer` (daily).
+    Data → `~/thabrew/data/research/polymarket/*.jsonl` (git-ignored,
+    VPS-local). **`docs/06` deviations (deliberate):** provider is
+    DigitalOcean not Hetzner (Hetzner stuck in new-account fraud/ID
+    review); service user has **no sudo** (least-privilege; admin via
+    root key-only) — *more* secure for a secret-free box; no
+    `/etc/thabrew.env` (collectors need no secrets).
+  - **Track B data-depth caveat (known):** `data-api.polymarket.com`
+    rejects offset>3500 (400) → public API yields only ~3500
+    most-recent trades/run, insufficient for the pre-registered P1/P2
+    depth. Daily timer still accumulates rolling recent data. Deep
+    history needs a better source (free Goldsky/Dune tier or time-
+    windowed paging) — **acquisition-only matter, NOT a Track B prereg
+    amendment**; the frozen plan is untouched. Track A unaffected.
 
 **Next gate:** operator lock-confirms 7.6e → live LLM dry-run →
 Phase 7 step 7 (remaining feeds) → Phase 7.5 (Polymarket) → Phase 8
