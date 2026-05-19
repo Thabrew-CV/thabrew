@@ -147,7 +147,12 @@ def negative_spread_edge(
     )
 
 
-async def _run(window_hours: float, interval_seconds: float, once: bool) -> None:
+async def _run(
+    window_hours: float,
+    interval_seconds: float,
+    once: bool,
+    max_markets: int,
+) -> None:
     _OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_path = _OUT_DIR / f"arb_snapshots-{datetime.now(UTC):%Y%m%d}.jsonl"
 
@@ -167,7 +172,7 @@ async def _run(window_hours: float, interval_seconds: float, once: bool) -> None
     try:
         while True:
             tick_started = datetime.now(UTC)
-            await _tick(gamma, clob, out_path, now=tick_started)
+            await _tick(gamma, clob, out_path, now=tick_started, max_markets=max_markets)
             if once or datetime.now(UTC) >= deadline:
                 break
             await asyncio.sleep(interval_seconds)
@@ -182,11 +187,15 @@ async def _tick(
     out_path: Path,
     *,
     now: datetime,
+    max_markets: int,
 ) -> None:
     markets = await gamma.fetch_active_markets()
     eligible = [m for m in markets if market_is_eligible(m, now=now)]
+    if max_markets > 0:
+        eligible = eligible[:max_markets]
     _log.info(
-        "track_a_tick markets=%d eligible=%d", len(markets), len(eligible)
+        "track_a_tick markets=%d eligible=%d (cap=%s)",
+        len(markets), len(eligible), max_markets or "none",
     )
 
     opportunities = 0
@@ -226,13 +235,19 @@ async def _tick(
               help="Seconds between snapshot ticks.")
 @click.option("--once", is_flag=True, default=False,
               help="Single tick then exit (smoke / manual inspection).")
-def main(window_hours: float, interval_seconds: float, once: bool) -> None:
+@click.option("--max-markets", type=int, default=0, show_default=True,
+              help="Cap eligible markets evaluated per tick (0 = no cap). "
+                   "Use a small value for a fast smoke; leave 0 for the "
+                   "real Track A window.")
+def main(
+    window_hours: float, interval_seconds: float, once: bool, max_markets: int
+) -> None:
     """Record Track A negative-spread opportunities (read-only)."""
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
-    asyncio.run(_run(window_hours, interval_seconds, once))
+    asyncio.run(_run(window_hours, interval_seconds, once, max_markets))
 
 
 if __name__ == "__main__":

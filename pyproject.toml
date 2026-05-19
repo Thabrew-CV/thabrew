@@ -95,9 +95,11 @@ ignore = [
 # here — these are one-shot CLIs, not long-lived async services.
 "src/thabrew/scripts/backtest.py" = ["ASYNC240"]
 "src/thabrew/scripts/walk_forward.py" = ["ASYNC240"]
-# Track A recorder: one-shot read-only research CLI; pathlib JSONL
-# append is intentional (same rationale as backtest/walk_forward).
+# Track A recorder / Track B ingester: one-shot read-only research
+# CLIs; pathlib JSONL append is intentional (same rationale as
+# backtest/walk_forward).
 "src/thabrew/scripts/record_polymarket_arb.py" = ["ASYNC240"]
+"src/thabrew/scripts/ingest_polymarket_trades.py" = ["ASYNC240"]
 # Operator-facing one-shot CLI; structured output to stdout via print is
 # intentional (parallel to show_candle.py's click.echo pattern).
 "src/thabrew/scripts/testnet_integration_check.py" = ["T201"]
