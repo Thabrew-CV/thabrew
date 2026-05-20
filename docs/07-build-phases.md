@@ -15,19 +15,19 @@ Phased roadmap. Each phase has a goal, deliverables, and acceptance criteria. Do
 | 5 — Paper trade (5a plumbing) | ✅ 5a plumbing complete · 5b **DEFERRED INDEFINITELY** (replaced by Phase 8) |
 | 6 — Conservative tiny-live | ⛔ **DEFERRED INDEFINITELY** — superseded by Phase 9 (venture sizing). *Not "complete"; the conservative-sizing scope no longer matches the book.* |
 | 7 — LLM event router | ✅ Steps 1–6b complete + tested · 🔜 step 7 (remaining feed clients) queued |
-| 7.6 — Web dashboard | 🔄 **In progress.** 7.6a–c (structure) + 7.6d (`system_events`) done & ack'd. **7.6e visual upgrade**: structural work done & ack'd; polish pass implemented + committed (`4902d08`), **pending operator lock-confirmation**. |
-| Live LLM dry-run | 🔜 Queued — unblocks on 7.6e lock-confirmation; operator-run (`ANTHROPIC_API_KEY` + `TELEGRAM_*`). |
+| 7.6 — Web dashboard | ✅ **Complete (2026-05).** 7.6a–c (structure) + 7.6d (`system_events`) + 7.6e (visual rebuild iter 4 through 14.2 — full /v2 surface with two-theme accent system, WebGL globe, HUD-boot entrance, glass-pane cards, parallax space backdrop, retractable dock, scroll-to-top, equity chart rendering). Browser-verified end-to-end. |
+| Live LLM dry-run | 🔜 **Ready.** Plumbing built end-to-end. Operator-run when `.env` populated with `ANTHROPIC_API_KEY` + `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` + `ANTHROPIC_DAILY_BUDGET_USD=0.25` + `TRADING_MODE=paper` + `HYPERLIQUID_TESTNET=true`. |
 | 7.5 — Polymarket | 🔜 Queued |
 | 8 — Venture paper validation | 🔜 Queued (replaces calendar-driven 5b) |
 | 9 / 10 / 11+ | 🔜 Future |
 
 > Phase 6 note: the operator's running shorthand sometimes lists "6" among completed phases — that refers to the Phase 4 monitoring + Phase 5a plumbing that *scaffolded* the live gate. The numbered **Phase 6 (conservative tiny-live) is DEFERRED INDEFINITELY and replaced by Phase 9**, per the 2026-05 venture-book pivot. This table is the canonical record.
 
-> **Foundation charter (2026-05) — `docs/00-foundation.md` is the layer above this roadmap.** Active near-term workstream, in parallel with the 7.6e gate:
-> - **Research Track A** — structural-arb study + harness **built and live-validated** vs Polymarket (`opportunities=0` first slice, confirming the skeptical prior); next is the sustained §6 window as a VPS service.
-> - **Research Track B** — pre-registered whale-persistence study + trade ingester **built** (acquisition only; no analysis until the frozen plan runs; no-key public data source).
-> - **VPS deployment (operator-run, in progress)** — the two read-only, secret-free collectors → Hetzner CX22 (`docs/06`); also the eventual live-bot host. Zero keys/capital.
-> - **Track C (LLM-router)** held pending an inference hard-cap + the 7.6e dashboard sign-off.
+> **Foundation charter (2026-05) — `docs/00-foundation.md` is the layer above this roadmap.** Active near-term workstream (now post-7.6e):
+> - **Research Track A** — structural-arb study + harness **built, live-validated, and DEPLOYED**. Continuous collector running on a DigitalOcean droplet as `thabrew-track-a.service` (the sustained §6 window).
+> - **Research Track B** — pre-registered whale-persistence study + trade ingester **built and DEPLOYED**. Daily `thabrew-track-b.timer` accumulates rolling recent trades (acquisition only, frozen analysis plan).
+> - **VPS deployment (LIVE)** — both collectors run on a DigitalOcean droplet (Hetzner blocked at signup); hardened (no-sudo user, root key-only, UFW). Doubles as the eventual live-bot host. Zero keys/capital on the box.
+> - **Track C (LLM-router)** dry-run unblocked by 7.6e sign-off. Awaiting operator `.env` populate + `python -m thabrew.main --mode paper`.
 > These tracks operationalise the charter's **falsification pipeline + paper tournament w/ bandit allocation** (`00-foundation.md §3a`). Phase 8 below is the trade-count-driven validation gate the tournament winner must clear; Phase 10's stepped scaling ($100→$250→…) is the post-proof capital path. **No phase was renumbered or skipped** — the charter governs *why/whether* capital flows, not the phase order.
 
 ---
@@ -222,12 +222,10 @@ until that gate opens.
 
 ### Operator runbook — live dry-run
 
-> **Status: DEFERRED until Phase 7.6 ships.** Per the 2026-05 pivot,
-> the web dashboard (Phase 7.6) is built ahead of the dry-run so the
-> operator observes the first live LLM calls through proper
-> instrumentation rather than `jq | tail` against the JSONL log. The
-> dry-run resumes immediately after 7.6 acceptance. The runbook below
-> still applies verbatim — only the sequencing changed.
+> **Status: READY (2026-05).** Phase 7.6 + 7.6e shipped. Dashboard /v2
+> instrumentation in place — the operator can observe the first live
+> LLM calls through proper UI rather than `jq | tail` against the
+> JSONL log. Operator flips the dry-run when `.env` is populated.
 
 Before the 7-day acceptance trial begins, the first end-to-end run with real Anthropic tokens. Steps 1–6b of Phase 7 are complete and tested against stubbed responses; this is the first time real money (~$0.01–$0.05 worth of tokens) is spent.
 
@@ -315,7 +313,7 @@ Monitor cost during the run via `python -m thabrew.scripts.show_llm_spend` (prin
 | 7.6a–b | FastAPI app, base layout, HTMX nav, queries skeleton | ✅ Done |
 | 7.6c | Three views structured (Live / Proposals / Equity), demo-seed CLI, layout review | ✅ Done & ack'd |
 | 7.6d | `system_events` table + persistence (ReconciliationLoop / AlertRouter / EventScanner write rows; bot-status panel reads them); latent `main.py` alert-wiring bugs fixed | ✅ Done & ack'd |
-| 7.6e | Visual upgrade — hero KPI bands, ApexCharts (sparklines/funnel/donut/tier-bar), TradingView lightweight-charts equity curve, `?window=` chip rows, full-viewport-ish layout | 🔄 Structural work done & ack'd. **Polish pass (P1 rich demo seed · P2 drawdown tile · P3 `/equity` KPI band · items 1/3/4/6/7) implemented + committed (`4902d08`), pending operator lock-confirmation.** |
+| 7.6e | Visual upgrade — hero KPI bands, ApexCharts (sparklines/funnel/donut/tier-bar), TradingView lightweight-charts equity curve, `?window=` chip rows, full-viewport-ish layout. **2026-05: superseded in-place by the operator-driven `/v2` rebuild — 11 iterations (4 → 14.2) culminating in a complete two-theme immersive console (WebGL globe, HUD-boot entrance, glass-pane cards on parallax space backdrop, retractable dock, scroll-to-top, equity chart rendering, perfect-centered hero).** Browser-verified at each pass. | ✅ **Done & accepted (2026-05).** |
 
 The HTMX nav-stacking regression (duplicate `<nav>` on boosted swaps) was found and fixed during 7.6e with a `hx-select="#main-content"` + `outerHTML` swap and a per-view single-nav regression test.
 

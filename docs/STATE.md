@@ -7,28 +7,65 @@
 > canonical specs live in `docs/0X-*.md`; the phase ledger lives in
 > `docs/07-build-phases.md`; project rules live in `CLAUDE.md`.
 >
-> Last synced: 2026-05 (foundation accepted; Track A/B harnesses built;
-> **collectors DEPLOYED & LIVE on a VPS** — Track A 30-day window now
-> running uninterrupted).
+> Last synced: 2026-05 (foundation accepted; collectors LIVE on VPS;
+> dashboard /v2 visual pass through iter 14.2 done; **ready for live
+> LLM dry-run**).
 
 ---
 
 ## 1. Where we are
 
-**Phase 7.6e — web-dashboard visual upgrade, in progress.**
+**Phase 7.6e dashboard /v2 visual pass complete (iter 14.2). Ready for
+live LLM paper dry-run pending operator go.**
 
 - Done & accepted: Phases 1, 3 (Hyperliquid PASS / Bybit DEFERRED), 4,
   5a (paper plumbing), 7 steps 1–6b. Phase 2 closed with a documented
   negative result (Strategy 1 KILLED). Phase 7.6 a–c (dashboard
   structure) + 7.6d (`system_events` persistence) done & ack'd.
-- In flight: **Phase 7.6e**. Structural work done and the visual
-  contract ack'd by the operator. The polish pass (P1 rich demo seed,
-  P2 `/live` drawdown tile, P3 `/equity` KPI hero band, plus window
-  chip row on `/live`, donut-legend tightening, responsive sanity, new
-  tests) is **implemented and committed (`4902d08`)** but is **pending
-  operator lock-confirmation** of the three views. Treat the polish
-  pass as *not yet accepted* until the operator signs off — do not
-  re-implement it; it exists in the tree.
+
+- **Phase 7.6e dashboard /v2** — operator-driven iterative visual
+  rebuild (iter 4 → 14.2). Browser-verified at each pass via the
+  Preview tooling (preview_inspect / preview_eval). Highlights:
+  - Two complete themes via one switch — `<html data-theme="paper|live">`
+    overrides `--accent` / `--accent-rgb` / `--accent-glow` and every
+    surface re-tints (nav, panels, dock, pills, satellites, globe
+    wireframe, equity chart, scroll-top button). Paper = electric
+    cyan `#00ffff`; live = vivid orange `#ff8a00`.
+  - Hero (#today) takes 100vh and overlaps the translucent sticky
+    header so the equity number lands at viewport center on first
+    load (measured 5px off perfect at 1440×900).
+  - WebGL globe (Three.js, soft wireframe, scroll-driven rotation,
+    counter-parallax). Removed the internal star points that fought
+    the global field.
+  - Satellite tiles are truly frameless — just glowing numbers in the
+    void. Center-aligned content, narrowed columns, ~80px breathing
+    from screen edge.
+  - Unified glass-pane language: translucent cards (`rgba(...,0.22)`),
+    blur+saturation, soft alive-feel border breathing + a 1px scan
+    that sweeps the top edge every 4.5s. Per-card 3D hover tilt (only
+    applies `transform-style: preserve-3d` when actively tilting — at
+    rest, `flat`, so lightweight-charts paints correctly).
+  - Background reads as continuous space throughout: ~140 stars across
+    3 parallax depths, slow nebula (purple+accent), sparse white
+    shooting stars, scroll-velocity-driven warp-lines that fade in
+    during fast scroll and out when still.
+  - Retractable status dock (collapsed by default, persisted to
+    localStorage, click-handle with live pulse).
+  - Per-section running indicators (1px gradient sweep under each
+    section marker + 9px accent dot beside each section title).
+  - HUD-boot entrance — concentric rotating reticle rings, crosshair,
+    decode-text "THABREW" wordmark, cycling status feed, progress bar,
+    corner readouts (clock, uplink ping, operator id, sys version);
+    click anywhere or auto-fire at 3.4s. Only on real reload / fresh
+    visit; never on the paper/live mode toggle.
+  - Themed scroll-to-top capsule (right-bottom, shows after one
+    viewport, Lenis-smooth scrollTo on click).
+  - Space Grotesk used everywhere for numerals and display headings.
+  - Lenis smooth scroll (duration 2.0, exponential ease).
+  All v2 test markers (`Thabrew`, `operator console · v2`, `jarvis-ring`,
+  `paper equity` / `live equity`, `phase 9 unlock`, `gated · phase 9`,
+  `No live operations`, `phase 9 gate`, `Research collectors`, etc.)
+  preserved through every iteration. Tests: 649/649 passing.
 
 - **Foundation charter ACCEPTED (2026-05):** `docs/00-foundation.md`
   is now the layer above `CLAUDE.md`. Codifies the operator profile,
@@ -79,11 +116,15 @@
     windowed paging) — **acquisition-only matter, NOT a Track B prereg
     amendment**; the frozen plan is untouched. Track A unaffected.
 
-**Next gate:** operator lock-confirms 7.6e → live LLM dry-run →
-Phase 7 step 7 (remaining feeds) → Phase 7.5 (Polymarket) → Phase 8
-(venture paper validation). The foundation's paper tournament rides
-on top of Phases 7/7.5/8 — it changes *which* candidate earns the
-$100 live exam, not the phase order.
+**Next gate:** live LLM paper dry-run (needs `.env` populated with
+`ANTHROPIC_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, plus
+`ANTHROPIC_DAILY_BUDGET_USD=0.25` and `TRADING_MODE=paper`,
+`HYPERLIQUID_TESTNET=true`). Operator flips it with
+`python -m thabrew.main --mode paper`. → Phase 7 step 7 (remaining
+feeds) → Phase 7.5 (Polymarket) → Phase 8 (venture paper validation,
+trade-count gate). The foundation's paper tournament rides on top of
+Phases 7/7.5/8 — it changes *which* candidate earns the $100 live
+exam, not the phase order.
 
 ---
 
@@ -186,10 +227,10 @@ collection is a Track A §6 research-integrity requirement, not a nicety.
 
 ## 5. Test / lint baseline
 
-- `pytest -q`: **641 passing, 0 failing.** (623 after the freezegun
-  fix; +15 Track A + +3 Track B fixture tests — all the new
-  research-harness pure logic, zero network.) The previously-documented
-  test-clock fragility is **RESOLVED** (2026-05, new-machine setup).
+- `pytest -q`: **649 passing, 0 failing.** (641 after the freezegun
+  fix + research harnesses; +8 v2 dashboard tests added with Phase
+  7.6e iter 4.) The previously-documented test-clock fragility is
+  **RESOLVED** (2026-05, new-machine setup).
   Root cause was a class of test-clock bug: three tests pin a fixed
   `_NOW` while the production path they exercise reads real wall-clock
   UTC, so seeded fixtures age out of the default 24h window once the
@@ -225,10 +266,48 @@ collection is a Track A §6 research-integrity requirement, not a nicety.
   occasionally lists "6" among completed phases; the canonical phase
   table at the top of that file documents the reconciliation. No doc
   change made — flagged per the state-sync contract.
-- The polish pass is committed (`4902d08`) yet labelled "pending"
-  everywhere because *pending = pending operator acceptance*, not
-  *pending implementation*. A resuming session must not re-build it.
+- **RESOLVED:** Phase 7.6e is no longer "pending operator
+  lock-confirmation". The visual rebuild went through 11 operator-
+  driven iterations (iter 4 through 14.2) all browser-verified. Marked
+  done in the phase table.
+- **RESOLVED:** VPS deployment is LIVE and stable on DigitalOcean (not
+  Hetzner — fraud/ID review). Two systemd units run continuously.
 - **RESOLVED:** the `docs/08` pre-pivot Polymarket caps
   ($30/30%/5) that contradicted canonical `docs/03 → Part B`
   ($100/40%/7) were reconciled 2026-05 (commit `1342107`) — `docs/08`
-  now points to `docs/03` as authoritative. No longer an open flag.
+  now points to `docs/03` as authoritative.
+
+---
+
+## 7. Pre-live-trading audit checklist (the operator's go-no-go)
+
+Before the operator authorizes real-money via Phase 9, verify:
+
+- [ ] `.env` populated with `ANTHROPIC_API_KEY`, `TELEGRAM_BOT_TOKEN`,
+      `TELEGRAM_CHAT_ID`. Trading mode `paper`. Hyperliquid testnet on.
+      Daily budget set (e.g. `ANTHROPIC_DAILY_BUDGET_USD=0.25`).
+- [ ] **Rotate the operator-acceptedly-exposed Anthropic key + Telegram
+      bot token** (still tracked as outstanding — task #22). 24h
+      deadline from when it was first flagged; required *unconditionally*
+      before any non-paper run.
+- [ ] `pytest -q` clean (currently 649/649).
+- [ ] `ruff check .` clean.
+- [ ] Dashboard /v2 paper + /v2?mode=live both render 200 with their
+      respective theme accents (paper cyan, live amber).
+- [ ] Paper-mode dispatcher refuses any live-venue route (it does;
+      dispatcher refuses live until Phase 9 unlock — verify via the
+      "phase 9 gate" pill on /v2 in live mode).
+- [ ] Risk floors in `docs/03-risk-rules.md` unchanged. 60% halt
+      threshold unchanged. Stop-attached-at-entry unchanged. No
+      averaging-into-losers paths exist in code.
+- [ ] Polymarket caps in `docs/08-polymarket-integration.md` agree
+      with canonical `docs/03 → Part B`.
+- [ ] VPS collectors (`thabrew-track-a.service` + `thabrew-track-b.timer`)
+      are still running. `systemctl status` shows `active (running)`.
+- [ ] Paper tournament gate (`docs/00-foundation.md §3`) cleared:
+      ≥30 paper trades, EV ≥ 0, zero risk-rail bypasses.
+- [ ] Operator manually re-reads `docs/00-foundation.md` and confirms
+      the upgraded risk philosophy + autonomy↔approval reconciliation.
+
+After all boxes tick: operator signs off → Phase 9 tiny-live tranche
+(no more than $100 per the current capital plan).
