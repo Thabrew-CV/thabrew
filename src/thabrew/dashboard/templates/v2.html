@@ -232,12 +232,12 @@ tailwind.config = {
     0%, 100% { opacity: 0.3; transform: scale(0.8); }
     50%      { opacity: 1;   transform: scale(1.2); }
   }
-  /* iter 12: drift sped up ~4x so the background reads as visibly moving.
-     Translation magnitude doubled too — perceived velocity needs both. */
-  .star-layer    { position: absolute; inset: -300px; animation: drift-far  70s linear infinite; }
-  .star-layer-2  { animation: drift-near 50s linear infinite; }
-  @keyframes drift-far  { from { transform: translate(0,0); } to { transform: translate(-420px,-180px); } }
-  @keyframes drift-near { from { transform: translate(0,0); } to { transform: translate(-220px,-380px); } }
+  /* iter 13: drift speeded up further — operator wants the space to
+     read as actively moving. Periods halved again to 28s / 18s. */
+  .star-layer    { position: absolute; inset: -300px; animation: drift-far  28s linear infinite; }
+  .star-layer-2  { animation: drift-near 18s linear infinite; }
+  @keyframes drift-far  { from { transform: translate(0,0); } to { transform: translate(-520px,-220px); } }
+  @keyframes drift-near { from { transform: translate(0,0); } to { transform: translate(-280px,-440px); } }
 
   /* ── NEBULA · soft cosmic dust, very subtle, easy on the eye ── */
   .nebula {
@@ -605,45 +605,60 @@ tailwind.config = {
     box-shadow: var(--glass-shadow-hover);
   }
 
-  /* ── ORBITING GRADIENT HALO — every panel pulsing with life.
-     A single conic-gradient pseudo sits just outside each card and
-     rotates continuously, so every card feels "live", as if data is
-     orbiting through it. The gradient itself has soft stops so we do
-     NOT need a blur filter (which is brutal on rotating elements).
-     One pseudo per card · GPU-friendly transform animation. ── */
+  /* ── ALIVE-FEEL · subtle, no beams ──
+     iter 12.2 had a rotating conic-gradient halo which blew up at
+     scale on wide surface-1/surface-2 panels (the bands became giant
+     beams crossing the screen). Replaced with two cheap, calm cues:
+
+       (a) box-shadow opacity breathing on the border, in the accent
+           colour — the card looks softly lit from within;
+
+       (b) a hairline "scan" that walks along the TOP edge only — a
+           single 30%-wide gradient swiping left→right every 4s. Reads
+           as data flowing through the card. No big lit areas.
+
+     Both stay on top of the existing glass shadow stack.
+  */
+  .glass-pane,
+  .surface-1,
+  .surface-2 {
+    animation: card-breath 4.5s ease-in-out infinite;
+  }
   .glass-pane::before,
   .surface-1::before,
   .surface-2::before {
     content: '';
     position: absolute;
-    inset: -1px;
+    top: 0; left: 0; right: 0;
+    height: 1px;
     border-radius: inherit;
-    background: conic-gradient(
-      from 0deg,
-      rgba(var(--accent-rgb), 0)   0deg,
-      rgba(var(--accent-rgb), 0)   50deg,
-      rgba(var(--accent-rgb), 0.45) 90deg,
-      rgba(var(--accent-rgb), 0)   130deg,
-      rgba(var(--accent-rgb), 0)   230deg,
-      rgba(var(--accent-rgb), 0.45) 270deg,
-      rgba(var(--accent-rgb), 0)   310deg,
-      rgba(var(--accent-rgb), 0)   360deg
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      transparent 30%,
+      rgba(var(--accent-rgb), 0.95) 50%,
+      transparent 70%,
+      transparent 100%
     );
-    z-index: -1;
-    opacity: 0.65;
-    animation: card-orbit 10s linear infinite;
+    box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.7);
+    transform: translateX(-100%);
+    animation: card-scan 4.5s linear infinite;
     pointer-events: none;
-    will-change: transform;
   }
-  .glass-pane:hover::before,
-  .surface-1:hover::before,
-  .surface-2:hover::before {
-    opacity: 0.9;
-    animation-duration: 5s;
+  .glass-pane:hover, .surface-1:hover, .surface-2:hover { animation-duration: 2.4s; }
+  .glass-pane:hover::before, .surface-1:hover::before, .surface-2:hover::before {
+    animation-duration: 2.4s;
   }
-  @keyframes card-orbit {
-    from { transform: rotate(0deg); }
-    to   { transform: rotate(360deg); }
+  @keyframes card-breath {
+    0%, 100% { box-shadow: var(--glass-shadow); }
+    50%      { box-shadow: var(--glass-shadow), 0 0 24px rgba(var(--accent-rgb), 0.18); }
+  }
+  @keyframes card-scan {
+    0%       { transform: translateX(-100%); opacity: 0; }
+    8%       { opacity: 1; }
+    50%      { opacity: 1; }
+    92%      { opacity: 0; }
+    100%     { transform: translateX(100%);  opacity: 0; }
   }
   /* Strong tier — denser tint for primary content panes (equity, ops). */
   .glass-pane.is-strong,
@@ -675,6 +690,100 @@ tailwind.config = {
       var(--glass-shadow-hover),
       0 0 80px rgba(var(--accent-rgb), 0.18);
     border-color: rgba(var(--accent-rgb), 0.32);
+  }
+
+  /* ============================================================
+     CUSTOM CURSOR · halo orb that follows the mouse with lag
+     ============================================================ */
+  /* Hide the native cursor only on screens that support hover (kept
+     native on touch devices). */
+  @media (hover: hover) and (pointer: fine) {
+    html, body, * { cursor: none !important; }
+    /* Re-show the native cursor inside text inputs / textarea — never
+       fight the operator's typing affordances. */
+    input, textarea, select, [contenteditable] { cursor: text !important; }
+    a, button, [role="button"], .toggle-btn, .nav-link, .dock-handle,
+    [href], summary, label, .sat-tile { cursor: none !important; }
+  }
+  .cursor-dot,
+  .cursor-ring {
+    position: fixed;
+    top: 0; left: 0;
+    z-index: 9999;
+    pointer-events: none;
+    border-radius: 50%;
+    will-change: transform;
+    transition: width .25s var(--ease), height .25s var(--ease), opacity .25s var(--ease);
+  }
+  .cursor-dot {
+    width: 6px; height: 6px;
+    background: var(--accent);
+    box-shadow:
+      0 0 6px var(--accent),
+      0 0 14px rgba(var(--accent-rgb), 0.7);
+    margin-left: -3px; margin-top: -3px;
+  }
+  .cursor-ring {
+    width: 36px; height: 36px;
+    border: 1px solid rgba(var(--accent-rgb), 0.45);
+    box-shadow:
+      0 0 10px rgba(var(--accent-rgb), 0.35),
+      inset 0 0 8px rgba(var(--accent-rgb), 0.18);
+    margin-left: -18px; margin-top: -18px;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  /* Interactive elements — ring expands and brightens */
+  .cursor-ring.is-hover {
+    width: 64px; height: 64px;
+    margin-left: -32px; margin-top: -32px;
+    border-color: rgba(var(--accent-rgb), 0.85);
+    box-shadow:
+      0 0 18px rgba(var(--accent-rgb), 0.6),
+      inset 0 0 12px rgba(var(--accent-rgb), 0.30);
+  }
+  .cursor-dot.is-hover { width: 4px; height: 4px; margin-left: -2px; margin-top: -2px; opacity: 0.6; }
+
+  /* ============================================================
+     SECTION LIVE INDICATOR · pulse line under every section marker
+     ============================================================ */
+  .section-marker {
+    position: relative;
+  }
+  .section-marker::after {
+    content: '';
+    position: absolute;
+    left: 0; right: 0; bottom: -1px;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--accent) 50%,
+      transparent 100%
+    );
+    transform: translateX(-100%);
+    box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.6);
+    animation: section-scan 3.8s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes section-scan {
+    0%   { transform: translateX(-100%); opacity: 0; }
+    10%  { opacity: 1; }
+    90%  { opacity: 1; }
+    100% { transform: translateX(100%);  opacity: 0; }
+  }
+  /* Tiny live-dot beside the section title */
+  .section-head .section-title::before {
+    content: '';
+    display: inline-block;
+    width: 9px; height: 9px;
+    margin-right: 14px;
+    margin-bottom: 0.18em;
+    vertical-align: middle;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    animation: dock-pulse 1.6s ease-in-out infinite;
   }
 
   /* ============================================================
@@ -712,15 +821,47 @@ tailwind.config = {
   /* Section-title characters fly up subtly when revealed */
   .reveal .section-title { transition: opacity .9s var(--ease), transform .9s var(--ease); }
 
-  /* JS-driven parallax targets — translate via --p custom property
-     (set per-frame by a rAF scroll handler). */
-  .parallax-slow   { transform: translate3d(0, calc(var(--p, 0) * 0.18px), 0); will-change: transform; }
-  .parallax-medium { transform: translate3d(0, calc(var(--p, 0) * 0.36px), 0); will-change: transform; }
-  .parallax-fast   { transform: translate3d(0, calc(var(--p, 0) * 0.65px), 0); will-change: transform; }
+  /* JS-driven parallax targets — `translate` property (separate from
+     `transform`) so it composes with the existing drift keyframe
+     animations on star-layers AND with the 3D tilt transforms on
+     cards. Without this split, the keyframe transform overrides the
+     parallax calc and you see no motion. */
+  .parallax-slow   { translate: 0 calc(var(--p, 0) * 0.45px) 0; will-change: translate; }
+  .parallax-medium { translate: 0 calc(var(--p, 0) * 0.85px) 0; will-change: translate; }
+  .parallax-fast   { translate: 0 calc(var(--p, 0) * 1.35px) 0; will-change: translate; }
 
   /* Globe wrapper gets a gentle counter-parallax so it appears more
      "anchored in space" while everything else drifts. */
-  .globe-parallax { transform: translate3d(0, calc(var(--p, 0) * -0.12px), 0); will-change: transform; }
+  .globe-parallax { translate: 0 calc(var(--p, 0) * -0.20px) 0; will-change: translate; }
+
+  /* ── 3D CARD TILT — mouse-position-driven rotateX/Y on hover.
+     The variables --rx / --ry are written by the JS mouse handler;
+     CSS composes them into a perspective transform. Subtle enough not
+     to disorient (max ~6deg either axis). ── */
+  .glass-pane,
+  .surface-1,
+  .surface-2 {
+    --rx: 0deg; --ry: 0deg;
+    transform-style: preserve-3d;
+    transition:
+      transform .35s var(--ease),
+      box-shadow .35s var(--ease),
+      border-color .35s var(--ease);
+  }
+  .glass-pane.is-tilting,
+  .surface-1.is-tilting,
+  .surface-2.is-tilting {
+    transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry)) translateZ(8px);
+    transition: transform .15s linear, box-shadow .35s var(--ease), border-color .35s var(--ease);
+  }
+  /* When tilting we let the content inside lift slightly toward the
+     viewer for a parallax-y depth effect. */
+  .glass-pane.is-tilting > *,
+  .surface-1.is-tilting > *,
+  .surface-2.is-tilting > * {
+    transform: translateZ(24px);
+    transition: transform .25s var(--ease);
+  }
 
   /* ============================================================
      REDUCED MOTION — disable continuous motion + transitions
@@ -734,16 +875,20 @@ tailwind.config = {
     .star, .star-layer, .star-layer-2 { animation: none !important; }
     .sat-tile, .pulse-dot::after { animation: none !important; }
     .nebula, .shooter { animation: none !important; }
+    .glass-pane, .surface-1, .surface-2 { animation: none !important; }
     .glass-pane::before, .glass-pane::after,
     .surface-1::before, .surface-1::after,
     .surface-2::before, .surface-2::after,
     .sat-tile::before { animation: none !important; opacity: 0 !important; }
+    .section-marker::after, .section-head .section-title::before { animation: none !important; }
+    .cursor-dot, .cursor-ring { display: none !important; }
     .glass-pane:hover, .surface-1:hover, .surface-2:hover,
     .sat-tile:hover { transform: none !important; }
     /* Reveal animations: skip the in-flight transition, just show. */
     .reveal, .reveal-stagger > * { opacity: 1 !important; transform: none !important; }
     .parallax-slow, .parallax-medium, .parallax-fast,
-    .globe-parallax { transform: none !important; }
+    .globe-parallax { translate: 0 !important; transform: none !important; }
+    .sat-tile { translate: 0 !important; }
   }
 
   /* ============================================================
@@ -939,18 +1084,19 @@ tailwind.config = {
     border-radius: 0;
     padding: 0.5rem 0.5rem;
     box-shadow: none;
-    /* iter 12.2 — content center-aligned in each tile so the column
-       reads as a column of numbers (not labels hugging the edge). */
     text-align: center;
     transition:
       transform .55s var(--ease-bloom),
       filter .55s var(--ease-bloom);
     transform-origin: center;
-    transform: translate3d(0, var(--p, 0px), 0);
+    /* Parallax via transform · JS writes --sat-y in px on each frame.
+       Hover scale composes into the same transform string. */
+    --sat-y: 0px;
+    transform: translate3d(0, var(--sat-y), 0);
     will-change: transform;
   }
   .sat-tile:hover {
-    transform: translate3d(0, var(--p, 0px), 0) scale(1.045);
+    transform: translate3d(0, var(--sat-y), 0) scale(1.045);
     filter: drop-shadow(0 0 28px rgba(var(--accent-rgb), 0.45));
   }
   /* iter 12.2 — satellite halo removed entirely. It was bleeding
@@ -1163,6 +1309,10 @@ tailwind.config = {
 <div class="shooter s2" aria-hidden="true"></div>
 <div class="shooter s3" aria-hidden="true"></div>
 
+{# Custom cursor orb — hidden on touch via @media (hover: hover) in CSS #}
+<div class="cursor-ring" aria-hidden="true"></div>
+<div class="cursor-dot"  aria-hidden="true"></div>
+
 {# ═══ GLASSY HEADER ═══ #}
 <header class="nav-glass sticky top-0 z-30">
   <div class="max-w-[1920px] mx-auto px-8 h-20 flex items-center justify-between">
@@ -1233,7 +1383,7 @@ tailwind.config = {
         </div>
 
         {# CENTER · WebGL globe-shape #}
-        <div class="globe-wrap" id="globe-wrap" data-mode="{{ mode }}" data-phase9-pct="{{ p9_pct }}">
+        <div class="globe-wrap globe-parallax" id="globe-wrap" data-mode="{{ mode }}" data-phase9-pct="{{ p9_pct }}">
           <canvas id="globe-canvas" class="globe-canvas"></canvas>
           <div class="globe-backdrop"></div>
           <div class="globe-overlay">
@@ -1730,6 +1880,97 @@ tailwind.config = {
   setTimeout(launch, 3400);
 })();
 
+// ─── CURSOR ORB · two-layer halo follower with lerp lag
+(function() {
+  const dot  = document.querySelector('.cursor-dot');
+  const ring = document.querySelector('.cursor-ring');
+  if (!dot || !ring) return;
+  // Touch / coarse-pointer → bail out and let native cursor show.
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    dot.remove(); ring.remove(); return;
+  }
+  // Disable when reduced-motion is requested.
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    dot.remove(); ring.remove(); return;
+  }
+
+  let mx = window.innerWidth / 2, my = window.innerHeight / 2;
+  let dx = mx, dy = my;   // dot position (responsive)
+  let rx = mx, ry = my;   // ring position (laggy)
+
+  document.addEventListener('mousemove', (e) => {
+    mx = e.clientX; my = e.clientY;
+  }, { passive: true });
+
+  function tick() {
+    // Dot snaps fast — easing factor 0.55
+    dx += (mx - dx) * 0.55;
+    dy += (my - dy) * 0.55;
+    // Ring drifts behind — easing factor 0.18
+    rx += (mx - rx) * 0.18;
+    ry += (my - ry) * 0.18;
+    dot.style.transform  = `translate3d(${dx}px, ${dy}px, 0)`;
+    ring.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  // Cursor goes "interactive" over actionable elements.
+  const hoverSelector = 'a, button, [role="button"], .toggle-btn, .nav-link, .dock-handle, [href], summary, label, .sat-tile, .surface-1, .surface-2, .glass-pane';
+  document.addEventListener('mouseover', (e) => {
+    if (e.target.closest && e.target.closest(hoverSelector)) {
+      ring.classList.add('is-hover');
+      dot.classList.add('is-hover');
+    }
+  }, { passive: true });
+  document.addEventListener('mouseout', (e) => {
+    if (e.target.closest && e.target.closest(hoverSelector) &&
+        !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(hoverSelector))) {
+      ring.classList.remove('is-hover');
+      dot.classList.remove('is-hover');
+    }
+  }, { passive: true });
+})();
+
+// ─── 3D CARD TILT · mouse-position-driven rotateX / rotateY
+(function() {
+  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const MAX = 6; // degrees on either axis
+  const cards = document.querySelectorAll('.surface-1, .surface-2, .glass-pane');
+  cards.forEach((card) => {
+    let rafId = 0;
+    let mx = 0, my = 0;
+    let pending = false;
+
+    function apply() {
+      pending = false;
+      const r = card.getBoundingClientRect();
+      const px = (mx - r.left) / r.width  - 0.5;   // -0.5 .. 0.5
+      const py = (my - r.top)  / r.height - 0.5;
+      const ry = (px *  2) * MAX;                   //  rotateY follows X
+      const rx = (py * -2) * MAX;                   //  rotateX inverts Y
+      card.style.setProperty('--rx', rx.toFixed(2) + 'deg');
+      card.style.setProperty('--ry', ry.toFixed(2) + 'deg');
+    }
+    card.addEventListener('mousemove', (e) => {
+      mx = e.clientX; my = e.clientY;
+      if (!pending) { pending = true; rafId = requestAnimationFrame(apply); }
+    }, { passive: true });
+    card.addEventListener('mouseenter', () => {
+      card.classList.add('is-tilting');
+    }, { passive: true });
+    card.addEventListener('mouseleave', () => {
+      card.classList.remove('is-tilting');
+      card.style.setProperty('--rx', '0deg');
+      card.style.setProperty('--ry', '0deg');
+      cancelAnimationFrame(rafId);
+      pending = false;
+    }, { passive: true });
+  });
+})();
+
 // ─── DOCK · retractable · COLLAPSED BY DEFAULT, persisted
 (function() {
   const bar = document.getElementById('readout-bar');
@@ -1774,55 +2015,53 @@ tailwind.config = {
   makeLayer(18, { lgChance: 0.22, amberChance: 0.04, fast: true  }, 'parallax-fast');
 })();
 
-// ─── SCROLL-PARALLAX · drives --p custom property on every frame
-// One rAF loop, written transforms only — no layout reads inside the
-// frame. Cheap and consistent with Lenis.
+// ─── SCROLL-PARALLAX · per-frame rAF poll (Lenis-safe)
+// Lenis intercepts native wheel and emits its own scroll event AFTER
+// the module script loads — listening to native scroll misses every
+// Lenis-driven update. So we poll Lenis (or fall back to native
+// scrollY) once per frame and write --p only when it changes.
 (function() {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduceMotion) return;
 
-  const targets = document.querySelectorAll(
-    '.parallax-slow, .parallax-medium, .parallax-fast, .globe-parallax, .sat-tile'
-  );
-  if (!targets.length) return;
+  const satTiles = document.querySelectorAll('.sat-tile');
 
-  let scrollY = 0;
-  let ticking = false;
+  let lastY = -1;
 
-  function readScroll() {
-    scrollY = window.scrollY || document.documentElement.scrollTop || 0;
-    if (!ticking) {
-      ticking = true;
-      requestAnimationFrame(write);
+  function loop() {
+    const y = (window.__lenis && typeof window.__lenis.scroll === 'number')
+      ? window.__lenis.scroll
+      : (window.scrollY || document.documentElement.scrollTop || 0);
+
+    if (y !== lastY) {
+      lastY = y;
+      // Drive the global parallax variable — all .parallax-* + .globe-parallax
+      // composite from this via CSS calc().
+      document.documentElement.style.setProperty('--p', y);
+
+      // Per-satellite subtle parallax — JS writes --sat-y (a length).
+      // Uses transform so it composes cleanly with hover scale.
+      const vmid = window.innerHeight * 0.5;
+      satTiles.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        const off = (r.top + r.height * 0.5 - vmid) * 0.04;
+        el.style.setProperty('--sat-y', off + 'px');
+      });
     }
+    requestAnimationFrame(loop);
   }
-  function write() {
-    // Set --p on document root — every CSS calc(var(--p) * factor) updates.
-    document.documentElement.style.setProperty('--p', scrollY);
-    // For sat-tiles we apply per-element offset (relative to their position
-    // in the viewport) so they drift slightly DIFFERENTLY based on side.
-    targets.forEach((el) => {
-      if (el.classList.contains('sat-tile')) {
-        // Use the element's offset to vary the drift direction subtly
-        const off = (el.getBoundingClientRect().top - window.innerHeight * 0.5) * 0.04;
-        el.style.setProperty('--p', off + 'px');
-      }
-    });
-    ticking = false;
-  }
-
-  window.addEventListener('scroll', readScroll, { passive: true });
-  if (window.__lenis) window.__lenis.on('scroll', readScroll);
-  readScroll();
+  requestAnimationFrame(loop);
 })();
 
 // ─── INTERSECTION-OBSERVER · reveal sections + stagger children
 (function() {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Tag every <section> + every <article> below the hero as reveal targets.
+  // EXCLUDE .sat-tile — its own transform/translate stack handles parallax
+  // and hover; a competing `.reveal` transform breaks the composite.
   const all = document.querySelectorAll('main section, main article');
   all.forEach((el) => {
-    // Skip the hero overview's globe wrap (it has its own entrance via the rocket)
+    if (el.classList.contains('sat-tile')) return;       // skip satellites
     if (el.closest('#today')) {
       if (el.tagName === 'ARTICLE') el.classList.add('reveal');
       return;
