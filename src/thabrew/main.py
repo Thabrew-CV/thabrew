@@ -190,6 +190,9 @@ class _RuntimeHandle:
         self._llm_client: Any | None = None
         self._opus_client: Any | None = None
         self._reviewer_stop_event: asyncio.Event | None = None
+        # Phase A layer 3 — populated by _build_event_scanner when
+        # `settings.market_sweep_enabled` is True. None otherwise.
+        self._market_sweep: Any | None = None
 
     def request_stop(self) -> None:
         """Ask every long-running task to drain. Called from SIGINT/SIGTERM."""
@@ -344,6 +347,8 @@ class _RuntimeHandle:
             self._stoppers.append(self._bot.request_stop)
         if scanner is not None:
             self._stoppers.append(scanner.request_stop)
+        if self._market_sweep is not None:
+            self._stoppers.append(self._market_sweep.request_stop)
         # Phase A: drain the Opus review cron on shutdown.
         if self._opus_client is not None:
             def _stop_reviewer() -> None:
@@ -391,6 +396,14 @@ class _RuntimeHandle:
                         account_equity_usd=start_equity,
                     ),
                     name="event_scanner",
+                )
+            # Phase A layer 3 — proactive market sweep. Same TaskGroup
+            # so its lifetime is bound to the runtime's; stoppers list
+            # already registered above for clean Ctrl+C shutdown.
+            if self._market_sweep is not None:
+                tg.create_task(
+                    self._market_sweep.run(),
+                    name="market_sweep",
                 )
             # Phase A: daily + weekly Opus review crons. Spawn only when
             # the Opus client is wired (i.e. scanner is up).
@@ -677,6 +690,42 @@ class _RuntimeHandle:
         # (run_main_loop) can spawn the cron tasks.
         self._llm_client = llm_client
         self._opus_client = opus_client
+
+        # Phase A layer 3 — proactive market sweep. Ships dormant
+        # (settings.market_sweep_enabled defaults to False); operator
+        # flips on in .env.live after reviewing the first dry-run cycle.
+        self._market_sweep = None
+        if settings.market_sweep_enabled:
+            from thabrew.strategies.market_sweep import MarketSweepStrategy
+
+            sweep_symbols = [
+                s.strip().upper()
+                for s in settings.market_sweep_symbols.split(",")
+                if s.strip()
+            ]
+            if paper_client is not None:
+                async def _sweep_equity_provider() -> float | None:
+                    try:
+                        bal = await paper_client.get_balance()
+                        return float(bal.equity)
+                    except Exception:
+                        return None
+            else:
+                _sweep_equity_provider = None  # type: ignore[assignment]
+
+            self._market_sweep = MarketSweepStrategy(
+                read_client=read_client,
+                llm_client=llm_client,
+                approval_submit=orchestrator.submit,
+                symbols=sweep_symbols,
+                interval_s=settings.market_sweep_interval_seconds,
+                account_equity_provider=_sweep_equity_provider,
+            )
+            self._log.info(
+                "market_sweep_constructed enabled=True symbols=%s interval_s=%.0f",
+                sweep_symbols, settings.market_sweep_interval_seconds,
+            )
+
         return scanner
 
 

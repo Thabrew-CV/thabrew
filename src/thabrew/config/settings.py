@@ -127,6 +127,29 @@ class Settings(BaseSettings):
         "(2 min) is the Phase A default to lift the daily-trade ceiling.",
     )
 
+    # ── Phase A layer 3 · proactive market sweep ───────────────────────────
+    market_sweep_enabled: bool = Field(
+        default=False,
+        description="Enable the hourly proactive market sweep. When True, "
+        "MarketSweepStrategy runs in parallel with EventScanner: every "
+        "`market_sweep_interval_seconds` it asks the LLM to evaluate "
+        "raw OHLCV+funding for each symbol in `market_sweep_symbols`. "
+        "Default False so the feature ships dormant; operator flips on "
+        "after reviewing the prompt and the first dry-run cycle.",
+    )
+    market_sweep_interval_seconds: float = Field(
+        default=3600.0,
+        gt=0.0,
+        description="Market-sweep tick interval in seconds. Default 1h "
+        "matches the 1h candle resolution the LLM analyzes.",
+    )
+    market_sweep_symbols: str = Field(
+        default="BTC,ETH,SOL,BNB,XRP,AVAX,ARB,OP",
+        description="Comma-separated Hyperliquid perp symbols to sweep. "
+        "Keep to the top-liquidity universe; less-liquid markets have "
+        "noisy bars and worse slippage on execution.",
+    )
+
     # ── Phase A · auto-execute (live mode) ──────────────────────────────────
     live_auto_execute_confidence_floor: float = Field(
         default=1.01,
