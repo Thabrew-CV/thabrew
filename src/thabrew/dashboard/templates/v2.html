@@ -1,36 +1,49 @@
-{# Thabrew Dashboard v2 — Phase 7.6e · iter 5 (COMMAND CENTER · 3D)
+{# Thabrew Dashboard v2 — Phase 7.6e · iter 6 (SPACE IMMERSION)
 
-  Operator iter-5 feedback:
-    "I need an immersive 3D design. This is very template-like. Most
-     of the sections are too small for a command center. Go crazy."
+  Operator iter-6 feedback:
+    "Almost as if you are in space, so every element looks 3D.
+     I don't like the frame on the overview. Don't use fonts that
+     show numbers like [slashed-zero JetBrains Mono]. Clean view,
+     very pleasing on the eyes."
 
-  This iter commits to the Jarvis-HUD aesthetic fully:
-    - Pure black background with animated hex-grid drift, radial
-      cyan/amber pools, slow vertical scanline.
-    - Central orb is a true multi-layered 3D composition (CSS
-      transform-style: preserve-3d, layered SVG at varying translateZ).
-      Animated orbiting satellites + sweeping cyan scan arc + glowing
-      radial core. Mouse parallax tilts the orb.
-    - Equity number is huge with heavy cyan glow.
-    - Section headers are monumental, bracket-framed, with rule lines.
-    - All panels lift in 3D on hover (translateZ(0) → translateZ(40px)).
-    - Bottom: sticky tactical readout bar (the old "top dock", moved
-      and restyled with cut corners + glow + ticker feel).
+  Three substantive changes vs iter 5:
 
-  Data wiring is identical to iter 4 — this is a chrome change only.
-  Test markers preserved (Overview, paper equity, phase 9 unlock,
-  jarvis-ring, toggle classes, etc.).
+  1. TYPOGRAPHY · clean numerals.
+     - JetBrains Mono dropped (slashed zero, busy detail).
+     - Lora dropped (serif warmth fights command-center feel).
+     - System narrowed to TWO fonts: Inter (everything incl. numbers,
+       with font-variant-numeric: tabular-nums for aligned digits and
+       perfectly round zeros) + Orbitron (HUD display headings only).
+
+  2. SPACE IMMERSION.
+     - Multi-layer starfield (three sizes/densities at different
+       opacities, slow drift in different directions).
+     - Distant nebula radial gradients: cyan top-left, violet center-
+       right, amber bottom-left — large blur radius, very low alpha.
+     - Slow vertical scanline overlay retained.
+     - Subtle Y-oscillation (float) on satellite tiles, desynchronized
+       to feel organic.
+
+  3. FRAMELESS OVERVIEW.
+     - The Overview section no longer sits inside a panel-raised box.
+       Orb + satellites float directly on the page background.
+     - The orb itself stays multi-layered/3D as in iter 5.
+
+  Test markers preserved (Thabrew, operator console · v2, Overview,
+  jarvis-ring class, toggle classes, paper equity / live equity,
+  phase 9 unlock, at risk if stops fire, Research collectors, Events,
+  No live operations, gated · phase 9, phase 9 gate).
 #}
 <!doctype html>
 <html lang="en" class="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Thabrew · COMMAND · {{ mode }}</title>
+<title>Thabrew · v2 · {{ mode }}</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@500;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet" />
 
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
@@ -38,18 +51,16 @@ tailwind.config = {
   darkMode: 'class',
   theme: { extend: {
     colors: {
-      bg:'#000000', surface:'#0a0d14', surface2:'#0f141f',
-      border:'#1a2942', border2:'#2a4a6a',
+      bg:'#000000', surface:'#080b14', surface2:'#0c1220',
+      border:'#162844', border2:'#1f3d66',
       text:'#e8f3ff', muted:'#7d96b3', dim:'#4a627d',
       paper:'#00d4ff', paperDim:'#0099b3',
       live:'#ffb84d', liveDim:'#a07020',
       pos:'#7af0a5', neg:'#ff6a6a', critical:'#ff3d3d',
     },
     fontFamily: {
-      sans:['Inter','ui-sans-serif','system-ui'],
-      display:['Lora','ui-serif','Georgia'],
-      tech:['Orbitron','ui-sans-serif','system-ui'],
-      mono:['JetBrains Mono','ui-monospace','Menlo'],
+      sans: ['Inter','ui-sans-serif','system-ui','sans-serif'],
+      tech: ['Orbitron','ui-sans-serif','system-ui'],
     },
   }}
 };
@@ -58,302 +69,332 @@ tailwind.config = {
 
 <style>
   :root {
-    --bg-0: #000000;
     --paper: #00d4ff;
     --paper-glow: 0 0 24px rgba(0,212,255,0.55);
-    --live: #ffb84d;
-    --live-glow: 0 0 24px rgba(255,184,77,0.55);
+    --live:  #ffb84d;
+    --live-glow:  0 0 24px rgba(255,184,77,0.55);
   }
 
-  /* ──────────────────────────────────────────────────────────────────
-     AMBIENT BACKGROUND — hex grid + radial glows + drifting scanline
-     ────────────────────────────────────────────────────────────────── */
-  body {
-    font-feature-settings:'ss01','cv11';
+  /* ============================================================
+     SPACE — deep-field background, layered
+     ============================================================ */
+  html, body {
     background: #000;
     color:#e8f3ff;
     min-height: 100vh;
+  }
+  body {
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
     overflow-x: hidden;
   }
-  /* Hex / dot grid drift */
+
+  /* Layer 1 · NEBULA — three giant soft radial pools, fixed */
   body::before {
-    content:''; position:fixed; inset:-100px; z-index:0; pointer-events:none;
+    content:''; position:fixed; inset:-200px; z-index:0; pointer-events:none;
     background:
-      radial-gradient(ellipse 1200px 800px at 20% 5%, rgba(0,212,255,0.10) 0%, transparent 50%),
-      radial-gradient(ellipse 1200px 800px at 80% 100%, rgba(255,184,77,0.07) 0%, transparent 50%);
+      radial-gradient(ellipse 1400px 900px at 12% -10%,  rgba(0,212,255,0.10) 0%, transparent 55%),
+      radial-gradient(ellipse 1200px 1000px at 90% 50%,  rgba(140,80,200,0.06) 0%, transparent 55%),
+      radial-gradient(ellipse 1300px 800px at 20% 105%,  rgba(255,184,77,0.05) 0%, transparent 55%);
   }
-  /* Animated dot lattice */
+
+  /* Layer 2 · STARFIELD — three star sizes/densities */
   body::after {
     content:''; position:fixed; inset:-200px; z-index:0; pointer-events:none;
     background-image:
-      radial-gradient(rgba(0,212,255,0.06) 1px, transparent 1px);
-    background-size: 28px 28px;
-    animation: grid-drift 30s linear infinite;
+      /* tiny stars · dense */
+      radial-gradient(circle at 12% 8%,  rgba(255,255,255,0.6) 0.5px, transparent 1px),
+      radial-gradient(circle at 78% 14%, rgba(255,255,255,0.5) 0.5px, transparent 1px),
+      radial-gradient(circle at 33% 25%, rgba(255,255,255,0.4) 0.5px, transparent 1px),
+      radial-gradient(circle at 56% 36%, rgba(255,255,255,0.55) 0.5px, transparent 1px),
+      radial-gradient(circle at 91% 48%, rgba(255,255,255,0.4) 0.5px, transparent 1px),
+      radial-gradient(circle at 22% 58%, rgba(255,255,255,0.5) 0.5px, transparent 1px),
+      radial-gradient(circle at 73% 67%, rgba(255,255,255,0.45) 0.5px, transparent 1px),
+      radial-gradient(circle at 44% 79%, rgba(255,255,255,0.6) 0.5px, transparent 1px),
+      radial-gradient(circle at 18% 88%, rgba(255,255,255,0.4) 0.5px, transparent 1px),
+      radial-gradient(circle at 87% 92%, rgba(255,255,255,0.5) 0.5px, transparent 1px),
+      /* mid stars · sparser, brighter */
+      radial-gradient(circle at 25% 18%, rgba(200,230,255,0.9) 1px,   transparent 2px),
+      radial-gradient(circle at 68% 42%, rgba(255,240,210,0.85) 1px,  transparent 2px),
+      radial-gradient(circle at 41% 71%, rgba(180,220,255,0.9) 1px,   transparent 2px),
+      radial-gradient(circle at 84% 26%, rgba(200,230,255,0.8) 1px,   transparent 2px),
+      radial-gradient(circle at 8%  64%, rgba(255,230,200,0.8) 1px,   transparent 2px);
+    background-size: 100% 100%;
+    background-attachment: fixed;
+    animation: drift-stars 240s linear infinite;
+    opacity: 0.9;
   }
-  @keyframes grid-drift {
-    from { transform: translate(0,0); }
-    to   { transform: translate(28px, 28px); }
+  @keyframes drift-stars {
+    from { background-position: 0 0; }
+    to   { background-position: -120px -60px; }
   }
 
-  /* Slow vertical scanline across the page */
+  /* Scan-line overlay, very slow */
   .scan-overlay {
     position: fixed; inset: 0; pointer-events: none; z-index: 1;
-    background: linear-gradient(180deg, transparent 0%, transparent 40%, rgba(0,212,255,0.04) 50%, transparent 60%, transparent 100%);
-    background-size: 100% 200%;
-    animation: scan-down 12s linear infinite;
+    background: linear-gradient(180deg, transparent 0%, transparent 45%, rgba(0,212,255,0.025) 50%, transparent 55%, transparent 100%);
+    background-size: 100% 220%;
+    animation: scan-down 14s linear infinite;
     mix-blend-mode: screen;
   }
   @keyframes scan-down {
-    from { background-position: 0 -100%; }
-    to   { background-position: 0 100%; }
+    from { background-position: 0 -110%; }
+    to   { background-position: 0 110%; }
   }
 
-  /* All real content above ambient */
   body > * { position: relative; z-index: 2; }
 
-  /* ──────────────────────────────────────────────────────────────────
-     TYPOGRAPHY + UTILITIES
-     ────────────────────────────────────────────────────────────────── */
-  .num     { font-family:'JetBrains Mono',ui-monospace,Menlo,monospace; font-variant-numeric:tabular-nums; }
-  .display { font-family:'Lora',ui-serif,Georgia; font-weight:500; letter-spacing:-0.01em; }
-  .tech    { font-family:'Orbitron',ui-sans-serif; font-weight:500; letter-spacing:0.08em; }
-  .label-cap { font-size:10.5px; letter-spacing:0.22em; text-transform:uppercase; color:#7d96b3; font-weight:600; }
-  .micro     { font-size:11px; color:#7d96b3; line-height:1.6; }
-  .delta-pos { color:#7af0a5; text-shadow:0 0 12px rgba(122,240,165,0.4); }
-  .delta-neg { color:#ff6a6a; text-shadow:0 0 12px rgba(255,106,106,0.4); }
-  .hairline { border-color:#1a2942; }
+  /* ============================================================
+     TYPOGRAPHY — clean, two-font system
+     ============================================================ */
+  /* All numerals: Inter with tabular figures. No slashed zero, no
+     stylistic quirks. Aligns properly in columns.   */
+  .num {
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'ss01' off, 'cv11' off, 'zero' off;
+    letter-spacing: 0.005em;
+  }
+  /* Display heading (was Lora — now Inter for cohesion) */
+  .display {
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+  /* Orbitron only for tech HUD-style headings + section markers */
+  .tech {
+    font-family: 'Orbitron', ui-sans-serif, system-ui;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    font-variant-numeric: tabular-nums;
+  }
+  .label-cap { font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase; color: #7d96b3; font-weight: 600; }
+  .micro     { font-size: 11px; color: #7d96b3; line-height: 1.6; }
+  .delta-pos { color: #7af0a5; text-shadow: 0 0 12px rgba(122,240,165,0.4); }
+  .delta-neg { color: #ff6a6a; text-shadow: 0 0 12px rgba(255,106,106,0.4); }
+  .hairline  { border-color: #162844; }
 
-  /* ──────────────────────────────────────────────────────────────────
-     3D LIFT PANELS — true perspective
-     ────────────────────────────────────────────────────────────────── */
+  /* ============================================================
+     PANELS — glass · 3D · lift on hover
+     ============================================================ */
   .stage { perspective: 1800px; }
-  .panel {
-    background: linear-gradient(180deg, rgba(15,20,31,0.92) 0%, rgba(8,12,20,0.92) 100%);
-    border: 1px solid #1a2942;
-    border-radius: 4px;
+
+  .glass {
+    background: linear-gradient(180deg, rgba(12,18,32,0.5) 0%, rgba(8,11,20,0.55) 100%);
+    border: 1px solid rgba(22,40,68,0.7);
+    border-radius: 6px;
     box-shadow:
       0 0 0 1px rgba(0,212,255,0.04) inset,
-      0 8px 32px rgba(0,0,0,0.6);
+      0 12px 40px rgba(0,0,0,0.5);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     position: relative;
     transform-style: preserve-3d;
     transform: translateZ(0);
     transition: transform .35s ease, box-shadow .35s ease, border-color .35s ease;
-    backdrop-filter: blur(6px);
   }
-  .panel:hover {
-    transform: translateZ(35px);
+  .glass:hover {
+    transform: translateZ(30px);
     border-color: rgba(0,212,255,0.35);
     box-shadow:
       0 0 0 1px rgba(0,212,255,0.15) inset,
       0 0 60px rgba(0,212,255,0.18),
-      0 20px 60px rgba(0,0,0,0.7);
+      0 20px 60px rgba(0,0,0,0.6);
   }
-  .panel-raised {
-    background: linear-gradient(180deg, rgba(22,28,44,0.95) 0%, rgba(10,13,20,0.95) 100%);
-    border: 1px solid #2a4a6a;
-    border-radius: 4px;
-    box-shadow:
-      0 0 0 1px rgba(0,212,255,0.08) inset,
-      0 12px 48px rgba(0,0,0,0.7);
-    position: relative;
-    transform-style: preserve-3d;
-    backdrop-filter: blur(6px);
-  }
+
+  /* Panel = alias for glass for backward-compat references */
+  .panel { @apply glass; }
+
   .glow-paper {
-    border-color: rgba(0,212,255,0.45);
+    border-color: rgba(0,212,255,0.4);
     box-shadow:
-      0 0 0 1px rgba(0,212,255,0.2) inset,
-      0 0 80px rgba(0,212,255,0.18),
-      0 12px 48px rgba(0,0,0,0.7);
+      0 0 0 1px rgba(0,212,255,0.18) inset,
+      0 0 80px rgba(0,212,255,0.16),
+      0 12px 48px rgba(0,0,0,0.6);
   }
   .glow-live {
-    border-color: rgba(255,184,77,0.45);
+    border-color: rgba(255,184,77,0.4);
     box-shadow:
-      0 0 0 1px rgba(255,184,77,0.2) inset,
-      0 0 80px rgba(255,184,77,0.18),
-      0 12px 48px rgba(0,0,0,0.7);
+      0 0 0 1px rgba(255,184,77,0.18) inset,
+      0 0 80px rgba(255,184,77,0.16),
+      0 12px 48px rgba(0,0,0,0.6);
   }
 
-  /* Bracket-corner accents (LIVE in amber when bracket-live) */
-  .bracket::before, .bracket::after {
-    content:''; position:absolute; width:22px; height:22px;
-    border-style:solid; border-color:rgba(0,212,255,0.6);
-    pointer-events:none; transition: border-color .35s ease;
+  /* Section header — monumental, bracketed */
+  .section-head {
+    margin-bottom: 2.5rem;
+    display:flex; align-items:flex-end; gap:1.5rem;
+    border-bottom: 1px solid #162844; padding-bottom: 1rem;
+    position: relative;
   }
-  .bracket::before { top:-1px; left:-1px;  border-width:1px 0 0 1px; }
-  .bracket::after  { bottom:-1px; right:-1px; border-width:0 1px 1px 0; }
-  .bracket.bracket-live::before,
-  .bracket.bracket-live::after { border-color: rgba(255,184,77,0.6); }
-  .panel:hover.bracket::before, .panel:hover.bracket::after { border-color: rgba(0,212,255,0.95); }
+  .section-head::before {
+    content:''; position:absolute; bottom:-1px; left:0; height:1px; width:96px;
+    background: linear-gradient(90deg, #00d4ff, transparent);
+    box-shadow: 0 0 14px rgba(0,212,255,0.6);
+  }
+  .section-marker {
+    font-family:'Orbitron'; font-size:14px; font-weight:700; letter-spacing:0.32em;
+    color:#00d4ff; text-shadow: var(--paper-glow);
+    padding-bottom: 0.4rem;
+  }
+  .section-title {
+    font-family:'Orbitron'; font-weight:700; font-size:42px; letter-spacing:0.08em;
+    color:#e8f3ff; text-transform:uppercase; line-height:1;
+    text-shadow: 0 0 30px rgba(0,212,255,0.22);
+  }
+  .section-sub {
+    color:#7d96b3; font-size:13px; max-width:560px; margin-left:auto;
+    padding-bottom: 0.5rem;
+  }
 
-  .stat-big { font-family:'Lora',serif; font-weight:500; font-size:40px; letter-spacing:-0.02em; }
-  .stat-huge { font-family:'Lora',serif; font-weight:600; font-size:64px; letter-spacing:-0.025em; line-height:1; }
-
-  /* ──────────────────────────────────────────────────────────────────
-     MODE TOGGLE — neon pills with glow
-     ────────────────────────────────────────────────────────────────── */
+  /* ============================================================
+     MODE TOGGLE
+     ============================================================ */
   .toggle-wrap {
-    display:inline-flex; padding:4px; background:rgba(10,13,20,0.7);
-    border:1px solid #1a2942; border-radius:9999px;
+    display:inline-flex; padding:4px; background: rgba(8,11,20,0.7);
+    border:1px solid rgba(22,40,68,0.7); border-radius:9999px;
     font-family:'Orbitron'; font-size:11px; font-weight:700; letter-spacing:0.22em;
     text-transform:uppercase; gap:2px;
-    box-shadow: 0 0 16px rgba(0,212,255,0.12) inset, 0 4px 16px rgba(0,0,0,0.5);
+    box-shadow: 0 0 16px rgba(0,212,255,0.1) inset, 0 4px 16px rgba(0,0,0,0.5);
+    backdrop-filter: blur(8px);
   }
   .toggle-btn { padding:7px 22px; border-radius:9999px; transition:all .25s ease; }
   .toggle-active-paper {
     background: linear-gradient(180deg, #00d4ff 0%, #0099b3 100%);
     color:#000;
-    box-shadow:0 0 24px rgba(0,212,255,0.7), 0 0 0 1px rgba(0,212,255,0.5);
+    box-shadow:0 0 22px rgba(0,212,255,0.65), 0 0 0 1px rgba(0,212,255,0.5);
   }
   .toggle-active-live {
     background: linear-gradient(180deg, #ffb84d 0%, #a07020 100%);
     color:#000;
-    box-shadow:0 0 24px rgba(255,184,77,0.7), 0 0 0 1px rgba(255,184,77,0.5);
+    box-shadow:0 0 22px rgba(255,184,77,0.65), 0 0 0 1px rgba(255,184,77,0.5);
   }
   .toggle-inactive { color:#7d96b3; }
   .toggle-inactive:hover { color:#e8f3ff; }
 
-  /* ──────────────────────────────────────────────────────────────────
-     SECTION HEADERS — monumental + bracketed
-     ────────────────────────────────────────────────────────────────── */
-  .section-head {
-    margin-bottom: 2.5rem;
-    display:flex; align-items:flex-end; gap:1.5rem;
-    border-bottom: 1px solid #1a2942;
-    padding-bottom: 1rem;
-    position: relative;
-  }
-  .section-head::before {
-    content:''; position:absolute; bottom:-1px; left:0; height:1px; width:80px;
-    background: linear-gradient(90deg, #00d4ff, transparent);
-    box-shadow: 0 0 12px rgba(0,212,255,0.6);
-  }
-  .section-marker {
-    font-family:'Orbitron'; font-size:14px; font-weight:700; letter-spacing:0.3em;
-    color:#00d4ff; text-shadow: var(--paper-glow);
-    padding-bottom: 0.4rem;
-  }
-  .section-title {
-    font-family:'Orbitron'; font-weight:700; font-size:44px; letter-spacing:0.08em;
-    color:#e8f3ff; text-transform:uppercase; line-height:1;
-    text-shadow: 0 0 28px rgba(0,212,255,0.25);
-  }
-  .section-sub {
-    color:#7d96b3; font-size:13px; max-width:600px; margin-left:auto;
-    padding-bottom: 0.5rem;
-  }
-
-  /* ──────────────────────────────────────────────────────────────────
-     JARVIS ORB — 600px multi-layered 3D composition
-     ────────────────────────────────────────────────────────────────── */
+  /* ============================================================
+     ORB — frameless, multi-layered 3D, mouse parallax
+     ============================================================ */
   .orb-stage {
     perspective: 1500px;
-    perspective-origin: 50% 50%;
+    perspective-origin: 50% 40%;
   }
   .orb-grid {
     display:grid; grid-template-columns:1fr; gap:2rem; align-items:center;
   }
   @media (min-width:1100px) {
     .orb-grid {
-      grid-template-columns:minmax(260px,1fr) auto minmax(260px,1fr);
-      gap:3rem;
+      grid-template-columns: minmax(260px,1fr) auto minmax(260px,1fr);
+      gap: 3rem;
     }
   }
   .orb-wrap {
     position:relative;
-    width: min(620px, 90vw); height: min(620px, 90vw);
+    width: min(640px, 92vw); height: min(640px, 92vw);
     margin: 0 auto;
     transform-style: preserve-3d;
     transition: transform .3s ease-out;
   }
   .orb-layer { position:absolute; inset:0; width:100%; height:100%; }
   .orb-layer svg { width:100%; height:100%; }
-  .orb-outer    { transform: translateZ(0px); }
-  .orb-satellites { transform: translateZ(20px); animation: spin-cw 80s linear infinite; }
-  .orb-progress { transform: translateZ(40px); }
-  .orb-inner    { transform: translateZ(60px); }
-  .orb-sweep    { transform: translateZ(70px); animation: spin-cw 8s linear infinite; pointer-events:none; }
-  .orb-counter-sweep { transform: translateZ(50px); animation: spin-ccw 22s linear infinite; }
+  .orb-outer       { transform: translateZ(0px); }
+  .orb-satellites  { transform: translateZ(20px); animation: spin-cw 80s linear infinite; }
+  .orb-counter     { transform: translateZ(35px); animation: spin-ccw 22s linear infinite; }
+  .orb-progress    { transform: translateZ(50px); }
+  .orb-inner       { transform: translateZ(70px); }
+  .orb-sweep       { transform: translateZ(80px); animation: spin-cw-fast 9s linear infinite; pointer-events:none; }
   .orb-core {
     position:absolute; left:50%; top:50%; width:60%; height:60%;
-    transform: translate(-50%, -50%) translateZ(90px);
+    transform: translate(-50%, -50%) translateZ(95px);
     border-radius:50%; pointer-events:none;
-    background: radial-gradient(circle, rgba(0,212,255,0.22) 0%, rgba(0,212,255,0.05) 35%, transparent 65%);
-    animation: pulse-glow 3.5s ease-in-out infinite;
+    background: radial-gradient(circle, rgba(0,212,255,0.24) 0%, rgba(0,212,255,0.06) 35%, transparent 65%);
+    animation: pulse-glow 4s ease-in-out infinite;
   }
   .orb-core.live-core {
-    background: radial-gradient(circle, rgba(255,184,77,0.22) 0%, rgba(255,184,77,0.05) 35%, transparent 65%);
+    background: radial-gradient(circle, rgba(255,184,77,0.24) 0%, rgba(255,184,77,0.06) 35%, transparent 65%);
   }
   .orb-center {
     position:absolute; inset:0;
-    transform: translateZ(110px);
+    transform: translateZ(115px);
     display:flex; flex-direction:column; align-items:center; justify-content:center;
     text-align:center; padding:2rem; pointer-events:none;
   }
   .orb-equity {
-    font-family:'Lora',serif; font-weight:600;
-    font-size: clamp(54px, 7vw, 96px);
+    font-family:'Inter', ui-sans-serif, system-ui;
+    font-weight: 500;
+    font-size: clamp(56px, 7.5vw, 104px);
     letter-spacing:-0.03em; line-height:1; color:#00d4ff;
+    font-variant-numeric: tabular-nums;
     text-shadow:
-      0 0 32px rgba(0,212,255,0.6),
-      0 0 64px rgba(0,212,255,0.3);
+      0 0 32px rgba(0,212,255,0.55),
+      0 0 64px rgba(0,212,255,0.25);
   }
   .orb-equity.live-equity {
     color:#ffb84d;
-    text-shadow:
-      0 0 32px rgba(255,184,77,0.6),
-      0 0 64px rgba(255,184,77,0.3);
+    text-shadow: 0 0 32px rgba(255,184,77,0.55), 0 0 64px rgba(255,184,77,0.25);
   }
-  @keyframes spin-cw  { from { transform: translateZ(20px) rotate(0); } to { transform: translateZ(20px) rotate(360deg); } }
-  @keyframes spin-ccw { from { transform: translateZ(50px) rotate(0); } to { transform: translateZ(50px) rotate(-360deg); } }
-  /* Slightly different rules for sweep / satellites since they're at different Z */
-  .orb-satellites { animation-name: orbit-cw; }
-  .orb-sweep      { animation-name: orbit-cw-fast; }
-  .orb-counter-sweep { animation-name: orbit-ccw; }
-  @keyframes orbit-cw      { from { transform: translateZ(20px) rotate(0); } to { transform: translateZ(20px) rotate(360deg); } }
-  @keyframes orbit-cw-fast { from { transform: translateZ(70px) rotate(0); } to { transform: translateZ(70px) rotate(360deg); } }
-  @keyframes orbit-ccw     { from { transform: translateZ(50px) rotate(0); } to { transform: translateZ(50px) rotate(-360deg); } }
-  @keyframes pulse-glow    { 0%,100% { opacity:0.85; transform:translate(-50%,-50%) translateZ(90px) scale(1); } 50% { opacity:1; transform:translate(-50%,-50%) translateZ(90px) scale(1.05); } }
 
-  /* ──────────────────────────────────────────────────────────────────
-     SATELLITE TILES (orb side cards)
-     ────────────────────────────────────────────────────────────────── */
+  @keyframes spin-cw      { from { transform: translateZ(20px) rotate(0); } to { transform: translateZ(20px) rotate(360deg); } }
+  @keyframes spin-ccw     { from { transform: translateZ(35px) rotate(0); } to { transform: translateZ(35px) rotate(-360deg); } }
+  @keyframes spin-cw-fast { from { transform: translateZ(80px) rotate(0); } to { transform: translateZ(80px) rotate(360deg); } }
+  @keyframes pulse-glow   { 0%,100% { opacity:0.85; transform:translate(-50%,-50%) translateZ(95px) scale(1); }
+                            50%     { opacity:1;    transform:translate(-50%,-50%) translateZ(95px) scale(1.05); } }
+
+  /* ============================================================
+     SATELLITES — glass tiles, gentle float
+     ============================================================ */
   .sat-tile {
-    background: linear-gradient(180deg, rgba(15,20,31,0.85) 0%, rgba(8,12,20,0.85) 100%);
-    border: 1px solid #1a2942;
-    border-radius: 4px;
+    background: linear-gradient(180deg, rgba(12,18,32,0.55) 0%, rgba(8,11,20,0.6) 100%);
+    border: 1px solid rgba(22,40,68,0.7);
+    border-radius: 6px;
     padding: 1.2rem 1.4rem;
     position: relative;
     transform-style: preserve-3d;
     transform: translateZ(0);
-    transition: all .35s ease;
-    box-shadow: 0 0 0 1px rgba(0,212,255,0.04) inset;
+    transition: transform .35s ease, box-shadow .35s ease, border-color .35s ease;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 0 0 1px rgba(0,212,255,0.04) inset, 0 12px 36px rgba(0,0,0,0.5);
   }
   .sat-tile:hover {
-    transform: translateZ(30px);
+    transform: translateZ(38px);
     border-color: rgba(0,212,255,0.45);
     box-shadow:
       0 0 0 1px rgba(0,212,255,0.15) inset,
-      0 0 40px rgba(0,212,255,0.18);
+      0 0 48px rgba(0,212,255,0.2),
+      0 20px 50px rgba(0,0,0,0.6);
   }
+  /* Subtle float, desynchronized via animation-delay */
+  .sat-tile { animation: float 8s ease-in-out infinite; }
+  .sat-tile:nth-child(1) { animation-duration: 7.5s; animation-delay: -0.5s; }
+  .sat-tile:nth-child(2) { animation-duration: 8.2s; animation-delay: -2.3s; }
+  .sat-tile:nth-child(3) { animation-duration: 6.9s; animation-delay: -4.1s; }
+  @keyframes float {
+    0%, 100% { transform: translateY(0px) translateZ(0); }
+    50%      { transform: translateY(-5px) translateZ(0); }
+  }
+  /* Connection-line markers — thin glowing trace toward orb center */
   .sat-tile.tile-r::before, .sat-tile.tile-l::after {
-    content:''; position:absolute; top:50%; width:24px; height:1px;
-    background: linear-gradient(90deg, transparent, #00d4ff);
+    content:''; position:absolute; top:50%; width:36px; height:1px;
+    background: linear-gradient(90deg, transparent, rgba(0,212,255,0.6));
     transform:translateY(-50%);
-    box-shadow: 0 0 8px rgba(0,212,255,0.6);
+    box-shadow: 0 0 8px rgba(0,212,255,0.5);
   }
-  .sat-tile.tile-r::before { left:-25px; }
-  .sat-tile.tile-l::after  { right:-25px; background: linear-gradient(90deg, #00d4ff, transparent); }
+  .sat-tile.tile-r::before { left:-37px; }
+  .sat-tile.tile-l::after  { right:-37px; background: linear-gradient(90deg, rgba(0,212,255,0.6), transparent); }
 
-  /* ──────────────────────────────────────────────────────────────────
-     BOTTOM TACTICAL READOUT BAR — was top dock, now sticky bottom
-     ────────────────────────────────────────────────────────────────── */
+  .stat-big  { font-family:'Inter'; font-weight:600; font-size:38px; letter-spacing:-0.02em; font-variant-numeric: tabular-nums; }
+  .stat-huge { font-family:'Inter'; font-weight:600; font-size:60px; letter-spacing:-0.025em; line-height:1; font-variant-numeric: tabular-nums; }
+
+  /* ============================================================
+     BOTTOM TACTICAL READOUT BAR
+     ============================================================ */
   .readout-bar {
     position: fixed; left:0; right:0; bottom:0; z-index:50;
-    background: linear-gradient(180deg, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.95) 100%);
-    backdrop-filter: blur(12px);
-    border-top: 1px solid rgba(0,212,255,0.25);
-    box-shadow: 0 -8px 32px rgba(0,0,0,0.6), 0 -1px 0 rgba(0,212,255,0.4);
+    background: linear-gradient(180deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.92) 100%);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid rgba(0,212,255,0.22);
+    box-shadow: 0 -8px 32px rgba(0,0,0,0.6), 0 -1px 0 rgba(0,212,255,0.35);
   }
   .readout-grid {
     display:grid; grid-template-columns:repeat(8, minmax(0,1fr)); gap:0;
@@ -362,7 +403,7 @@ tailwind.config = {
   @media (max-width:1100px) { .readout-grid { grid-template-columns:repeat(4, 1fr); } }
   @media (max-width:640px)  { .readout-grid { grid-template-columns:repeat(2, 1fr); } }
   .readout-cell {
-    padding: 12px 16px; border-right: 1px solid rgba(26,41,66,0.6);
+    padding: 11px 16px; border-right: 1px solid rgba(22,40,68,0.55);
     transition: background .25s ease;
   }
   .readout-cell:last-child { border-right: none; }
@@ -371,7 +412,6 @@ tailwind.config = {
   .mini-bar { height:2px; background:rgba(0,212,255,0.1); border-radius:9999px; overflow:hidden; margin-top:4px; }
   .mini-bar > div { height:100%; background:#7af0a5; box-shadow:0 0 8px rgba(122,240,165,0.7); }
 
-  /* Pulse dot for "running" */
   .pulse-dot { position:relative; }
   .pulse-dot::after {
     content:''; position:absolute; inset:-4px; border-radius:9999px;
@@ -395,7 +435,7 @@ tailwind.config = {
 <div class="scan-overlay"></div>
 
 {# ═══ HEADER ═══ #}
-<header class="border-b border-border bg-black/70 backdrop-blur sticky top-0 z-30">
+<header class="border-b border-border bg-black/60 backdrop-blur-xl sticky top-0 z-30">
   <div class="max-w-[1920px] mx-auto px-8 h-16 flex items-center justify-between">
     <div class="flex items-center gap-8">
       <div class="flex items-baseline gap-3">
@@ -421,10 +461,10 @@ tailwind.config = {
   </div>
 </header>
 
-{# ═══ MAIN CANVAS — full bleed, generous breathing room ═══ #}
-<main class="max-w-[1920px] mx-auto px-8 pt-12 pb-32 space-y-24">
+{# ═══ MAIN CANVAS · full-bleed, generous breathing ═══ #}
+<main class="max-w-[1920px] mx-auto px-8 pt-16 pb-32 space-y-24">
 
-  {# ═══════════════════════ §0 COMMAND · OVERVIEW (3D ORB) ═══════════════════════ #}
+  {# ═══════════════════════ §0 OVERVIEW (FRAMELESS, IN SPACE) ═══════════════════════ #}
   <section id="today" class="scroll-mt-24">
     <header class="section-head">
       <div class="section-marker">[ §0 ]</div>
@@ -433,32 +473,32 @@ tailwind.config = {
     </header>
 
     {% set p9_pct      = (phase9.paper_trades_closed / phase9.paper_trades_required) if phase9.paper_trades_required else 0 %}
-    {% set ring_r      = 220 %}
     {% set ring_circ   = 1382.3 %}{# 2 * pi * 220 #}
     {% set ring_offset = ring_circ * (1 - p9_pct) %}
 
-    <article class="panel-raised {% if mode == 'live' %}glow-live{% else %}glow-paper{% endif %} bracket {% if mode == 'live' %}bracket-live{% endif %} p-8 lg:p-14 orb-stage">
+    {# Frameless: orb-grid floats directly on the page background. No outer panel. #}
+    <div class="orb-stage py-8">
       <div class="orb-grid">
 
         {# ── LEFT SATELLITES ── #}
-        <div class="space-y-5">
+        <div class="space-y-6">
           <article class="sat-tile tile-l jarvis-ring">
             <span class="label-cap">today P&amp;L</span>
             {% if mode == 'paper' %}
-            <div class="stat-big num {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</div>
+            <div class="num stat-big {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %} mt-1">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</div>
             <p class="micro mt-1">{% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.2f"|format(account.day_pnl_pct * 100) }}% on book</p>
             {% else %}
-            <div class="stat-big num text-muted">$0.00</div>
+            <div class="num stat-big text-muted mt-1">$0.00</div>
             <p class="micro mt-1">no live positions — phase 9 gate</p>
             {% endif %}
           </article>
           <article class="sat-tile tile-l">
             <span class="label-cap">open positions</span>
             {% if mode == 'paper' %}
-            <div class="display text-3xl mt-1">{{ account.paper_position_count }}</div>
+            <div class="num display text-3xl mt-1">{{ account.paper_position_count }}</div>
             <p class="micro mt-1">paper · managed by bracket watcher</p>
             {% else %}
-            <div class="display text-3xl mt-1 text-muted">0</div>
+            <div class="num display text-3xl mt-1 text-muted">0</div>
             <p class="micro mt-1">no live positions deployed</p>
             {% endif %}
           </article>
@@ -474,19 +514,17 @@ tailwind.config = {
         {# ── CENTER 3D ORB ── #}
         <div class="orb-wrap" id="orb">
 
-          {# Outer chrome — concentric guide rings + tick marks #}
+          {# Outer chrome — guides + ticks + cardinals #}
           <div class="orb-layer orb-outer">
             <svg viewBox="0 0 600 600">
               <circle cx="300" cy="300" r="295" stroke="rgba(0,212,255,0.18)" stroke-width="1" fill="none"/>
               <circle cx="300" cy="300" r="280" stroke="rgba(0,212,255,0.08)" stroke-width="0.5" fill="none" stroke-dasharray="2 8"/>
               <circle cx="300" cy="300" r="265" stroke="rgba(0,212,255,0.04)" stroke-width="0.5" fill="none"/>
-              {# 24 tick marks every 15deg #}
               <g stroke="rgba(0,212,255,0.35)" stroke-width="1">
                 {% for i in range(24) %}
                 <line x1="300" y1="12" x2="300" y2="{% if i % 6 == 0 %}30{% else %}22{% endif %}" transform="rotate({{ i * 15 }} 300 300)" {% if i % 6 == 0 %}stroke="rgba(0,212,255,0.7)" stroke-width="1.5"{% endif %}/>
                 {% endfor %}
               </g>
-              {# Compass cardinals #}
               <g font-family="Orbitron" font-size="10" fill="rgba(0,212,255,0.4)" text-anchor="middle">
                 <text x="300" y="48" letter-spacing="2">N</text>
                 <text x="552" y="304" letter-spacing="2">E</text>
@@ -496,20 +534,19 @@ tailwind.config = {
             </svg>
           </div>
 
-          {# Orbiting satellite dots #}
+          {# Orbiting satellite dots — rotates CW #}
           <div class="orb-layer orb-satellites">
             <svg viewBox="0 0 600 600">
-              <circle cx="300" cy="35" r="5" fill="#00d4ff" filter="drop-shadow(0 0 8px rgba(0,212,255,0.9))"/>
+              <circle cx="300" cy="35" r="5" fill="#00d4ff" filter="drop-shadow(0 0 10px rgba(0,212,255,0.9))"/>
               <circle cx="565" cy="300" r="3" fill="#00d4ff" opacity="0.7"/>
               <circle cx="300" cy="565" r="3" fill="#00d4ff" opacity="0.7"/>
               <circle cx="35" cy="300" r="3" fill="#00d4ff" opacity="0.7"/>
-              {# Connecting orbital track #}
               <circle cx="300" cy="300" r="265" stroke="rgba(0,212,255,0.12)" stroke-width="0.5" fill="none" stroke-dasharray="3 10"/>
             </svg>
           </div>
 
-          {# Counter-rotating outer ring (subtle motion in opposite direction) #}
-          <div class="orb-layer orb-counter-sweep">
+          {# Counter-rotating subtle arc — depth motion #}
+          <div class="orb-layer orb-counter">
             <svg viewBox="0 0 600 600">
               <g stroke="rgba(0,212,255,0.15)" stroke-width="0.5" fill="none">
                 <path d="M 60 300 A 240 240 0 0 1 540 300" stroke-dasharray="4 12"/>
@@ -517,10 +554,10 @@ tailwind.config = {
             </svg>
           </div>
 
-          {# Phase-9 progress ring #}
+          {# Progress ring — Phase-9 unlock #}
           <div class="orb-layer orb-progress">
             <svg viewBox="0 0 600 600">
-              <circle cx="300" cy="300" r="220" stroke="rgba(26,41,66,0.9)" stroke-width="3" fill="none"/>
+              <circle cx="300" cy="300" r="220" stroke="rgba(22,40,68,0.9)" stroke-width="3" fill="none"/>
               <circle cx="300" cy="300" r="220"
                       stroke="{% if mode == 'paper' %}#00d4ff{% else %}#ffb84d{% endif %}"
                       stroke-width="10" fill="none" stroke-linecap="round"
@@ -531,14 +568,13 @@ tailwind.config = {
             </svg>
           </div>
 
-          {# Inner cross-hatch chrome #}
+          {# Inner chrome — cross-hatch + diamond ticks #}
           <div class="orb-layer orb-inner">
             <svg viewBox="0 0 600 600">
               <circle cx="300" cy="300" r="170" stroke="rgba(0,212,255,0.22)" stroke-width="1" fill="none"/>
               <circle cx="300" cy="300" r="155" stroke="rgba(0,212,255,0.08)" stroke-width="0.5" fill="none" stroke-dasharray="2 6"/>
               <line x1="130" y1="300" x2="470" y2="300" stroke="rgba(0,212,255,0.12)" stroke-width="0.5" stroke-dasharray="1 4"/>
               <line x1="300" y1="130" x2="300" y2="470" stroke="rgba(0,212,255,0.12)" stroke-width="0.5" stroke-dasharray="1 4"/>
-              {# Small diamond ticks #}
               <g fill="rgba(0,212,255,0.5)">
                 <circle cx="300" cy="130" r="2"/><circle cx="470" cy="300" r="2"/>
                 <circle cx="300" cy="470" r="2"/><circle cx="130" cy="300" r="2"/>
@@ -546,7 +582,7 @@ tailwind.config = {
             </svg>
           </div>
 
-          {# Scanning sweep arc (rotates 8s) #}
+          {# Scanning sweep arc — 9s loop #}
           <div class="orb-layer orb-sweep">
             <svg viewBox="0 0 600 600">
               <defs>
@@ -576,28 +612,28 @@ tailwind.config = {
             {% endif %}
             <div class="mt-6 pt-4 border-t hairline w-2/3 text-center">
               <span class="label-cap block">phase 9 unlock</span>
-              <span class="tech text-lg text-text mt-1 inline-block">{{ phase9.paper_trades_closed }} / {{ phase9.paper_trades_required }}</span>
+              <span class="num tech text-lg text-text mt-1 inline-block">{{ phase9.paper_trades_closed }} / {{ phase9.paper_trades_required }}</span>
               <span class="text-dim text-xs ml-2">· {{ (p9_pct * 100)|round(0)|int }}%</span>
             </div>
           </div>
         </div>
 
         {# ── RIGHT SATELLITES ── #}
-        <div class="space-y-5">
+        <div class="space-y-6">
           <article class="sat-tile tile-r">
             <span class="label-cap">at risk if stops fire</span>
             {% if mode == 'paper' %}
-            <div class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</div>
+            <div class="num stat-big text-neg mt-1">${{ "%.2f"|format(risk.worst_case_usd) }}</div>
             <p class="micro mt-1">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of equity · {{ risk.position_count }} open</p>
             {% else %}
-            <div class="stat-big num text-muted">$0.00</div>
+            <div class="num stat-big text-muted mt-1">$0.00</div>
             <p class="micro mt-1">no live positions</p>
             {% endif %}
           </article>
           <article class="sat-tile tile-r">
             <span class="label-cap">last scan</span>
             {% if right_now.last_scan_at %}
-            <div class="tech text-2xl mt-1">{{ right_now.last_scan_at | local }}</div>
+            <div class="num text-2xl mt-1">{{ right_now.last_scan_at | local }}</div>
             <p class="micro mt-1">5-min interval · polled {{ right_now.last_scan_items_polled }}</p>
             {% else %}
             <div class="display text-lg mt-1 text-muted">awaiting first scan</div>
@@ -607,10 +643,10 @@ tailwind.config = {
           <article class="sat-tile tile-r">
             <span class="label-cap">{{ ekpi.window_label }} return</span>
             {% if mode == 'paper' %}
-            <div class="stat-big num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</div>
+            <div class="num stat-big {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %} mt-1">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</div>
             <p class="micro mt-1">{{ ekpi.trade_count }} closed · sharpe {{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</p>
             {% else %}
-            <div class="stat-big num text-muted">—</div>
+            <div class="num stat-big text-muted mt-1">—</div>
             <p class="micro mt-1">awaiting live trades</p>
             {% endif %}
           </article>
@@ -619,12 +655,12 @@ tailwind.config = {
 
       <p class="micro mt-10 text-center max-w-3xl mx-auto" style="font-size:13px;">
         {% if mode == 'paper' %}
-        Central ring tracks Phase-9 unlock — fills as paper trades close and EV holds positive. When it completes, flip the toggle above to <span class="text-live tech">LIVE</span> to deploy real capital.
+        Central ring tracks Phase-9 unlock — fills as paper trades close and EV holds positive. When it completes, flip the toggle to <span class="text-live tech">LIVE</span> to deploy real capital.
         {% else %}
         You are viewing the <span class="text-live tech">LIVE</span> world. No real money deployed — the dispatcher refuses live orders until the central ring completes. Flip back to <span class="text-paper tech">PAPER</span> to see today's bot activity.
         {% endif %}
       </p>
-    </article>
+    </div>
   </section>
 
   {# ═══════════════════════ §1 OPERATIONS ═══════════════════════ #}
@@ -637,37 +673,37 @@ tailwind.config = {
 
     {% if mode == 'paper' %}
     <div class="stage grid grid-cols-1 xl:grid-cols-2 gap-6">
-      <article class="panel bracket p-7">
+      <article class="glass p-7">
         <span class="label-cap">right now</span>
         <div class="display text-2xl mt-2">
           {% if account.paper_position_count > 0 %}Watching open paper position{{ '' if account.paper_position_count == 1 else 's' }} against stops.
           {% else %}Idle — no open positions. Scanning every 5 min.{% endif %}
         </div>
         <div class="grid grid-cols-3 gap-3 mt-6 text-xs">
-          <div class="panel p-4"><span class="label-cap block">items polled</span><span class="num tech text-2xl mt-1 inline-block">{{ right_now.last_scan_items_polled }}</span><span class="micro block">last scan</span></div>
-          <div class="panel p-4"><span class="label-cap block">filter kept</span><span class="num tech text-2xl mt-1 inline-block">{{ right_now.last_scan_items_kept }}</span><span class="micro block">passed pre-filter</span></div>
-          <div class="panel p-4"><span class="label-cap block">LLM cost</span><span class="num tech text-2xl mt-1 inline-block">${{ "%.4f"|format(right_now.last_llm_cost_usd) }}</span><span class="micro block">last call</span></div>
+          <div class="glass p-4"><span class="label-cap block">items polled</span><span class="num text-2xl mt-1 inline-block">{{ right_now.last_scan_items_polled }}</span><span class="micro block">last scan</span></div>
+          <div class="glass p-4"><span class="label-cap block">filter kept</span><span class="num text-2xl mt-1 inline-block">{{ right_now.last_scan_items_kept }}</span><span class="micro block">passed pre-filter</span></div>
+          <div class="glass p-4"><span class="label-cap block">LLM cost</span><span class="num text-2xl mt-1 inline-block">${{ "%.4f"|format(right_now.last_llm_cost_usd) }}</span><span class="micro block">last call</span></div>
         </div>
       </article>
 
-      <article class="panel bracket p-7">
+      <article class="glass p-7">
         <span class="label-cap">what's at risk right now</span>
         <div class="grid grid-cols-2 gap-6 mt-3">
           <div>
             <span class="label-cap block">if every stop fires</span>
-            <span class="stat-huge num text-neg mt-2 inline-block">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
+            <span class="num stat-huge text-neg mt-2 inline-block">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
             <p class="micro mt-2">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of paper equity</p>
           </div>
           <div>
             <span class="label-cap block">if every TP fires</span>
-            <span class="stat-huge num delta-pos mt-2 inline-block">+${{ "%.2f"|format(risk.best_case_usd) }}</span>
+            <span class="num stat-huge delta-pos mt-2 inline-block">+${{ "%.2f"|format(risk.best_case_usd) }}</span>
             <p class="micro mt-2">best-case outcome today</p>
           </div>
         </div>
       </article>
     </div>
 
-    <article class="panel bracket p-7 mt-6">
+    <article class="glass p-7 mt-6">
       <div class="flex items-center justify-between mb-4">
         <span class="label-cap">what claude thought · recent</span>
         <span class="num text-xs text-muted">last {{ risk_rejected|length }}</span>
@@ -690,7 +726,7 @@ tailwind.config = {
       {% endif %}
     </article>
 
-    <article class="panel bracket p-0 overflow-hidden mt-6">
+    <article class="glass p-0 overflow-hidden mt-6">
       <div class="flex items-center justify-between p-6 pb-3">
         <span class="label-cap">open paper positions · {{ positions|length }}</span>
       </div>
@@ -727,7 +763,7 @@ tailwind.config = {
     </article>
 
     {% else %}
-    <article class="panel glow-live bracket bracket-live p-10">
+    <article class="glass glow-live p-10">
       <span class="pill pill-gated mb-4">phase 9 gate</span>
       <div class="display text-3xl mb-3 mt-2">No live operations.</div>
       <p class="text-base text-muted leading-relaxed max-w-prose">
@@ -737,40 +773,40 @@ tailwind.config = {
     {% endif %}
   </section>
 
-  {# ═══════════════════════ §2 PROPOSALS & TRADES ═══════════════════════ #}
+  {# ═══════════════════════ §2 PROPOSALS · TRADES ═══════════════════════ #}
   <section id="proposals" class="scroll-mt-24">
     <header class="section-head">
       <div class="section-marker">[ §2 ]</div>
       <h2 class="section-title">Proposals · Trades</h2>
-      <span class="section-sub">Where every signal died — filter, risk, operator, exit — and what it left behind.</span>
+      <span class="section-sub">Where every signal died — filter, risk, operator, exit.</span>
     </header>
 
     {% if mode == 'paper' %}
-    <div class="stage panel bracket p-7">
+    <div class="stage glass p-7">
       <div class="grid grid-cols-4 gap-5">
-        <div><span class="label-cap block">proposals · 7d</span><span class="tech text-3xl mt-1 inline-block">{{ kpi.proposals_total }}</span></div>
-        <div><span class="label-cap block">surfaced</span><span class="tech text-3xl mt-1 inline-block">{{ funnel.surfaced }} <span class="text-dim text-sm">({{ "%.0f"|format(kpi.surfaced_pct * 100) }}%)</span></span></div>
-        <div><span class="label-cap block">approved</span><span class="tech text-3xl mt-1 inline-block">{{ funnel.approved }} <span class="text-dim text-sm">({{ "%.0f"|format(kpi.approved_pct * 100) }}%)</span></span></div>
-        <div><span class="label-cap block">executed</span><span class="tech text-3xl mt-1 inline-block">{{ funnel.executed }}</span></div>
-        <div><span class="label-cap block">win rate</span><span class="tech text-3xl mt-1 inline-block">{{ "%.0f"|format(kpi.win_rate * 100) }}%</span></div>
-        <div><span class="label-cap block">avg conf</span><span class="tech text-3xl mt-1 inline-block">{{ "%.2f"|format(kpi.avg_confidence) }}</span></div>
-        <div><span class="label-cap block">realized 7d</span><span class="tech text-3xl mt-1 inline-block {% if kpi.realized_today_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if kpi.realized_today_usd >= 0 %}+{% endif %}${{ "%.2f"|format(kpi.realized_today_usd) }}</span></div>
-        <div><span class="label-cap block">drawdown</span><span class="tech text-3xl mt-1 inline-block text-neg">{{ "%.1f"|format(account.drawdown_pct * 100) }}%</span></div>
+        <div><span class="label-cap block">proposals · 7d</span><span class="num text-3xl mt-1 inline-block">{{ kpi.proposals_total }}</span></div>
+        <div><span class="label-cap block">surfaced</span><span class="num text-3xl mt-1 inline-block">{{ funnel.surfaced }} <span class="text-dim text-sm">({{ "%.0f"|format(kpi.surfaced_pct * 100) }}%)</span></span></div>
+        <div><span class="label-cap block">approved</span><span class="num text-3xl mt-1 inline-block">{{ funnel.approved }} <span class="text-dim text-sm">({{ "%.0f"|format(kpi.approved_pct * 100) }}%)</span></span></div>
+        <div><span class="label-cap block">executed</span><span class="num text-3xl mt-1 inline-block">{{ funnel.executed }}</span></div>
+        <div><span class="label-cap block">win rate</span><span class="num text-3xl mt-1 inline-block">{{ "%.0f"|format(kpi.win_rate * 100) }}%</span></div>
+        <div><span class="label-cap block">avg conf</span><span class="num text-3xl mt-1 inline-block">{{ "%.2f"|format(kpi.avg_confidence) }}</span></div>
+        <div><span class="label-cap block">realized 7d</span><span class="num text-3xl mt-1 inline-block {% if kpi.realized_today_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if kpi.realized_today_usd >= 0 %}+{% endif %}${{ "%.2f"|format(kpi.realized_today_usd) }}</span></div>
+        <div><span class="label-cap block">drawdown</span><span class="num text-3xl mt-1 inline-block text-neg">{{ "%.1f"|format(account.drawdown_pct * 100) }}%</span></div>
       </div>
     </div>
 
-    <article class="panel bracket p-7 mt-6">
+    <article class="glass p-7 mt-6">
       <div class="flex items-center justify-between mb-4"><span class="label-cap">funnel · where signals died</span><span class="num text-xs text-muted">{{ funnel.window_label }}</span></div>
       <div class="grid grid-cols-5 gap-0">
-        <div class="px-4 py-3 text-center"><div class="tech text-3xl">{{ funnel.llm_emitted }}</div><div class="micro mt-1">LLM emitted</div></div>
-        <div class="px-4 py-3 text-center border-l hairline"><div class="tech text-3xl">{{ funnel.surfaced }}</div><div class="micro mt-1">surfaced</div></div>
-        <div class="px-4 py-3 text-center border-l hairline"><div class="tech text-3xl">{{ funnel.approved }}</div><div class="micro mt-1">approved</div></div>
-        <div class="px-4 py-3 text-center border-l hairline"><div class="tech text-3xl">{{ funnel.executed }}</div><div class="micro mt-1">executed</div></div>
-        <div class="px-4 py-3 text-center border-l hairline"><div class="tech text-3xl">{{ funnel.closed }}</div><div class="micro mt-1">closed</div></div>
+        <div class="px-4 py-3 text-center"><div class="num text-3xl">{{ funnel.llm_emitted }}</div><div class="micro mt-1">LLM emitted</div></div>
+        <div class="px-4 py-3 text-center border-l hairline"><div class="num text-3xl">{{ funnel.surfaced }}</div><div class="micro mt-1">surfaced</div></div>
+        <div class="px-4 py-3 text-center border-l hairline"><div class="num text-3xl">{{ funnel.approved }}</div><div class="micro mt-1">approved</div></div>
+        <div class="px-4 py-3 text-center border-l hairline"><div class="num text-3xl">{{ funnel.executed }}</div><div class="micro mt-1">executed</div></div>
+        <div class="px-4 py-3 text-center border-l hairline"><div class="num text-3xl">{{ funnel.closed }}</div><div class="micro mt-1">closed</div></div>
       </div>
     </article>
 
-    <article class="panel bracket p-7 mt-6">
+    <article class="glass p-7 mt-6">
       <div class="flex items-center justify-between mb-4"><span class="label-cap">risk rejection reasons</span><span class="num text-xs text-muted">{{ reasons|sum(attribute='count') }} total</span></div>
       {% if reasons %}
       <ul class="text-base space-y-2">
@@ -784,7 +820,7 @@ tailwind.config = {
     </article>
 
     {% else %}
-    <article class="panel glow-live bracket bracket-live p-10">
+    <article class="glass glow-live p-10">
       <span class="pill pill-gated mb-4">phase 9 gate</span>
       <div class="display text-2xl mb-3 mt-2">No live proposals routed yet.</div>
       <p class="text-base text-muted leading-relaxed">Same scanner, same proposals; the dispatcher refuses to route them to a live venue until the gate clears.</p>
@@ -792,7 +828,7 @@ tailwind.config = {
     {% endif %}
   </section>
 
-  {# ═══════════════════════ §3 EQUITY & ATTRIBUTION ═══════════════════════ #}
+  {# ═══════════════════════ §3 EQUITY · ATTRIBUTION ═══════════════════════ #}
   <section id="equity" class="scroll-mt-24">
     <header class="section-head">
       <div class="section-marker">[ §3 ]</div>
@@ -801,7 +837,7 @@ tailwind.config = {
     </header>
 
     {% if mode == 'paper' %}
-    <article class="panel-raised glow-paper p-7 mb-6">
+    <article class="glass glow-paper p-7 mb-6">
       <p class="text-lg leading-relaxed">
         Over {{ ekpi.window_label }} the paper book returned
         <span class="num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span>
@@ -812,20 +848,20 @@ tailwind.config = {
       </p>
     </article>
 
-    <div class="stage panel bracket p-7 mb-6">
+    <div class="stage glass p-7 mb-6">
       <div class="grid grid-cols-4 gap-5">
-        <div><span class="label-cap block">total return</span><span class="tech text-3xl mt-1 inline-block {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span></div>
-        <div><span class="label-cap block">sharpe</span><span class="tech text-3xl mt-1 inline-block">{{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</span></div>
-        <div><span class="label-cap block">profit factor</span><span class="tech text-3xl mt-1 inline-block">{{ "%.2f"|format(ekpi.profit_factor) if ekpi.profit_factor else "—" }}</span></div>
-        <div><span class="label-cap block">max DD</span><span class="tech text-3xl mt-1 inline-block text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span></div>
-        <div><span class="label-cap block">trades</span><span class="tech text-3xl mt-1 inline-block">{{ ekpi.trade_count }}</span></div>
-        <div><span class="label-cap block">win rate</span><span class="tech text-3xl mt-1 inline-block">{{ "%.0f"|format(ekpi.win_rate * 100) }}%</span></div>
-        <div><span class="label-cap block">avg win</span><span class="tech text-3xl mt-1 inline-block delta-pos">+${{ "%.2f"|format(ekpi.avg_win_usd) }}</span></div>
-        <div><span class="label-cap block">avg loss</span><span class="tech text-3xl mt-1 inline-block delta-neg">-${{ "%.2f"|format(ekpi.avg_loss_usd) }}</span></div>
+        <div><span class="label-cap block">total return</span><span class="num text-3xl mt-1 inline-block {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span></div>
+        <div><span class="label-cap block">sharpe</span><span class="num text-3xl mt-1 inline-block">{{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</span></div>
+        <div><span class="label-cap block">profit factor</span><span class="num text-3xl mt-1 inline-block">{{ "%.2f"|format(ekpi.profit_factor) if ekpi.profit_factor else "—" }}</span></div>
+        <div><span class="label-cap block">max DD</span><span class="num text-3xl mt-1 inline-block text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span></div>
+        <div><span class="label-cap block">trades</span><span class="num text-3xl mt-1 inline-block">{{ ekpi.trade_count }}</span></div>
+        <div><span class="label-cap block">win rate</span><span class="num text-3xl mt-1 inline-block">{{ "%.0f"|format(ekpi.win_rate * 100) }}%</span></div>
+        <div><span class="label-cap block">avg win</span><span class="num text-3xl mt-1 inline-block delta-pos">+${{ "%.2f"|format(ekpi.avg_win_usd) }}</span></div>
+        <div><span class="label-cap block">avg loss</span><span class="num text-3xl mt-1 inline-block delta-neg">-${{ "%.2f"|format(ekpi.avg_loss_usd) }}</span></div>
       </div>
     </div>
 
-    <div class="panel bracket p-7">
+    <div class="glass p-7">
       <span class="label-cap block mb-4">paper equity · 30d</span>
       {% if curve_data %}
       <div id="equity-curve" class="h-96"></div>
@@ -836,10 +872,10 @@ tailwind.config = {
     </div>
 
     {% else %}
-    <article class="panel glow-live bracket bracket-live p-10">
+    <article class="glass glow-live p-10">
       <span class="pill pill-gated mb-4">phase 9 gate</span>
       <div class="display text-2xl mb-3 mt-2">No live equity history.</div>
-      <p class="text-base text-muted leading-relaxed">EquitySnapshot.paper schema migration lets the live curve coexist from day one of unlock.</p>
+      <p class="text-base text-muted leading-relaxed">EquitySnapshot.paper migration lets the live curve coexist from day one of unlock.</p>
     </article>
     {% endif %}
   </section>
@@ -852,12 +888,12 @@ tailwind.config = {
       <span class="section-sub">VPS-side data acquisition. Status fetcher wires next iteration.</span>
     </header>
     <div class="stage grid grid-cols-1 xl:grid-cols-2 gap-6">
-      <article class="panel bracket p-7">
+      <article class="glass p-7">
         <span class="label-cap">Track A · structural-arb recorder</span>
         <h3 class="display text-2xl mt-2">Polymarket negative-spread hunt</h3>
         <p class="text-base text-muted mt-3">Running on the DigitalOcean droplet as <span class="font-mono text-paper">thabrew-track-a.service</span>.</p>
       </article>
-      <article class="panel bracket p-7">
+      <article class="glass p-7">
         <span class="label-cap">Track B · whale trade ingester</span>
         <h3 class="display text-2xl mt-2">Persistence-test data acquisition</h3>
         <p class="text-base text-muted mt-3">Daily systemd timer. Acquisition only — analysis is the frozen pre-registered plan.</p>
@@ -870,9 +906,9 @@ tailwind.config = {
     <header class="section-head">
       <div class="section-marker">[ §5 ]</div>
       <h2 class="section-title">Events</h2>
-      <span class="section-sub">Last {{ events|length }} meaningful events in time order — operational truth.</span>
+      <span class="section-sub">Last {{ events|length }} meaningful events — operational truth.</span>
     </header>
-    <article class="panel bracket p-0 overflow-hidden">
+    <article class="glass p-0 overflow-hidden">
       {% if events %}
       <ol class="divide-y hairline text-base">
         {% for e in events %}
@@ -911,7 +947,7 @@ tailwind.config = {
     <div class="readout-cell">
       <span class="label-cap">last scan</span>
       {% if right_now.last_scan_at %}
-      <div class="num tech text-sm mt-1">{{ right_now.last_scan_at | local }}</div>
+      <div class="num text-sm mt-1">{{ right_now.last_scan_at | local }}</div>
       <div class="micro">polled {{ right_now.last_scan_items_polled }} · kept {{ right_now.last_scan_items_kept }}</div>
       {% else %}
       <div class="text-sm text-muted mt-1">awaiting</div>
@@ -956,16 +992,15 @@ tailwind.config = {
 <script id="hwm-data" type="application/json">{{ hwm_points | tojson | safe }}</script>
 <script>
 (function() {
-  // Equity chart
   const curveData = JSON.parse(document.getElementById('paper-curve-data').textContent);
   const hwmData   = JSON.parse(document.getElementById('hwm-data').textContent);
   const container = document.querySelector('#equity-curve');
   if (container && curveData.length > 0 && typeof LightweightCharts !== 'undefined') {
     const chart = LightweightCharts.createChart(container, {
-      layout: { background: { type: 'solid', color: '#000' }, textColor: '#7d96b3', fontFamily: 'JetBrains Mono' },
-      grid:  { vertLines: { color: '#0a0d14' }, horzLines: { color: '#0a0d14' } },
-      rightPriceScale: { borderColor: '#1a2942' },
-      timeScale:       { borderColor: '#1a2942', timeVisible: true, secondsVisible: false },
+      layout: { background: { type: 'solid', color: 'rgba(0,0,0,0)' }, textColor: '#7d96b3', fontFamily: 'Inter' },
+      grid:  { vertLines: { color: '#080b14' }, horzLines: { color: '#080b14' } },
+      rightPriceScale: { borderColor: '#162844' },
+      timeScale:       { borderColor: '#162844', timeVisible: true, secondsVisible: false },
       crosshair: { mode: 1 },
     });
     const eq = chart.addAreaSeries({
@@ -993,10 +1028,9 @@ tailwind.config = {
         const rect = orb.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top  + rect.height / 2;
-        // Normalise to ±1 across a ~600px reach
         const dx = (e.clientX - cx) / 600;
         const dy = (e.clientY - cy) / 600;
-        const maxTilt = 8; // degrees
+        const maxTilt = 10; // degrees
         const rx = -Math.max(-1, Math.min(1, dy)) * maxTilt;
         const ry =  Math.max(-1, Math.min(1, dx)) * maxTilt;
         orb.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
