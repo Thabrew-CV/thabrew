@@ -138,32 +138,21 @@ tailwind.config = {
        Every cyan/amber reference downstream is var(--accent…). */
     --accent:        #00ffff;            /* paper · pure electric cyan */
     --accent-rgb:    0, 255, 255;
-    --accent-2:      var(--accent-2);            /* lighter highlight */
+    --accent-2:      #7af5ff;            /* lighter highlight */
     --accent-deep:   #00b8d4;
     --accent-glow:
       0 0 24px rgba(0, 255, 255, 0.95),
       0 0 60px rgba(0, 255, 255, 0.60),
       0 0 140px rgba(0, 255, 255, 0.35);
-    /* Legacy alias-mapped pair for backward-compat hex sweeps. */
+    /* Legacy aliases. */
     --paper:      var(--accent);
     --paper-glow: var(--accent-glow);
-    --live:       var(--accent);          /* live theme overrides below */
+    --live:       var(--accent);
     --live-glow:  var(--accent-glow);
-    --pos:        #10ff7d;                /* neon mint, more vivid */
+    --pos:        #10ff7d;
     --pos-rgb:    16, 255, 125;
-    --neg:        #ff2c5a;                /* neon magenta-red */
+    --neg:        #ff2c5a;
     --neg-rgb:    255, 44, 90;
-  }
-  [data-theme="live"] {
-    --accent:        #ff8a00;             /* vivid neon orange */
-    --accent-rgb:    255, 138, 0;
-    --accent-2:      #ffb400;
-    --accent-deep:   #b85a00;
-    --accent-glow:
-      0 0 24px rgba(255, 138, 0, 0.95),
-      0 0 60px rgba(255, 138, 0, 0.60),
-      0 0 140px rgba(255, 138, 0, 0.35);
-  }
 
     /* ── UNIFIED GLASS TOKEN — one language across every surface ── */
     --glass-bg:           rgba(10, 18, 48, 0.38);
@@ -174,8 +163,6 @@ tailwind.config = {
     --glass-blur-subtle:  blur(20px) saturate(140%);
     --glass-border:       rgba(255, 255, 255, 0.06);
     --glass-border-hover: rgba(var(--accent-rgb), 0.28);
-    /* parallax-feel shadow: inner top highlight + inner bottom cyan +
-       outer hairline + soft layered drop. */
     --glass-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.07),
       inset 0 -1px 0 rgba(var(--accent-rgb), 0.10),
@@ -193,12 +180,21 @@ tailwind.config = {
       0 0 0 1px rgba(255, 255, 255, 0.03),
       0 14px 28px -10px rgba(0, 0, 0, 0.55);
 
-    /* Legacy aliases — preserved so any leftover use stays consistent. */
     --shadow-1: var(--glass-shadow);
     --shadow-2: var(--glass-shadow-hover);
 
     --ease: cubic-bezier(0.25, 1, 0.5, 1);
     --ease-bloom: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  [data-theme="live"] {
+    --accent:        #ff8a00;             /* vivid neon orange */
+    --accent-rgb:    255, 138, 0;
+    --accent-2:      #ffb400;
+    --accent-deep:   #b85a00;
+    --accent-glow:
+      0 0 24px rgba(255, 138, 0, 0.95),
+      0 0 60px rgba(255, 138, 0, 0.60),
+      0 0 140px rgba(255, 138, 0, 0.35);
   }
 
   /* ============================================================
@@ -611,66 +607,41 @@ tailwind.config = {
     box-shadow: var(--glass-shadow-hover);
   }
 
-  /* ── ORBITING GRADIENT HALO — every panel always pulsing with life.
-     A conic-gradient pseudo sits just outside the card and rotates
-     continuously, so every card feels "live", as if data is moving
-     through it. Soft glow blurred outward. ── */
+  /* ── ORBITING GRADIENT HALO — every panel pulsing with life.
+     A single conic-gradient pseudo sits just outside each card and
+     rotates continuously, so every card feels "live", as if data is
+     orbiting through it. The gradient itself has soft stops so we do
+     NOT need a blur filter (which is brutal on rotating elements).
+     One pseudo per card · GPU-friendly transform animation. ── */
   .glass-pane::before,
   .surface-1::before,
   .surface-2::before {
     content: '';
     position: absolute;
-    inset: -2px;
+    inset: -1px;
     border-radius: inherit;
     background: conic-gradient(
       from 0deg,
-      transparent 0deg,
-      rgba(var(--accent-rgb), 0.0)  60deg,
-      rgba(var(--accent-rgb), 0.55) 90deg,
-      rgba(var(--accent-rgb), 0.0)  120deg,
-      transparent 180deg,
-      rgba(var(--accent-rgb), 0.0)  240deg,
-      rgba(var(--accent-rgb), 0.55) 270deg,
-      rgba(var(--accent-rgb), 0.0)  300deg,
-      transparent 360deg
+      rgba(var(--accent-rgb), 0)   0deg,
+      rgba(var(--accent-rgb), 0)   50deg,
+      rgba(var(--accent-rgb), 0.45) 90deg,
+      rgba(var(--accent-rgb), 0)   130deg,
+      rgba(var(--accent-rgb), 0)   230deg,
+      rgba(var(--accent-rgb), 0.45) 270deg,
+      rgba(var(--accent-rgb), 0)   310deg,
+      rgba(var(--accent-rgb), 0)   360deg
     );
     z-index: -1;
-    filter: blur(10px);
-    opacity: 0.55;
-    animation: card-orbit 6s linear infinite;
+    opacity: 0.65;
+    animation: card-orbit 10s linear infinite;
     pointer-events: none;
+    will-change: transform;
   }
   .glass-pane:hover::before,
   .surface-1:hover::before,
   .surface-2:hover::before {
     opacity: 0.9;
-    animation-duration: 3s;
-  }
-  /* A hairline cyan arc on the edge itself — sharper second layer. */
-  .glass-pane::after,
-  .surface-1::after,
-  .surface-2::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: conic-gradient(
-      from 90deg,
-      transparent 0deg,
-      rgba(var(--accent-rgb), 0.95) 45deg,
-      transparent 90deg,
-      transparent 270deg,
-      rgba(var(--accent-rgb), 0.95) 315deg,
-      transparent 360deg
-    );
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-            mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-            mask-composite: exclude;
-    pointer-events: none;
-    opacity: 0.4;
-    animation: card-orbit 6s linear infinite;
+    animation-duration: 5s;
   }
   @keyframes card-orbit {
     from { transform: rotate(0deg); }
@@ -977,27 +948,25 @@ tailwind.config = {
     filter: drop-shadow(0 0 28px rgba(var(--accent-rgb), 0.45));
   }
   /* Subtle orbiting halo behind the satellite number — gives "live" feel
-     without re-introducing a card frame. */
+     without re-introducing a card frame. No blur filter (perf); the
+     gradient stops handle the softness. */
   .sat-tile::before {
     content: '';
     position: absolute;
     inset: 10% 10%;
     border-radius: 50%;
-    background: conic-gradient(
-      from 0deg,
-      transparent 0deg,
-      rgba(var(--accent-rgb), 0.18) 90deg,
-      transparent 180deg,
-      rgba(var(--accent-rgb), 0.18) 270deg,
-      transparent 360deg
+    background: radial-gradient(
+      circle at center,
+      rgba(var(--accent-rgb), 0.10) 0%,
+      rgba(var(--accent-rgb), 0.05) 35%,
+      transparent 70%
     );
-    filter: blur(24px);
-    opacity: 0.55;
+    opacity: 0.85;
     z-index: -1;
     pointer-events: none;
-    animation: card-orbit 8s linear infinite;
+    animation: pip-pulse 3.4s ease-in-out infinite;
   }
-  .sat-tile:hover::before { opacity: 0.9; animation-duration: 4s; }
+  .sat-tile:hover::before { opacity: 1; }
   /* float-y keyframes removed in iter 11 — sat-tiles now use scroll
      parallax for motion, which composes cleanly with hover transform. */
   /* Big stat numbers · cyan glow */
@@ -1813,10 +1782,10 @@ tailwind.config = {
     }
     sf.appendChild(layer);
   }
-  // Far layer (slow parallax · small dim stars), middle (medium), near (fast)
-  makeLayer(60, { lgChance: 0.10, amberChance: 0.06, fast: false }, 'parallax-slow');
-  makeLayer(50, { lgChance: 0.18, amberChance: 0.08, fast: false }, 'parallax-medium');
-  makeLayer(30, { lgChance: 0.22, amberChance: 0.04, fast: true  }, 'parallax-fast');
+  // Three parallax layers — total ~80 stars (perf-tuned)
+  makeLayer(36, { lgChance: 0.10, amberChance: 0.06, fast: false }, 'parallax-slow');
+  makeLayer(28, { lgChance: 0.18, amberChance: 0.08, fast: false }, 'parallax-medium');
+  makeLayer(18, { lgChance: 0.22, amberChance: 0.04, fast: true  }, 'parallax-fast');
 })();
 
 // ─── SCROLL-PARALLAX · drives --p custom property on every frame
