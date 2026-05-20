@@ -637,7 +637,10 @@ class _RuntimeHandle:
             auto_execute_confidence_floor=settings.live_auto_execute_confidence_floor,
         )
 
-        feeds = [CoinDeskRSSFeed()]
+        # Phase A — volume boost. CoinDesk + 5 sister feeds.
+        # All free, no API keys. Quintuples raw catalyst flow.
+        from thabrew.data.feeds.news_rss import build_default_feeds
+        feeds = [CoinDeskRSSFeed(), *build_default_feeds()]
         scanner = EventScanner(
             feeds=feeds,
             llm_client=llm_client,
@@ -649,6 +652,9 @@ class _RuntimeHandle:
             # path; verifier filters high-conf proposals through Opus.
             multi_angle=multi_angle,
             verifier=verifier,
+            # Phase A — configurable scan cadence (default 2min vs the
+            # legacy 5min). Lifts the daily-trade ceiling.
+            scan_interval_s=settings.scanner_interval_seconds,
         )
         # Surface the reviewer + auditor on the holder so the caller
         # (run_main_loop) can spawn the cron tasks.

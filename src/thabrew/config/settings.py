@@ -117,6 +117,16 @@ class Settings(BaseSettings):
         "posted to Telegram.",
     )
 
+    # ── Phase A · scan cadence ──────────────────────────────────────────────
+    scanner_interval_seconds: float = Field(
+        default=120.0,
+        gt=0.0,
+        description="EventScanner tick interval in seconds. Lower = more "
+        "frequent catalyst checks = higher trade volume potential, capped "
+        "by pre-filter rejection rate. Was 300s (5 min) in Phase 7; 120s "
+        "(2 min) is the Phase A default to lift the daily-trade ceiling.",
+    )
+
     # ── Phase A · auto-execute (live mode) ──────────────────────────────────
     live_auto_execute_confidence_floor: float = Field(
         default=1.01,
