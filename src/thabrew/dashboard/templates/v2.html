@@ -619,7 +619,9 @@ tailwind.config = {
     border-radius: 18px;
     box-shadow: var(--glass-shadow);
     transition: transform .55s var(--ease), box-shadow .55s var(--ease), border-color .5s var(--ease);
-    transform-style: preserve-3d;
+    /* iter 14.1: transform-style: preserve-3d REMOVED at rest.
+       It broke lightweight-charts canvas rendering. preserve-3d is
+       now applied only while .is-tilting is on. */
     /* Card-content layer needs to sit ABOVE the orbit halo. */
     isolation: isolate;
   }
@@ -812,14 +814,16 @@ tailwind.config = {
   .globe-parallax { translate: 0 calc(var(--p, 0) * -0.20px) 0; will-change: translate; }
 
   /* ── 3D CARD TILT — mouse-position-driven rotateX/Y on hover.
-     The variables --rx / --ry are written by the JS mouse handler;
-     CSS composes them into a perspective transform. Subtle enough not
-     to disorient (max ~6deg either axis). ── */
+     iter 14.1: preserve-3d is now applied ONLY while .is-tilting is
+     active. Without this guard, having `transform-style: preserve-3d`
+     on .surface-1 at all times broke lightweight-charts (the stacked
+     canvases inside the equity card refused to paint in Chrome). The
+     tilt animation still works because we add preserve-3d at the
+     same moment we add the perspective transform. ── */
   .glass-pane,
   .surface-1,
   .surface-2 {
     --rx: 0deg; --ry: 0deg;
-    transform-style: preserve-3d;
     transition:
       transform .35s var(--ease),
       box-shadow .35s var(--ease),
@@ -828,6 +832,7 @@ tailwind.config = {
   .glass-pane.is-tilting,
   .surface-1.is-tilting,
   .surface-2.is-tilting {
+    transform-style: preserve-3d;
     transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry)) translateZ(8px);
     transition: transform .15s linear, box-shadow .35s var(--ease), border-color .35s var(--ease);
   }
@@ -2171,28 +2176,36 @@ tailwind.config = {
   const curveData = JSON.parse(document.getElementById('paper-curve-data').textContent);
   const hwmData   = JSON.parse(document.getElementById('hwm-data').textContent);
   const container = document.querySelector('#equity-curve');
-  if (container && curveData.length > 0 && typeof LightweightCharts !== 'undefined') {
-    const chart = LightweightCharts.createChart(container, {
-      layout: { background: { type: 'solid', color: 'rgba(0,0,0,0)' }, textColor: '#7d96b8', fontFamily: 'Inter' },
-      grid:  { vertLines: { color: '#0a1230' }, horzLines: { color: '#0a1230' } },
-      rightPriceScale: { borderColor: '#1a2a5a' },
-      timeScale:       { borderColor: '#1a2a5a', timeVisible: true, secondsVisible: false },
-      crosshair: { mode: 1 },
-    });
-    const eq = chart.addAreaSeries({
-      lineColor: 'var(--accent)',
-      topColor: 'rgba(var(--accent-rgb), 0.4)',
-      bottomColor: 'rgba(var(--accent-rgb), 0.0)',
-      lineWidth: 2,
-    });
-    eq.setData(curveData);
-    if (hwmData.length) {
-      const hwm = chart.addLineSeries({ color: '#4a627d', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
-      hwm.setData(hwmData);
-    }
-    chart.timeScale().fitContent();
-    new ResizeObserver(es => { for (const e of es) chart.applyOptions({ width: e.contentRect.width }); }).observe(container);
+  if (!container || curveData.length === 0 || typeof LightweightCharts === 'undefined') return;
+
+  // Pick chart colours from the live theme (paper = cyan, live = amber).
+  // Lightweight-charts is canvas-based and CANNOT parse CSS var() —
+  // colours must be literal hex / rgba strings.
+  const isLive = document.documentElement.getAttribute('data-theme') === 'live';
+  const ACC      = isLive ? '#ff8a00' : '#00ffff';
+  const ACC_RGB  = isLive ? '255, 138, 0' : '0, 255, 255';
+
+  const chart = LightweightCharts.createChart(container, {
+    layout: { background: { type: 'solid', color: 'rgba(0,0,0,0)' }, textColor: '#b9cfe5', fontFamily: 'Space Grotesk' },
+    grid:  { vertLines: { color: 'rgba(255,255,255,0.04)' }, horzLines: { color: 'rgba(255,255,255,0.04)' } },
+    rightPriceScale: { borderColor: 'rgba(255,255,255,0.10)' },
+    timeScale:       { borderColor: 'rgba(255,255,255,0.10)', timeVisible: true, secondsVisible: false },
+    crosshair: { mode: 1 },
+  });
+  const eq = chart.addAreaSeries({
+    lineColor:   ACC,
+    topColor:    `rgba(${ACC_RGB}, 0.55)`,
+    bottomColor: `rgba(${ACC_RGB}, 0.02)`,
+    lineWidth: 3,
+    priceLineColor: ACC,
+  });
+  eq.setData(curveData);
+  if (hwmData.length) {
+    const hwm = chart.addLineSeries({ color: 'rgba(125, 150, 184, 0.6)', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+    hwm.setData(hwmData);
   }
+  chart.timeScale().fitContent();
+  new ResizeObserver(es => { for (const e of es) chart.applyOptions({ width: e.contentRect.width }); }).observe(container);
 })();
 
 // ─── WEBGL GLOBE · softer wires · SCROLL-DRIVEN rotation
