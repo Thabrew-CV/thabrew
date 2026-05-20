@@ -145,6 +145,7 @@ async def run_main_loop(
     # `--version` or `--validate-config` to pay that import cost.
     from thabrew.runtime import (
         DrawdownHaltOrchestrator,
+        EquitySnapshotLoop,
         PaperBracketWatcher,
         TradeLoop,
         VenueDispatcher,
@@ -159,6 +160,7 @@ async def run_main_loop(
     )
     await runtime.start_and_run(
         DrawdownHaltOrchestrator=DrawdownHaltOrchestrator,
+        EquitySnapshotLoop=EquitySnapshotLoop,
         PaperBracketWatcher=PaperBracketWatcher,
         TradeLoop=TradeLoop,
         VenueDispatcher=VenueDispatcher,
@@ -202,6 +204,7 @@ class _RuntimeHandle:
         self,
         *,
         DrawdownHaltOrchestrator,
+        EquitySnapshotLoop,
         PaperBracketWatcher,
         TradeLoop,
         VenueDispatcher,
@@ -293,6 +296,16 @@ class _RuntimeHandle:
             paper=dispatcher.paper,
         )
 
+        # Phase 7.6f: persists `equity_snapshots` rows on a recurring
+        # timer so the /v2 dashboard's equity cards and the drawdown
+        # halt's HWM lookup both have fresh data. Without this loop,
+        # equity_snapshots is empty and both surfaces silently break.
+        equity_snapshot_loop = EquitySnapshotLoop(
+            clients=self._clients,
+            session_factory=session_scope,
+            paper=dispatcher.paper,
+        )
+
         # ── Phase 7 step 6b: event scanner integration ─────────────────
         # Scanner is opt-in. We require:
         #   - ANTHROPIC_API_KEY (without it, no LLM, no point)
@@ -324,6 +337,7 @@ class _RuntimeHandle:
             trade_loop.request_stop,
             reconcile.request_stop,
             drawdown.request_stop,
+            equity_snapshot_loop.request_stop,
             *(w.request_stop for w in watchers),
         ]
         if self._bot is not None:
@@ -363,6 +377,9 @@ class _RuntimeHandle:
             tg.create_task(trade_loop.run(), name="trade_loop")
             tg.create_task(reconcile.run(), name="reconciliation")
             tg.create_task(drawdown.run(), name="drawdown_orchestrator")
+            tg.create_task(
+                equity_snapshot_loop.run(), name="equity_snapshot_loop"
+            )
             for w in watchers:
                 tg.create_task(w.run(), name=f"paper_watcher:{w._client.venue}")
             if self._bot is not None:
