@@ -1,31 +1,32 @@
-{# Thabrew Dashboard v2 — Phase 7.6e · iter 9 (REFINED CONTROL CENTER)
+{# Thabrew Dashboard v2 — Phase 7.6e · iter 10 (GLASS-EVERYWHERE · FLOATING IN SPACE)
 
-  Operator iter-9 brief, fully addressed:
+  Operator iter-10 brief: every panel/card/section must read as a
+  translucent pane suspended in the void. Iter 9 introduced glass on the
+  nav only; iter 10 extends one unified glass language across the
+  entire surface.
 
-  1. CENTERPIECE — softer "globe-shaped" not literal earth globe.
-     Wireframe opacity dropped to 0.22; large radial backdrop behind
-     equity so numbers stop fighting the lines. Auto-spin removed.
-     Globe now rotates from SCROLL — scroll down spins one way, scroll
-     back the other. Drag still works for free rotation.
+  THE GLASS TOKEN — a single source of truth used by every container:
+    --glass-bg / --glass-blur / --glass-edge / --glass-shadow
+  Surfaces compose from these tokens so the rhythm is identical:
+  same blur, same saturation, same edge highlight, same parallax-feel
+  shadow. .glass-pane / .glass-pane.is-strong / .glass-pane.is-subtle
+  cover the three depth tiers (overview cards · primary panels ·
+  ambient ornament).
 
-  2. NAVIGATION — heavy glassmorphism. backdrop-blur 28px + 180%
-     saturation, more transparent bg, subtle cyan bottom-edge glow.
+  RETROFIT MAP — every classed container now drinks from the token:
+    - .surface-1 / .surface-2 → unified glass-pane look
+    - .sat-tile               → barely-there glass at rest, blooms on hover
+    - .readout-bar + cell     → glass tray + individual cell panes
+    - .toggle-wrap, .pill     → blur + edge highlight harmonized
+    - .nav-glass              → kept (iter 9), tuned to the same blur level
 
-  3. OVERVIEW HEADER REMOVED — orb + cards are the FIRST content.
+  PRESERVED FROM ITER 9 — softer globe, scroll-driven rotation, Fraunces
+  serif, entrance loader, frameless big-number satellites, Lenis 2.0.
+  All test markers untouched.
 
-  4. ENTRANCE LOADER — more dramatic (multi-stage choreography:
-     logo materialise -> ring sweep -> progress fill -> flash +
-     scale-out). Only fires on fresh visit or true reload; SKIPS on
-     mode toggle via referrer/nav-type detection.
-
-  5. FONT — Fraunces variable serif for the BIG hero number. Premium
-     editorial weight. Inter remains for everything else.
-
-  6. SATELLITE CARDS — frameless. No background/border. Big numbers
-     with cyan-glow text-shadow. Float-y kept for continuous motion.
-     Hover: scale 1.04 + stronger glow bloom + slight 3D lift.
-
-  Test markers preserved. WebGL globe via Three.js. Lenis duration 2.0.
+  ACCESSIBILITY — prefers-reduced-motion disables float-y, drift,
+  twinkle, ring sweep, hover translate. Glass over deep navy keeps
+  body text contrast comfortably ≥ 4.5:1.
 #}
 <!doctype html>
 <html lang="en" class="dark">
@@ -79,16 +80,37 @@ tailwind.config = {
     --live:  #ffb84d;
     --live-glow: 0 0 60px rgba(255,184,77,0.55);
 
-    --shadow-1:
-      inset 0 1px 0 rgba(0,212,255,0.08),
-      0 1px 2px rgba(0,0,0,0.55),
-      0 4px 12px rgba(0,0,0,0.4),
-      0 14px 32px rgba(0,0,0,0.3);
-    --shadow-2:
-      inset 0 1px 0 rgba(0,212,255,0.12),
-      0 2px 4px rgba(0,0,0,0.55),
-      0 10px 24px rgba(0,0,0,0.45),
-      0 28px 56px rgba(0,0,0,0.35);
+    /* ── UNIFIED GLASS TOKEN — one language across every surface ── */
+    --glass-bg:           rgba(10, 18, 48, 0.38);
+    --glass-bg-strong:    rgba(14, 24, 66, 0.55);
+    --glass-bg-subtle:    rgba(10, 18, 48, 0.18);
+    --glass-blur:         blur(24px) saturate(160%);
+    --glass-blur-strong:  blur(32px) saturate(180%);
+    --glass-blur-subtle:  blur(20px) saturate(140%);
+    --glass-border:       rgba(255, 255, 255, 0.06);
+    --glass-border-hover: rgba(0, 212, 255, 0.28);
+    /* parallax-feel shadow: inner top highlight + inner bottom cyan +
+       outer hairline + soft layered drop. */
+    --glass-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      inset 0 -1px 0 rgba(0, 212, 255, 0.10),
+      0 0 0 1px var(--glass-border),
+      0 24px 48px -12px rgba(0, 0, 0, 0.60),
+      0 6px 16px rgba(0, 0, 0, 0.35);
+    --glass-shadow-hover:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      inset 0 -1px 0 rgba(0, 212, 255, 0.20),
+      0 0 0 1px var(--glass-border-hover),
+      0 30px 60px -10px rgba(0, 0, 0, 0.65),
+      0 8px 24px rgba(0, 212, 255, 0.14);
+    --glass-shadow-subtle:
+      inset 0 1px 0 rgba(255, 255, 255, 0.04),
+      0 0 0 1px rgba(255, 255, 255, 0.03),
+      0 14px 28px -10px rgba(0, 0, 0, 0.55);
+
+    /* Legacy aliases — preserved so any leftover use stays consistent. */
+    --shadow-1: var(--glass-shadow);
+    --shadow-2: var(--glass-shadow-hover);
 
     --ease: cubic-bezier(0.25, 1, 0.5, 1);
     --ease-bloom: cubic-bezier(0.22, 1, 0.36, 1);
@@ -240,33 +262,76 @@ tailwind.config = {
   .hairline  { border-color: rgba(26,42,90,0.6); }
 
   /* ============================================================
-     SURFACES (still used by sections below the overview)
+     GLASS-PANE PRIMITIVE — every container floats from this token
      ============================================================ */
   .stage { perspective: 2200px; }
 
-  .surface-1 {
-    background: linear-gradient(180deg, rgba(14,24,66,0.78) 0%, rgba(10,18,48,0.78) 100%);
-    border: 1px solid rgba(26,42,90,0.85);
-    border-radius: 14px;
-    box-shadow: var(--shadow-1);
-    transition: transform .5s var(--ease), box-shadow .5s var(--ease), border-color .5s var(--ease);
-    transform-style: preserve-3d;
-    backdrop-filter: blur(10px);
-  }
-  .surface-1:hover {
-    transform: translateY(-3px) translateZ(28px);
-    border-color: rgba(0,212,255,0.4);
-    box-shadow: var(--shadow-2), 0 0 60px rgba(0,212,255,0.18);
-  }
+  .glass-pane,
+  .surface-1,
   .surface-2 {
-    background: linear-gradient(180deg, rgba(22,36,84,0.85) 0%, rgba(14,24,66,0.85) 100%);
-    border: 1px solid rgba(42,61,117,0.9);
-    border-radius: 16px;
-    box-shadow: var(--shadow-2);
-    backdrop-filter: blur(12px);
+    position: relative;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    border-radius: 18px;
+    box-shadow: var(--glass-shadow);
+    transition: transform .55s var(--ease), box-shadow .55s var(--ease), border-color .5s var(--ease);
+    transform-style: preserve-3d;
   }
-  .glow-paper { box-shadow: var(--shadow-2), var(--paper-glow); border-color: rgba(0,212,255,0.45); }
-  .glow-live  { box-shadow: var(--shadow-2), var(--live-glow);  border-color: rgba(255,184,77,0.45); }
+  .glass-pane:hover,
+  .surface-1:hover,
+  .surface-2:hover {
+    transform: translateY(-3px) translateZ(20px);
+    border-color: var(--glass-border-hover);
+    box-shadow: var(--glass-shadow-hover);
+  }
+  /* Strong tier — denser tint for primary content panes (equity, ops). */
+  .glass-pane.is-strong,
+  .surface-2 {
+    background: var(--glass-bg-strong);
+    backdrop-filter: var(--glass-blur-strong);
+    -webkit-backdrop-filter: var(--glass-blur-strong);
+    border-radius: 20px;
+  }
+  /* Subtle tier — for ambient/ornament panes that should barely
+     register at rest. */
+  .glass-pane.is-subtle {
+    background: var(--glass-bg-subtle);
+    backdrop-filter: var(--glass-blur-subtle);
+    -webkit-backdrop-filter: var(--glass-blur-subtle);
+    box-shadow: var(--glass-shadow-subtle);
+    border-radius: 16px;
+  }
+  /* Glow accents — applied on top of the unified glass shadow so the
+     edge halo composes rather than fights. */
+  .glow-paper {
+    box-shadow:
+      var(--glass-shadow-hover),
+      0 0 80px rgba(0,212,255,0.18);
+    border-color: rgba(0,212,255,0.32);
+  }
+  .glow-live {
+    box-shadow:
+      var(--glass-shadow-hover),
+      0 0 80px rgba(255,184,77,0.18);
+    border-color: rgba(255,184,77,0.32);
+  }
+
+  /* ============================================================
+     REDUCED MOTION — disable continuous motion + transitions
+     ============================================================ */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+    .star, .star-layer, .star-layer-2 { animation: none !important; }
+    .sat-tile, .pulse-dot::after { animation: none !important; }
+    .glass-pane:hover, .surface-1:hover, .surface-2:hover,
+    .sat-tile:hover { transform: none !important; }
+  }
 
   /* ============================================================
      SECTION HEADERS — for sections below overview
@@ -294,14 +359,15 @@ tailwind.config = {
      GLASSY NAVIGATION — heavy backdrop blur
      ============================================================ */
   .nav-glass {
-    background: rgba(4, 8, 32, 0.35);
-    backdrop-filter: blur(28px) saturate(180%);
-    -webkit-backdrop-filter: blur(28px) saturate(180%);
-    border-bottom: 1px solid rgba(0,212,255,0.18);
+    background: rgba(4, 8, 32, 0.32);
+    backdrop-filter: var(--glass-blur-strong);
+    -webkit-backdrop-filter: var(--glass-blur-strong);
+    border-bottom: 1px solid rgba(0, 212, 255, 0.18);
     box-shadow:
-      inset 0 1px 0 rgba(255,255,255,0.05),
-      0 1px 0 rgba(0,212,255,0.25),
-      0 8px 32px rgba(0,0,0,0.5);
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      inset 0 -1px 0 rgba(0, 212, 255, 0.12),
+      0 1px 0 rgba(0, 212, 255, 0.22),
+      0 12px 36px rgba(0, 0, 0, 0.50);
   }
   .nav-link {
     padding: 8px 16px; border-radius: 9999px;
@@ -319,16 +385,19 @@ tailwind.config = {
      ============================================================ */
   .toggle-wrap {
     display: inline-flex; padding: 5px;
-    background: rgba(4,8,32,0.55);
-    border: 1px solid rgba(26,42,90,0.7);
+    background: rgba(4, 8, 32, 0.32);
+    border: 1px solid var(--glass-border);
     border-radius: 9999px;
     font-size: 13px; font-weight: 700; letter-spacing: 0.22em;
     text-transform: uppercase; gap: 2px;
-    backdrop-filter: blur(12px);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
     box-shadow:
-      inset 0 1px 0 rgba(0,212,255,0.06),
-      0 0 24px rgba(0,212,255,0.18),
-      0 6px 18px rgba(0,0,0,0.55);
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      inset 0 -1px 0 rgba(0, 212, 255, 0.10),
+      0 0 0 1px rgba(255, 255, 255, 0.03),
+      0 0 28px rgba(0, 212, 255, 0.14),
+      0 8px 22px rgba(0, 0, 0, 0.45);
   }
   .toggle-btn { padding: 10px 26px; border-radius: 9999px; transition: all .35s var(--ease); }
   .toggle-active-paper {
@@ -436,20 +505,40 @@ tailwind.config = {
   }
 
   /* ============================================================
-     FRAMELESS SATELLITES — glow text, hover bloom
+     SATELLITE TILES — subtle floating glass · bloom on hover
      ============================================================ */
   .sat-tile {
-    background: transparent;
-    border: none;
-    padding: 0.5rem 0.75rem;
     position: relative;
-    transition: transform .55s var(--ease-bloom), filter .55s var(--ease-bloom);
+    /* Barely-there pane at rest; reads as a soft halo around the
+       number, not a card outline. */
+    background: rgba(10, 18, 48, 0.14);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.03);
+    border-radius: 18px;
+    padding: 1.25rem 1.5rem;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.04),
+      0 0 0 1px rgba(255, 255, 255, 0.02),
+      0 14px 28px -10px rgba(0, 0, 0, 0.45);
+    transition:
+      transform .55s var(--ease-bloom),
+      background .55s var(--ease-bloom),
+      border-color .55s var(--ease-bloom),
+      box-shadow .55s var(--ease-bloom);
     animation: float-y 9s ease-in-out infinite;
     transform-origin: center;
   }
   .sat-tile:hover {
-    transform: scale(1.045) translateY(-2px);
-    filter: drop-shadow(0 0 32px rgba(0,212,255,0.45));
+    transform: scale(1.035) translateY(-3px);
+    background: rgba(14, 24, 66, 0.42);
+    border-color: rgba(0, 212, 255, 0.20);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.10),
+      inset 0 -1px 0 rgba(0, 212, 255, 0.15),
+      0 0 0 1px rgba(0, 212, 255, 0.18),
+      0 24px 48px -10px rgba(0, 0, 0, 0.60),
+      0 0 60px rgba(0, 212, 255, 0.16);
   }
   .sat-tile:nth-child(1) { animation-duration: 7.5s; animation-delay: -0.5s; }
   .sat-tile:nth-child(2) { animation-duration: 8.4s; animation-delay: -2.3s; }
@@ -499,31 +588,42 @@ tailwind.config = {
   .stat-2xl { font-weight: 700; font-size: 84px; letter-spacing: -0.04em;  font-variant-numeric: tabular-nums; line-height: 0.92; }
 
   /* ============================================================
-     BOTTOM DOCK — 2x height
+     BOTTOM DOCK — glass tray · individual cell panes
      ============================================================ */
   .readout-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
-    background: linear-gradient(180deg, rgba(4,8,32,0.6) 0%, rgba(4,8,32,0.95) 100%);
-    backdrop-filter: blur(22px) saturate(160%);
-    border-top: 1px solid rgba(0,212,255,0.28);
+    background: rgba(4, 8, 32, 0.42);
+    backdrop-filter: var(--glass-blur-strong);
+    -webkit-backdrop-filter: var(--glass-blur-strong);
+    border-top: 1px solid rgba(0, 212, 255, 0.22);
     box-shadow:
-      0 -10px 36px rgba(0,0,0,0.7),
-      0 -1px 0 rgba(0,212,255,0.4);
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 -12px 40px rgba(0, 0, 0, 0.55),
+      0 -1px 0 rgba(0, 212, 255, 0.30);
   }
   .readout-grid {
     display: grid; grid-template-columns: repeat(8, minmax(0,1fr));
-    max-width: 1920px; margin: 0 auto; padding: 0 2rem;
+    max-width: 1920px; margin: 0 auto; padding: 12px 1.5rem;
+    gap: 10px;
   }
   @media (max-width: 1180px) { .readout-grid { grid-template-columns: repeat(4, 1fr); } }
   @media (max-width: 640px)  { .readout-grid { grid-template-columns: repeat(2, 1fr); } }
   .readout-cell {
-    padding: 20px 22px;
-    border-right: 1px solid rgba(26,42,90,0.7);
-    transition: background .3s var(--ease);
-    min-height: 96px;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background: rgba(10, 18, 48, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.04),
+      0 6px 16px rgba(0, 0, 0, 0.35);
+    transition: background .35s var(--ease), border-color .35s var(--ease), transform .35s var(--ease);
+    min-height: 92px;
   }
-  .readout-cell:last-child { border-right: none; }
-  .readout-cell:hover { background: rgba(0,212,255,0.05); }
+  .readout-cell:hover {
+    background: rgba(14, 24, 66, 0.45);
+    border-color: rgba(0, 212, 255, 0.22);
+    transform: translateY(-1px);
+  }
   .readout-cell .label-cap { font-size: 11px; letter-spacing: 0.2em; }
   .readout-val { font-size: 19px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; }
   .readout-sub { font-size: 12px; color: #7d96b8; margin-top: 4px; line-height: 1.4; }
@@ -545,10 +645,15 @@ tailwind.config = {
     padding: 5px 13px; border-radius: 9999px;
     font-size: 12px; font-weight: 700; letter-spacing: 0.14em;
     text-transform: uppercase; border: 1px solid currentColor;
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 4px 14px rgba(0, 0, 0, 0.35);
   }
-  .pill-paper { color: #00d4ff; background: rgba(0,212,255,0.1); }
-  .pill-live  { color: #ffb84d; background: rgba(255,184,77,0.1); }
-  .pill-gated { color: #7d96b8; background: rgba(125,150,184,0.1); border-style: dashed; }
+  .pill-paper { color: #00d4ff; background: rgba(0,212,255,0.10); }
+  .pill-live  { color: #ffb84d; background: rgba(255,184,77,0.10); }
+  .pill-gated { color: #7d96b8; background: rgba(125,150,184,0.10); border-style: dashed; }
   .dot { width: 11px; height: 11px; border-radius: 9999px; display: inline-block; }
 </style>
 </head>
