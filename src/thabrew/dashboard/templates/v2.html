@@ -1,4 +1,53 @@
-{# Thabrew Dashboard v2 — Phase 7.6e · iter 11 (ROCKET · NEON · PARALLAX)
+{# Thabrew Dashboard v2 — Phase 7.6e · iter 12 (LAST ATTEMPT · TWO THEMES · HUD BOOT · LIVE ROOM)
+
+  Operator iter-12 brief — eight issues, all addressed:
+
+  1. COLORS — bases themselves brightened, not just glow:
+       paper accent #00ffff  (pure electric cyan, was #00d4ff)
+       live  accent #ff8a00  (vivid neon orange, was #ffb84d)
+       pos          #10ff7d  (was #00ff9d)
+       neg          #ff2c5a  (was #ff2d6f)
+  2. TWO THEMES — every cyan reference is now `var(--accent)`. Adding
+     `data-theme="live"` on <html> overrides ONE token block; the whole
+     UI (panels, halos, dock, pills, nav, globe, satellites, even the
+     entrance HUD) re-tints to orange. Two complete themes, one switch.
+  3. RETRACTABLE DOCK — readout-bar has a persistent .dock-handle at top
+     (live pulse + label + chevron); click to collapse, click to expand;
+     state in localStorage.
+  4. UNIVERSAL TRANSITIONS — every card has hover transitions + the new
+     orbiting halo (see #8); reveal observers run on every section +
+     article; parallax targets cover starfield (3 layers), globe wrap,
+     and sat-tiles; nebula slow-rotates 120s; shooting stars fire on
+     intervals. Smooth scroll = Lenis duration 2.0 (global).
+  5. INTERNAL STAR POINTS — the THREE.Points field inside the globe
+     scene is deleted. The globe carries itself with wireframe + halo +
+     phase-9 ring.
+  6. BACKGROUND VELOCITY — drift 280s/180s → 70s/50s (4x faster) and
+     translation magnitude doubled, so the field reads as visibly
+     moving. Nebula keyframe rotates+scales every 120s for ambient pulse.
+     Three shooting stars cross at staggered intervals (14s/11s/17s).
+  7. ENTRANCE — rocket dropped. HUD boot sequence: concentric rotating
+     reticle rings + crosshair + center pip, decode-text wordmark
+     ("#######" → THABREW), cycling status feed ("BOOT INITIATED" →
+     "LINKING RISK RAILS" → "VENUE HANDSHAKE" → "CONSOLE ONLINE"),
+     progress bar with travelling sweep, four corner readouts (sys
+     version, live LK clock, uplink ping jitter, operator id), scanlines
+     overlay, faint grid. Click → zoom + flash + dashboard. Auto at 3.4s.
+  8. ORBITING HALO ON EVERY CARD — conic-gradient pseudo behind every
+     .glass-pane / .surface-1 / .surface-2 rotates 6s, plus a sharp
+     edge-arc on top. Satellite tiles get a softer pulsing halo. Hover
+     speeds the rotation. The whole UI feels "live" — data orbiting
+     through every panel. Live-room atmosphere.
+
+  All prefers-reduced-motion overrides updated. All v2 test markers
+  preserved (Thabrew, operator console · v2, jarvis-ring, paper equity,
+  phase 9 unlock, at risk if stops fire, Research collectors, Events,
+  toggle-active-paper, toggle-active-live, live equity, gated · phase 9,
+  No live operations, phase 9 gate, Overview).
+#}
+
+{# (Legacy iter 11 doc kept below for reference)
+   Iter 11 (ROCKET · NEON · PARALLAX):
 
   Operator iter-11 brief, fully addressed:
 
@@ -18,10 +67,10 @@
      apart.
 
   3. NEON PALETTE — brighter, more saturated, made to POP:
-       paper #00f0ff  (was #00d4ff)
-       live  #ffae00  (was #ffb84d)
-       pos   #00ff9d  (was #7af0a5)
-       neg   #ff2d6f  (was #ff6a6a)
+       paper var(--accent)  (was #00d4ff)
+       live  var(--accent)  (was #ffb84d)
+       pos   var(--pos)  (was #7af0a5)
+       neg   var(--neg)  (was #ff6a6a)
      Glow intensities boosted with three-layer text-shadow (inner crisp +
      mid bloom + outer halo) so every number looks 3D-lit.
 
@@ -38,7 +87,7 @@
   All v2 test markers preserved.
 #}
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en" class="dark" data-theme="{{ mode }}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -84,18 +133,37 @@ tailwind.config = {
 
 <style>
   :root {
-    --paper: #00f0ff;
-    --paper-glow:
-      0 0 24px rgba(0,240,255,0.85),
-      0 0 60px rgba(0,240,255,0.55),
-      0 0 120px rgba(0,240,255,0.35);
-    --live:  #ffae00;
-    --live-glow:
-      0 0 24px rgba(255,174,0,0.85),
-      0 0 60px rgba(255,174,0,0.55),
-      0 0 120px rgba(255,174,0,0.35);
-    --pos:   #00ff9d;
-    --neg:   #ff2d6f;
+    /* ── THEMED ACCENT TOKEN — single switch drives the whole UI ──
+       Defaults to paper. <html data-theme="live"> swaps to amber/orange.
+       Every cyan/amber reference downstream is var(--accent…). */
+    --accent:        #00ffff;            /* paper · pure electric cyan */
+    --accent-rgb:    0, 255, 255;
+    --accent-2:      var(--accent-2);            /* lighter highlight */
+    --accent-deep:   #00b8d4;
+    --accent-glow:
+      0 0 24px rgba(0, 255, 255, 0.95),
+      0 0 60px rgba(0, 255, 255, 0.60),
+      0 0 140px rgba(0, 255, 255, 0.35);
+    /* Legacy alias-mapped pair for backward-compat hex sweeps. */
+    --paper:      var(--accent);
+    --paper-glow: var(--accent-glow);
+    --live:       var(--accent);          /* live theme overrides below */
+    --live-glow:  var(--accent-glow);
+    --pos:        #10ff7d;                /* neon mint, more vivid */
+    --pos-rgb:    16, 255, 125;
+    --neg:        #ff2c5a;                /* neon magenta-red */
+    --neg-rgb:    255, 44, 90;
+  }
+  [data-theme="live"] {
+    --accent:        #ff8a00;             /* vivid neon orange */
+    --accent-rgb:    255, 138, 0;
+    --accent-2:      #ffb400;
+    --accent-deep:   #b85a00;
+    --accent-glow:
+      0 0 24px rgba(255, 138, 0, 0.95),
+      0 0 60px rgba(255, 138, 0, 0.60),
+      0 0 140px rgba(255, 138, 0, 0.35);
+  }
 
     /* ── UNIFIED GLASS TOKEN — one language across every surface ── */
     --glass-bg:           rgba(10, 18, 48, 0.38);
@@ -105,21 +173,21 @@ tailwind.config = {
     --glass-blur-strong:  blur(32px) saturate(180%);
     --glass-blur-subtle:  blur(20px) saturate(140%);
     --glass-border:       rgba(255, 255, 255, 0.06);
-    --glass-border-hover: rgba(0, 212, 255, 0.28);
+    --glass-border-hover: rgba(var(--accent-rgb), 0.28);
     /* parallax-feel shadow: inner top highlight + inner bottom cyan +
        outer hairline + soft layered drop. */
     --glass-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.07),
-      inset 0 -1px 0 rgba(0, 212, 255, 0.10),
+      inset 0 -1px 0 rgba(var(--accent-rgb), 0.10),
       0 0 0 1px var(--glass-border),
       0 24px 48px -12px rgba(0, 0, 0, 0.60),
       0 6px 16px rgba(0, 0, 0, 0.35);
     --glass-shadow-hover:
       inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      inset 0 -1px 0 rgba(0, 212, 255, 0.20),
+      inset 0 -1px 0 rgba(var(--accent-rgb), 0.20),
       0 0 0 1px var(--glass-border-hover),
       0 30px 60px -10px rgba(0, 0, 0, 0.65),
-      0 8px 24px rgba(0, 212, 255, 0.14);
+      0 8px 24px rgba(var(--accent-rgb), 0.14);
     --glass-shadow-subtle:
       inset 0 1px 0 rgba(255, 255, 255, 0.04),
       0 0 0 1px rgba(255, 255, 255, 0.03),
@@ -151,9 +219,9 @@ tailwind.config = {
   body::before {
     content:''; position:fixed; inset:-300px; z-index:0; pointer-events:none;
     background:
-      radial-gradient(ellipse 1400px 1000px at 18% -5%,  rgba(0,240,255,0.12) 0%, transparent 55%),
+      radial-gradient(ellipse 1400px 1000px at 18% -5%,  rgba(var(--accent-rgb), 0.12) 0%, transparent 55%),
       radial-gradient(ellipse 1200px 900px  at 88% 50%,  rgba(140,80,200,0.08) 0%, transparent 55%),
-      radial-gradient(ellipse 1300px 800px  at 15% 100%, rgba(255,174,0,0.06) 0%, transparent 55%);
+      radial-gradient(ellipse 1300px 800px  at 15% 100%, rgba(var(--accent-rgb), 0.06) 0%, transparent 55%);
   }
   #starfield { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
   .star {
@@ -168,203 +236,319 @@ tailwind.config = {
     0%, 100% { opacity: 0.3; transform: scale(0.8); }
     50%      { opacity: 1;   transform: scale(1.2); }
   }
-  .star-layer { position: absolute; inset: -200px; animation: drift-far 280s linear infinite; }
-  .star-layer-2 { animation: drift-near 180s linear infinite; }
-  @keyframes drift-far  { from { transform: translate(0,0); } to { transform: translate(-200px,-80px); } }
-  @keyframes drift-near { from { transform: translate(0,0); } to { transform: translate(-100px,-200px); } }
+  /* iter 12: drift sped up ~4x so the background reads as visibly moving.
+     Translation magnitude doubled too — perceived velocity needs both. */
+  .star-layer    { position: absolute; inset: -300px; animation: drift-far  70s linear infinite; }
+  .star-layer-2  { animation: drift-near 50s linear infinite; }
+  @keyframes drift-far  { from { transform: translate(0,0); } to { transform: translate(-420px,-180px); } }
+  @keyframes drift-near { from { transform: translate(0,0); } to { transform: translate(-220px,-380px); } }
+
+  /* ── NEBULA · slow rotation behind the stars, continuous ambient motion ── */
+  .nebula {
+    position: fixed; inset: -25vh; z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 800px 600px at 25% 35%, rgba(var(--accent-rgb), 0.16) 0%, transparent 60%),
+      radial-gradient(ellipse 700px 500px at 75% 65%, rgba(140, 80, 220, 0.10) 0%, transparent 60%),
+      radial-gradient(ellipse 900px 700px at 50% 90%, rgba(var(--accent-rgb), 0.08) 0%, transparent 60%);
+    filter: blur(40px);
+    animation: nebula-rot 120s linear infinite;
+    will-change: transform;
+  }
+  @keyframes nebula-rot {
+    from { transform: rotate(0deg)   scale(1.0); }
+    50%  { transform: rotate(180deg) scale(1.12); }
+    to   { transform: rotate(360deg) scale(1.0); }
+  }
+
+  /* ── SHOOTING STAR · fires occasionally across the field ── */
+  .shooter {
+    position: fixed; top: -10vh; left: 80%; width: 2px; height: 80px; z-index: 1;
+    background: linear-gradient(180deg, transparent, #ffffff, var(--accent));
+    box-shadow: 0 0 18px var(--accent);
+    transform: rotate(18deg);
+    opacity: 0;
+    animation: shoot 14s linear infinite;
+    pointer-events: none;
+  }
+  .shooter.s2 { left: 15%; animation-delay: 6s; animation-duration: 11s; }
+  .shooter.s3 { left: 50%; animation-delay: 9s; animation-duration: 17s; }
+  @keyframes shoot {
+    0%   { opacity: 0; transform: translate(0, 0) rotate(18deg); }
+    5%   { opacity: 1; }
+    20%  { opacity: 0.85; }
+    35%  { opacity: 0; transform: translate(-60vw, 120vh) rotate(18deg); }
+    100% { opacity: 0; transform: translate(-60vw, 120vh) rotate(18deg); }
+  }
 
   body > * { position: relative; z-index: 2; }
 
   /* ============================================================
-     ENTRANCE · ROCKET LAUNCH
-     Rocket sits on a holographic launchpad. Wordmark above, "TAP TO
-     LAUNCH" CTA below. Click → engines ignite → rocket roars up → stars
-     warp-streak past → screen flashes → overlay scales out and fades,
-     revealing the dashboard. Click anywhere to launch.
+     ENTRANCE · HUD BOOT SEQUENCE
+     Operator-console boot screen — concentric rotating reticle rings,
+     animated crosshair, decode-text wordmark, technical status feed
+     and corner readouts (sys version, uplink ping, operator id).
+     No cartoon. Pure techy. Click anywhere or auto-progress in 3s.
      ============================================================ */
   #entrance {
     position: fixed; inset: 0; z-index: 1000;
     background:
-      radial-gradient(ellipse 800px 500px at 50% 55%, rgba(0,240,255,0.10) 0%, transparent 65%),
-      radial-gradient(ellipse at center, #0a1230 0%, #020410 70%);
+      radial-gradient(circle at center, rgba(var(--accent-rgb), 0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at center, #08102a 0%, #02060f 80%);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    cursor: pointer;
-    overflow: hidden;
-    transition: opacity 1s var(--ease), filter 1.2s var(--ease);
+    cursor: pointer; overflow: hidden;
+    font-family: 'Space Grotesk', sans-serif;
+    transition: opacity 0.8s var(--ease), filter 1s var(--ease), transform 1s var(--ease);
   }
   #entrance.hidden {
-    opacity: 0; filter: blur(24px) brightness(1.5); pointer-events: none;
+    opacity: 0;
+    filter: blur(32px) brightness(1.8);
+    transform: scale(1.25);
+    pointer-events: none;
   }
 
-  /* Wordmark — slim Space Grotesk caps with cyan glow */
-  .ent-wordmark {
+  /* HUD grid backdrop — faint cyan grid lines, gives technical context */
+  .hud-grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(var(--accent-rgb), 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(var(--accent-rgb), 0.06) 1px, transparent 1px);
+    background-size: 60px 60px;
+    mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%);
+    animation: hud-grid-drift 18s linear infinite;
+  }
+  @keyframes hud-grid-drift {
+    from { transform: translate(0, 0); }
+    to   { transform: translate(60px, 60px); }
+  }
+
+  /* Faint scanline overlay */
+  .hud-scanlines {
+    position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(
+      180deg,
+      transparent 0px, transparent 3px,
+      rgba(var(--accent-rgb), 0.025) 3px, rgba(var(--accent-rgb), 0.025) 4px
+    );
+    mix-blend-mode: screen;
+  }
+
+  /* Corner technical readouts */
+  .hud-corner {
+    position: absolute; padding: 18px 24px;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: rgba(var(--accent-rgb), 0.7);
+    animation: ent-fade-in 1s var(--ease) backwards;
+  }
+  .hud-corner .tag {
+    display: inline-block; padding: 2px 8px;
+    border: 1px solid rgba(var(--accent-rgb), 0.35);
+    border-radius: 3px;
+    color: var(--accent);
+    margin-left: 6px;
+    box-shadow: inset 0 0 8px rgba(var(--accent-rgb), 0.15);
+  }
+  .hud-corner.tl { top: 0; left: 0; }
+  .hud-corner.tr { top: 0; right: 0; text-align: right; }
+  .hud-corner.bl { bottom: 0; left: 0; }
+  .hud-corner.br { bottom: 0; right: 0; text-align: right; }
+  /* Decorative corner brackets — operator-console feel */
+  .hud-corner::before {
+    content: ''; position: absolute;
+    width: 16px; height: 16px;
+    border-color: var(--accent);
+    border-style: solid;
+  }
+  .hud-corner.tl::before { top: 16px; left: 16px;
+    border-width: 1.5px 0 0 1.5px; box-shadow: -2px -2px 8px rgba(var(--accent-rgb), 0.4); }
+  .hud-corner.tr::before { top: 16px; right: 16px;
+    border-width: 1.5px 1.5px 0 0; box-shadow: 2px -2px 8px rgba(var(--accent-rgb), 0.4); }
+  .hud-corner.bl::before { bottom: 16px; left: 16px;
+    border-width: 0 0 1.5px 1.5px; box-shadow: -2px 2px 8px rgba(var(--accent-rgb), 0.4); }
+  .hud-corner.br::before { bottom: 16px; right: 16px;
+    border-width: 0 1.5px 1.5px 0; box-shadow: 2px 2px 8px rgba(var(--accent-rgb), 0.4); }
+
+  /* Center stack */
+  .hud-stack {
+    position: relative; z-index: 5;
+    display: flex; flex-direction: column; align-items: center;
+  }
+
+  /* Rings reticle — concentric rotating circles + crosshair */
+  .hud-rings {
+    position: relative;
+    width: 320px; height: 320px;
+    margin-bottom: 32px;
+    animation: ent-fade-in 0.8s 0.1s var(--ease) backwards;
+  }
+  .hud-rings .ring {
+    position: absolute; border-radius: 50%;
+    border: 1px dashed rgba(var(--accent-rgb), 0.4);
+  }
+  .hud-rings .ring.r1 {
+    inset: 0;
+    border-style: solid;
+    border-color: rgba(var(--accent-rgb), 0.25);
+    animation: ring-rot 18s linear infinite;
+  }
+  .hud-rings .ring.r1::after,
+  .hud-rings .ring.r1::before {
+    content: ''; position: absolute;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent), 0 0 24px rgba(var(--accent-rgb), 0.6);
+  }
+  .hud-rings .ring.r1::before { top: -5px; left: calc(50% - 5px); }
+  .hud-rings .ring.r1::after  { bottom: -5px; left: calc(50% - 5px); }
+  .hud-rings .ring.r2 {
+    inset: 36px;
+    border-color: rgba(var(--accent-rgb), 0.55);
+    animation: ring-rot 8s linear infinite reverse;
+  }
+  .hud-rings .ring.r2::before {
+    content:''; position: absolute;
+    width: 6px; height: 6px;
+    background: #fff; border-radius: 50%;
+    top: -3px; left: calc(50% - 3px);
+    box-shadow: 0 0 10px #fff;
+  }
+  .hud-rings .ring.r3 {
+    inset: 80px;
+    border: 1px solid rgba(var(--accent-rgb), 0.75);
+    box-shadow:
+      inset 0 0 30px rgba(var(--accent-rgb), 0.15),
+      0 0 30px rgba(var(--accent-rgb), 0.25);
+    animation: ring-rot 5s linear infinite;
+  }
+  /* Crosshair lines through center */
+  .hud-crosshair {
+    position: absolute; inset: 0; pointer-events: none;
+  }
+  .hud-crosshair::before, .hud-crosshair::after {
+    content: ''; position: absolute;
+    background: linear-gradient(90deg, transparent, rgba(var(--accent-rgb), 0.6), transparent);
+  }
+  .hud-crosshair::before {
+    top: 50%; left: 0; right: 0; height: 1px; transform: translateY(-0.5px);
+  }
+  .hud-crosshair::after {
+    left: 50%; top: 0; bottom: 0; width: 1px; transform: translateX(-0.5px);
+    background: linear-gradient(180deg, transparent, rgba(var(--accent-rgb), 0.6), transparent);
+  }
+  /* Center pip */
+  .hud-pip {
+    position: absolute; top: 50%; left: 50%;
+    width: 14px; height: 14px;
+    transform: translate(-50%, -50%);
+    border: 1.5px solid var(--accent);
+    border-radius: 50%;
+    box-shadow: 0 0 16px var(--accent), inset 0 0 6px var(--accent);
+    animation: pip-pulse 1.4s ease-in-out infinite;
+  }
+  .hud-pip::after {
+    content: ''; position: absolute; inset: 4px;
+    background: var(--accent); border-radius: 50%;
+    box-shadow: 0 0 8px var(--accent);
+  }
+  @keyframes ring-rot { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes pip-pulse {
+    0%, 100% { transform: translate(-50%, -50%) scale(1);     box-shadow: 0 0 16px var(--accent), inset 0 0 6px var(--accent); }
+    50%      { transform: translate(-50%, -50%) scale(1.18);  box-shadow: 0 0 28px var(--accent), inset 0 0 10px var(--accent); }
+  }
+
+  /* Wordmark — decode chars cycled by JS */
+  .hud-wordmark {
     font-family: 'Space Grotesk', sans-serif;
     font-weight: 700;
-    font-size: clamp(56px, 7vw, 96px);
-    letter-spacing: -0.04em;
-    color: #00f0ff;
+    font-size: clamp(48px, 6vw, 84px);
+    letter-spacing: 0.05em;
+    color: var(--accent);
     text-shadow:
-      0 0 24px rgba(0,240,255,0.95),
-      0 0 60px rgba(0,240,255,0.55),
-      0 0 140px rgba(0,240,255,0.30);
-    margin-bottom: 40px;
-    animation: ent-fade-up 1s var(--ease) backwards;
+      0 0 18px rgba(var(--accent-rgb), 0.95),
+      0 0 48px rgba(var(--accent-rgb), 0.55),
+      0 0 120px rgba(var(--accent-rgb), 0.30);
+    font-variant-numeric: tabular-nums;
+    animation: ent-fade-in 0.8s 0.2s var(--ease) backwards;
   }
 
-  /* Rocket — pure SVG, sits centered, gentle hover before launch */
-  .ent-rocket-stage {
+  /* Status line cycling text */
+  .hud-status {
+    margin-top: 22px;
+    font-size: 12px; font-weight: 600;
+    letter-spacing: 0.42em; text-transform: uppercase;
+    color: rgba(234,245,255,0.85);
+    min-height: 1.4em;
+    animation: ent-fade-in 0.8s 0.4s var(--ease) backwards;
+  }
+  .hud-status .blink {
+    display: inline-block; width: 8px; height: 12px;
+    margin-left: 6px;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    vertical-align: middle;
+    animation: ent-blink 0.6s steps(1) infinite;
+  }
+
+  /* Progress bar */
+  .hud-progress {
+    margin-top: 28px;
+    width: 360px; height: 3px;
+    background: rgba(var(--accent-rgb), 0.12);
+    border-radius: 999px;
+    overflow: hidden;
     position: relative;
-    width: 180px; height: 280px;
-    display: flex; align-items: flex-end; justify-content: center;
+    animation: ent-fade-in 0.8s 0.5s var(--ease) backwards;
   }
-  .ent-rocket {
-    position: relative;
-    width: 110px; height: 220px;
-    animation: ent-fade-up 1s .2s var(--ease) backwards,
-               ent-idle-shake 2.4s 1.2s ease-in-out infinite;
-    transform-origin: 50% 95%;
-    z-index: 2;
-    filter: drop-shadow(0 12px 24px rgba(0,0,0,0.6));
+  .hud-progress > div {
+    height: 100%; width: 0;
+    background: linear-gradient(90deg, transparent, var(--accent) 50%, rgba(255,255,255,0.95));
+    box-shadow: 0 0 12px var(--accent);
+    animation: hud-progress-fill 2.6s 0.6s var(--ease) forwards;
   }
-  /* Engine flame — flickers idly, GROWS on launch */
-  .ent-flame {
-    transform-origin: 50% 0%;
-    animation: ent-flame-idle 0.18s ease-in-out infinite alternate;
-  }
-  /* Launchpad — holographic ring at rocket's base */
-  .ent-pad {
-    position: absolute; bottom: 0; left: 50%;
-    width: 220px; height: 26px;
-    transform: translateX(-50%);
-    background:
-      radial-gradient(ellipse at center, rgba(0,240,255,0.6) 0%, rgba(0,240,255,0.15) 40%, transparent 70%);
-    border-radius: 50%;
-    filter: blur(2px);
-    animation: ent-pad-pulse 2.6s ease-in-out infinite,
-               ent-fade-up 1s .4s var(--ease) backwards;
-  }
-  .ent-pad::before {
-    content: ''; position: absolute; inset: 6px 30px;
-    border-radius: 50%;
-    border: 1.5px solid rgba(0,240,255,0.55);
-    box-shadow:
-      0 0 18px rgba(0,240,255,0.55),
-      inset 0 0 12px rgba(0,240,255,0.35);
+  .hud-progress::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(var(--accent-rgb), 0.6), transparent);
+    transform: translateX(-100%);
+    animation: hud-progress-sweep 1.6s linear infinite;
   }
 
   /* CTA */
-  .ent-cta {
-    margin-top: 50px;
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 13px; font-weight: 600;
-    letter-spacing: 0.42em; text-transform: uppercase;
-    color: rgba(0, 240, 255, 0.85);
-    animation: ent-pulse 1.6s ease-in-out infinite,
-               ent-fade-up 1s .6s var(--ease) backwards;
-  }
-  .ent-cta::before, .ent-cta::after {
-    content: '·';
-    margin: 0 1ch;
-    color: rgba(0, 240, 255, 0.55);
+  .hud-cta {
+    margin-top: 36px;
+    font-size: 11px; font-weight: 600;
+    letter-spacing: 0.48em; text-transform: uppercase;
+    color: rgba(var(--accent-rgb), 0.75);
+    animation: ent-fade-in 0.8s 0.8s var(--ease) backwards,
+               ent-pulse 1.5s 1.5s ease-in-out infinite;
   }
 
-  /* Launch state — rocket flies up */
-  #entrance.is-launching .ent-rocket {
-    animation:
-      ent-shake-hard 0.4s ease-in-out,
-      ent-launch 1.6s 0.4s cubic-bezier(.55,.04,.32,1) forwards;
-  }
-  #entrance.is-launching .ent-flame {
-    animation: ent-flame-launch 0.4s ease-out forwards;
-  }
-  #entrance.is-launching .ent-pad {
-    animation: ent-pad-blast 0.6s ease-out forwards;
-  }
-  #entrance.is-launching .ent-wordmark,
-  #entrance.is-launching .ent-cta {
-    animation: ent-blur-out 0.5s ease-in forwards;
-  }
-  /* Warp-streak stars layer on launch */
-  .ent-warp { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-  #entrance.is-launching .ent-warp {
-    opacity: 1;
-    animation: ent-warp-in 0.4s ease-out 0.3s forwards;
-  }
-  .ent-warp .streak {
-    position: absolute; width: 2px;
-    background: linear-gradient(180deg, transparent 0%, #ffffff 50%, #00f0ff 100%);
-    box-shadow: 0 0 6px rgba(0,240,255,0.9);
-    transform-origin: center bottom;
-    opacity: 0;
-  }
-  #entrance.is-launching .ent-warp .streak {
-    animation: ent-streak 0.9s ease-in forwards;
-  }
-
-  /* Flash overlay at apex of launch */
+  /* Exit flash */
   .ent-flash-overlay {
     position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(circle at center, rgba(255,255,255,0.95) 0%, rgba(0,240,255,0.6) 30%, transparent 70%);
+    background: radial-gradient(circle at center,
+      rgba(255,255,255,0.95) 0%, rgba(var(--accent-rgb), 0.5) 35%, transparent 70%);
     opacity: 0;
   }
   #entrance.is-launching .ent-flash-overlay {
-    animation: ent-flash 0.5s ease-out 1.4s forwards;
+    animation: ent-flash 0.55s ease-out forwards;
   }
+  #entrance.is-launching .hud-rings { animation: ent-zoom 0.7s ease-in forwards; }
+  #entrance.is-launching .hud-wordmark,
+  #entrance.is-launching .hud-status,
+  #entrance.is-launching .hud-progress,
+  #entrance.is-launching .hud-cta { animation: ent-blur-out 0.45s ease-in forwards; }
 
-  @keyframes ent-fade-up {
-    from { opacity: 0; transform: translateY(20px); filter: blur(8px); }
+  @keyframes ent-fade-in {
+    from { opacity: 0; transform: translateY(12px); filter: blur(8px); }
     to   { opacity: 1; transform: translateY(0); filter: blur(0); }
   }
-  @keyframes ent-idle-shake {
-    0%, 100% { transform: translateY(0)    rotate(0deg); }
-    50%      { transform: translateY(-2px) rotate(0.3deg); }
-  }
-  @keyframes ent-flame-idle {
-    from { transform: scaleY(0.92) scaleX(1.0); opacity: 0.85; }
-    to   { transform: scaleY(1.10) scaleX(0.95); opacity: 1; }
-  }
-  @keyframes ent-pad-pulse {
-    0%, 100% { opacity: 0.85; transform: translateX(-50%) scale(1); }
-    50%      { opacity: 1;    transform: translateX(-50%) scale(1.05); }
-  }
-  @keyframes ent-pulse {
-    0%, 100% { opacity: 0.85; }
-    50%      { opacity: 1; }
-  }
-  @keyframes ent-shake-hard {
-    0%, 100% { transform: translateX(0); }
-    20%      { transform: translateX(-3px) rotate(-0.8deg); }
-    40%      { transform: translateX( 3px) rotate( 0.8deg); }
-    60%      { transform: translateX(-2px) rotate(-0.5deg); }
-    80%      { transform: translateX( 2px) rotate( 0.5deg); }
-  }
-  @keyframes ent-launch {
-    0%   { transform: translateY(0) scale(1); }
-    25%  { transform: translateY(-90px)  scale(1.02); }
-    100% { transform: translateY(-120vh) scale(0.7); }
-  }
-  @keyframes ent-flame-launch {
-    from { transform: scaleY(1) scaleX(1); opacity: 1; }
-    to   { transform: scaleY(3.2) scaleX(1.35); opacity: 1; }
-  }
-  @keyframes ent-pad-blast {
-    0%   { opacity: 1; transform: translateX(-50%) scale(1); }
-    100% { opacity: 0; transform: translateX(-50%) scale(2.4); filter: blur(8px); }
-  }
-  @keyframes ent-blur-out {
-    to { opacity: 0; filter: blur(8px); transform: translateY(10px); }
-  }
-  @keyframes ent-warp-in { to { opacity: 1; } }
-  @keyframes ent-streak {
-    0%   { opacity: 0; transform: translateY(-100px) scaleY(0.3); }
-    20%  { opacity: 1; }
-    100% { opacity: 0; transform: translateY(120vh)  scaleY(8); }
-  }
-  @keyframes ent-flash {
-    0%   { opacity: 0; }
-    40%  { opacity: 1; }
-    100% { opacity: 0; }
-  }
+  @keyframes ent-pulse { 0%,100% { opacity: 0.7; } 50% { opacity: 1; } }
+  @keyframes ent-blink { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
+  @keyframes hud-progress-fill { to { width: 100%; } }
+  @keyframes hud-progress-sweep { to { transform: translateX(100%); } }
+  @keyframes ent-flash { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes ent-zoom  { to { transform: scale(2.4); opacity: 0; filter: blur(24px); } }
+  @keyframes ent-blur-out { to { opacity: 0; filter: blur(12px); } }
 
   /* ============================================================
      TYPOGRAPHY
@@ -395,8 +579,8 @@ tailwind.config = {
   .micro { font-size: 14px; color: #7d96b8; line-height: 1.6; }
   .body-l { font-size: 18px; line-height: 1.55; }
 
-  .delta-pos { color: #00ff9d; text-shadow: 0 0 18px rgba(0,255,157,0.75), 0 0 40px rgba(0,255,157,0.35); }
-  .delta-neg { color: #ff2d6f; text-shadow: 0 0 18px rgba(255,45,111,0.75), 0 0 40px rgba(255,45,111,0.35); }
+  .delta-pos { color: var(--pos); text-shadow: 0 0 18px rgba(var(--pos-rgb), 0.75), 0 0 40px rgba(var(--pos-rgb), 0.35); }
+  .delta-neg { color: var(--neg); text-shadow: 0 0 18px rgba(var(--neg-rgb), 0.75), 0 0 40px rgba(var(--neg-rgb), 0.35); }
   .hairline  { border-color: rgba(26,42,90,0.6); }
 
   /* ============================================================
@@ -416,6 +600,8 @@ tailwind.config = {
     box-shadow: var(--glass-shadow);
     transition: transform .55s var(--ease), box-shadow .55s var(--ease), border-color .5s var(--ease);
     transform-style: preserve-3d;
+    /* Card-content layer needs to sit ABOVE the orbit halo. */
+    isolation: isolate;
   }
   .glass-pane:hover,
   .surface-1:hover,
@@ -423,6 +609,72 @@ tailwind.config = {
     transform: translateY(-3px) translateZ(20px);
     border-color: var(--glass-border-hover);
     box-shadow: var(--glass-shadow-hover);
+  }
+
+  /* ── ORBITING GRADIENT HALO — every panel always pulsing with life.
+     A conic-gradient pseudo sits just outside the card and rotates
+     continuously, so every card feels "live", as if data is moving
+     through it. Soft glow blurred outward. ── */
+  .glass-pane::before,
+  .surface-1::before,
+  .surface-2::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    background: conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      rgba(var(--accent-rgb), 0.0)  60deg,
+      rgba(var(--accent-rgb), 0.55) 90deg,
+      rgba(var(--accent-rgb), 0.0)  120deg,
+      transparent 180deg,
+      rgba(var(--accent-rgb), 0.0)  240deg,
+      rgba(var(--accent-rgb), 0.55) 270deg,
+      rgba(var(--accent-rgb), 0.0)  300deg,
+      transparent 360deg
+    );
+    z-index: -1;
+    filter: blur(10px);
+    opacity: 0.55;
+    animation: card-orbit 6s linear infinite;
+    pointer-events: none;
+  }
+  .glass-pane:hover::before,
+  .surface-1:hover::before,
+  .surface-2:hover::before {
+    opacity: 0.9;
+    animation-duration: 3s;
+  }
+  /* A hairline cyan arc on the edge itself — sharper second layer. */
+  .glass-pane::after,
+  .surface-1::after,
+  .surface-2::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: conic-gradient(
+      from 90deg,
+      transparent 0deg,
+      rgba(var(--accent-rgb), 0.95) 45deg,
+      transparent 90deg,
+      transparent 270deg,
+      rgba(var(--accent-rgb), 0.95) 315deg,
+      transparent 360deg
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+            mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0.4;
+    animation: card-orbit 6s linear infinite;
+  }
+  @keyframes card-orbit {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
   }
   /* Strong tier — denser tint for primary content panes (equity, ops). */
   .glass-pane.is-strong,
@@ -446,14 +698,14 @@ tailwind.config = {
   .glow-paper {
     box-shadow:
       var(--glass-shadow-hover),
-      0 0 80px rgba(0,240,255,0.18);
-    border-color: rgba(0,240,255,0.32);
+      0 0 80px rgba(var(--accent-rgb), 0.18);
+    border-color: rgba(var(--accent-rgb), 0.32);
   }
   .glow-live {
     box-shadow:
       var(--glass-shadow-hover),
-      0 0 80px rgba(255,174,0,0.18);
-    border-color: rgba(255,174,0,0.32);
+      0 0 80px rgba(var(--accent-rgb), 0.18);
+    border-color: rgba(var(--accent-rgb), 0.32);
   }
 
   /* ============================================================
@@ -512,6 +764,11 @@ tailwind.config = {
     }
     .star, .star-layer, .star-layer-2 { animation: none !important; }
     .sat-tile, .pulse-dot::after { animation: none !important; }
+    .nebula, .shooter { animation: none !important; }
+    .glass-pane::before, .glass-pane::after,
+    .surface-1::before, .surface-1::after,
+    .surface-2::before, .surface-2::after,
+    .sat-tile::before { animation: none !important; opacity: 0 !important; }
     .glass-pane:hover, .surface-1:hover, .surface-2:hover,
     .sat-tile:hover { transform: none !important; }
     /* Reveal animations: skip the in-flight transition, just show. */
@@ -526,10 +783,10 @@ tailwind.config = {
   .section-head { margin-bottom: 3rem; display:flex; align-items:flex-end; gap:2rem; position: relative; }
   .section-marker {
     font-size: 14px; font-weight: 600; letter-spacing: 0.32em;
-    color: #00f0ff; text-transform: uppercase;
-    text-shadow: 0 0 18px rgba(0,240,255,0.55);
+    color: var(--accent); text-transform: uppercase;
+    text-shadow: 0 0 18px rgba(var(--accent-rgb), 0.55);
     padding-bottom: 0.8rem;
-    border-bottom: 1px solid rgba(0,240,255,0.35);
+    border-bottom: 1px solid rgba(var(--accent-rgb), 0.35);
   }
   .section-title {
     font-family: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
@@ -538,7 +795,7 @@ tailwind.config = {
     letter-spacing: -0.04em; color: #eaf5ff; line-height: 0.95;
     text-shadow:
       0 4px 28px rgba(0,0,0,0.55),
-      0 0 40px rgba(0,240,255,0.22);
+      0 0 40px rgba(var(--accent-rgb), 0.22);
   }
   .section-sub {
     color: #7d96b8; font-size: 16px; max-width: 580px; margin-left: auto;
@@ -552,11 +809,11 @@ tailwind.config = {
     background: rgba(4, 8, 32, 0.32);
     backdrop-filter: var(--glass-blur-strong);
     -webkit-backdrop-filter: var(--glass-blur-strong);
-    border-bottom: 1px solid rgba(0, 212, 255, 0.18);
+    border-bottom: 1px solid rgba(var(--accent-rgb), 0.18);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.06),
-      inset 0 -1px 0 rgba(0, 212, 255, 0.12),
-      0 1px 0 rgba(0, 212, 255, 0.22),
+      inset 0 -1px 0 rgba(var(--accent-rgb), 0.12),
+      0 1px 0 rgba(var(--accent-rgb), 0.22),
       0 12px 36px rgba(0, 0, 0, 0.50);
   }
   .nav-link {
@@ -566,8 +823,8 @@ tailwind.config = {
   }
   .nav-link:hover {
     color: #eaf5ff;
-    background: rgba(0,240,255,0.08);
-    box-shadow: 0 0 18px rgba(0,240,255,0.15);
+    background: rgba(var(--accent-rgb), 0.08);
+    box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.15);
   }
 
   /* ============================================================
@@ -584,9 +841,9 @@ tailwind.config = {
     -webkit-backdrop-filter: blur(20px) saturate(160%);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.06),
-      inset 0 -1px 0 rgba(0, 212, 255, 0.10),
+      inset 0 -1px 0 rgba(var(--accent-rgb), 0.10),
       0 0 0 1px rgba(255, 255, 255, 0.03),
-      0 0 28px rgba(0, 212, 255, 0.14),
+      0 0 28px rgba(var(--accent-rgb), 0.14),
       0 8px 22px rgba(0, 0, 0, 0.45);
   }
   .toggle-btn { padding: 10px 26px; border-radius: 9999px; transition: all .35s var(--ease); }
@@ -595,16 +852,16 @@ tailwind.config = {
     color: #04102a;
     box-shadow:
       inset 0 1px 0 rgba(255,255,255,0.35),
-      0 0 28px rgba(0,240,255,0.75),
-      0 0 0 1px rgba(0,240,255,0.55);
+      0 0 28px rgba(var(--accent-rgb), 0.75),
+      0 0 0 1px rgba(var(--accent-rgb), 0.55);
   }
   .toggle-active-live {
     background: linear-gradient(180deg, #ffcb6f 0%, #d88f1f 100%);
     color: #1a0e02;
     box-shadow:
       inset 0 1px 0 rgba(255,255,255,0.35),
-      0 0 28px rgba(255,174,0,0.75),
-      0 0 0 1px rgba(255,174,0,0.55);
+      0 0 28px rgba(var(--accent-rgb), 0.75),
+      0 0 0 1px rgba(var(--accent-rgb), 0.55);
   }
   .toggle-inactive { color: #7d96b8; }
   .toggle-inactive:hover { color: #eaf5ff; }
@@ -657,20 +914,20 @@ tailwind.config = {
     font-size: clamp(110px, 12vw, 180px);
     letter-spacing: -0.05em;
     line-height: 0.92;
-    color: #00f0ff;
+    color: var(--accent);
     font-variant-numeric: tabular-nums;
     text-shadow:
-      0 0 24px rgba(0,240,255,0.95),
-      0 0 60px rgba(0,240,255,0.65),
-      0 0 140px rgba(0,240,255,0.35),
+      0 0 24px rgba(var(--accent-rgb), 0.95),
+      0 0 60px rgba(var(--accent-rgb), 0.65),
+      0 0 140px rgba(var(--accent-rgb), 0.35),
       0 12px 32px rgba(0,0,0,0.6);
   }
   .globe-equity.live {
-    color: #ffae00;
+    color: var(--accent);
     text-shadow:
-      0 0 24px rgba(255,174,0,0.95),
-      0 0 60px rgba(255,174,0,0.65),
-      0 0 140px rgba(255,174,0,0.35),
+      0 0 24px rgba(var(--accent-rgb), 0.95),
+      0 0 60px rgba(var(--accent-rgb), 0.65),
+      0 0 140px rgba(var(--accent-rgb), 0.35),
       0 12px 32px rgba(0,0,0,0.6);
   }
   .globe-phase {
@@ -681,7 +938,7 @@ tailwind.config = {
     color: #eaf5ff;
     letter-spacing: 0.02em;
     font-variant-numeric: tabular-nums;
-    text-shadow: 0 0 18px rgba(0,240,255,0.55);
+    text-shadow: 0 0 18px rgba(var(--accent-rgb), 0.55);
   }
   .globe-phase-label {
     font-size: 12px; letter-spacing: 0.32em; text-transform: uppercase;
@@ -717,8 +974,30 @@ tailwind.config = {
   }
   .sat-tile:hover {
     transform: translate3d(0, var(--p, 0px), 0) scale(1.045);
-    filter: drop-shadow(0 0 28px rgba(0, 240, 255, 0.45));
+    filter: drop-shadow(0 0 28px rgba(var(--accent-rgb), 0.45));
   }
+  /* Subtle orbiting halo behind the satellite number — gives "live" feel
+     without re-introducing a card frame. */
+  .sat-tile::before {
+    content: '';
+    position: absolute;
+    inset: 10% 10%;
+    border-radius: 50%;
+    background: conic-gradient(
+      from 0deg,
+      transparent 0deg,
+      rgba(var(--accent-rgb), 0.18) 90deg,
+      transparent 180deg,
+      rgba(var(--accent-rgb), 0.18) 270deg,
+      transparent 360deg
+    );
+    filter: blur(24px);
+    opacity: 0.55;
+    z-index: -1;
+    pointer-events: none;
+    animation: card-orbit 8s linear infinite;
+  }
+  .sat-tile:hover::before { opacity: 0.9; animation-duration: 4s; }
   /* float-y keyframes removed in iter 11 — sat-tiles now use scroll
      parallax for motion, which composes cleanly with hover transform. */
   /* Big stat numbers · cyan glow */
@@ -729,42 +1008,42 @@ tailwind.config = {
     letter-spacing: -0.04em;
     line-height: 1.0;
     font-variant-numeric: tabular-nums;
-    color: #00f0ff;
+    color: var(--accent);
     text-shadow:
-      0 0 18px rgba(0,240,255,0.75),
-      0 0 40px rgba(0,240,255,0.45),
-      0 0 80px rgba(0,240,255,0.25),
+      0 0 18px rgba(var(--accent-rgb), 0.75),
+      0 0 40px rgba(var(--accent-rgb), 0.45),
+      0 0 80px rgba(var(--accent-rgb), 0.25),
       0 4px 16px rgba(0,0,0,0.5);
     transition: text-shadow .5s var(--ease-bloom), transform .5s var(--ease-bloom);
   }
   .sat-tile:hover .stat-glow {
     text-shadow:
-      0 0 28px rgba(0,240,255,1),
-      0 0 60px rgba(0,240,255,0.7),
-      0 0 140px rgba(0,240,255,0.45),
+      0 0 28px rgba(var(--accent-rgb), 1),
+      0 0 60px rgba(var(--accent-rgb), 0.7),
+      0 0 140px rgba(var(--accent-rgb), 0.45),
       0 4px 20px rgba(0,0,0,0.6);
   }
   .stat-glow.delta-pos {
-    color: #00ff9d;
+    color: var(--pos);
     text-shadow:
-      0 0 18px rgba(0,255,157,0.85),
-      0 0 40px rgba(0,255,157,0.45),
-      0 0 80px rgba(0,255,157,0.22),
+      0 0 18px rgba(var(--pos-rgb), 0.85),
+      0 0 40px rgba(var(--pos-rgb), 0.45),
+      0 0 80px rgba(var(--pos-rgb), 0.22),
       0 4px 16px rgba(0,0,0,0.5);
   }
   .stat-glow.delta-neg {
-    color: #ff2d6f;
+    color: var(--neg);
     text-shadow:
-      0 0 18px rgba(255,45,111,0.85),
-      0 0 40px rgba(255,45,111,0.45),
-      0 0 80px rgba(255,45,111,0.22),
+      0 0 18px rgba(var(--neg-rgb), 0.85),
+      0 0 40px rgba(var(--neg-rgb), 0.45),
+      0 0 80px rgba(var(--neg-rgb), 0.22),
       0 4px 16px rgba(0,0,0,0.5);
   }
   .stat-glow.text-muted { color: #7d96b8; text-shadow: 0 4px 16px rgba(0,0,0,0.6); }
   .sat-label {
     font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase;
     color: rgba(125,150,184,0.85); font-weight: 600;
-    text-shadow: 0 0 10px rgba(0,240,255,0.15);
+    text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.15);
   }
   .sat-sub {
     font-size: 14px; color: rgba(125,150,184,0.85);
@@ -778,18 +1057,64 @@ tailwind.config = {
   .stat-2xl { font-weight: 700; font-size: 84px; letter-spacing: -0.04em;  font-variant-numeric: tabular-nums; line-height: 0.92; }
 
   /* ============================================================
-     BOTTOM DOCK — glass tray · individual cell panes
+     BOTTOM DOCK — glass tray · RETRACTABLE · individual cell panes
      ============================================================ */
   .readout-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
     background: rgba(4, 8, 32, 0.42);
     backdrop-filter: var(--glass-blur-strong);
     -webkit-backdrop-filter: var(--glass-blur-strong);
-    border-top: 1px solid rgba(0, 212, 255, 0.22);
+    border-top: 1px solid rgba(var(--accent-rgb), 0.22);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.05),
       0 -12px 40px rgba(0, 0, 0, 0.55),
-      0 -1px 0 rgba(0, 212, 255, 0.30);
+      0 -1px 0 rgba(var(--accent-rgb), 0.30);
+    transition: transform .55s cubic-bezier(.4,0,.2,1);
+  }
+  .readout-bar.is-collapsed { transform: translateY(calc(100% - 26px)); }
+
+  /* Handle — always-visible tab at the top of the dock; click to toggle. */
+  .dock-handle {
+    position: absolute;
+    top: -26px; left: 50%; transform: translateX(-50%);
+    height: 26px;
+    padding: 0 22px;
+    display: inline-flex; align-items: center; gap: 10px;
+    background: rgba(4, 8, 32, 0.55);
+    backdrop-filter: var(--glass-blur-strong);
+    -webkit-backdrop-filter: var(--glass-blur-strong);
+    border: 1px solid rgba(var(--accent-rgb), 0.30);
+    border-bottom: none;
+    border-radius: 12px 12px 0 0;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--accent);
+    cursor: pointer;
+    box-shadow:
+      0 -8px 24px rgba(0,0,0,0.45),
+      0 0 18px rgba(var(--accent-rgb), 0.25);
+    transition: background .3s var(--ease), color .3s var(--ease);
+  }
+  .dock-handle:hover { background: rgba(var(--accent-rgb), 0.12); }
+  .dock-handle .dock-chevron {
+    width: 14px; height: 14px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg) translateY(-2px);
+    transition: transform .4s var(--ease);
+  }
+  .readout-bar.is-collapsed .dock-chevron { transform: rotate(-135deg) translateY(2px); }
+  /* Subtle live-dot pulse next to the label so the handle reads "active" */
+  .dock-handle .dock-pulse {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: dock-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes dock-pulse {
+    0%, 100% { opacity: 0.55; transform: scale(0.85); }
+    50%      { opacity: 1;    transform: scale(1.15); }
   }
   .readout-grid {
     display: grid; grid-template-columns: repeat(8, minmax(0,1fr));
@@ -811,14 +1136,14 @@ tailwind.config = {
   }
   .readout-cell:hover {
     background: rgba(14, 24, 66, 0.45);
-    border-color: rgba(0, 212, 255, 0.22);
+    border-color: rgba(var(--accent-rgb), 0.22);
     transform: translateY(-1px);
   }
   .readout-cell .label-cap { font-size: 11px; letter-spacing: 0.2em; }
   .readout-val { font-size: 19px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; }
   .readout-sub { font-size: 12px; color: #7d96b8; margin-top: 4px; line-height: 1.4; }
-  .mini-bar { height: 3px; background: rgba(0,240,255,0.15); border-radius: 9999px; overflow: hidden; margin-top: 7px; }
-  .mini-bar > div { height: 100%; background: #00ff9d; box-shadow: 0 0 10px rgba(0,255,157,0.7); }
+  .mini-bar { height: 3px; background: rgba(var(--accent-rgb), 0.15); border-radius: 9999px; overflow: hidden; margin-top: 7px; }
+  .mini-bar > div { height: 100%; background: var(--pos); box-shadow: 0 0 10px rgba(var(--pos-rgb), 0.7); }
 
   .pulse-dot { position: relative; }
   .pulse-dot::after {
@@ -841,8 +1166,8 @@ tailwind.config = {
       inset 0 1px 0 rgba(255, 255, 255, 0.06),
       0 4px 14px rgba(0, 0, 0, 0.35);
   }
-  .pill-paper { color: #00f0ff; background: rgba(0,240,255,0.10); }
-  .pill-live  { color: #ffae00; background: rgba(255,174,0,0.10); }
+  .pill-paper { color: var(--accent); background: rgba(var(--accent-rgb), 0.10); }
+  .pill-live  { color: var(--accent); background: rgba(var(--accent-rgb), 0.10); }
   .pill-gated { color: #7d96b8; background: rgba(125,150,184,0.10); border-style: dashed; }
   .dot { width: 11px; height: 11px; border-radius: 9999px; display: inline-block; }
 </style>
@@ -850,78 +1175,39 @@ tailwind.config = {
 
 <body class="min-h-screen antialiased">
 
-{# Entrance · rocket launch — JS decides whether to show, click to launch #}
-<div id="entrance" style="display:none;" role="button" aria-label="Tap to launch into Thabrew">
-  <div class="ent-warp" aria-hidden="true"></div>
+{# Entrance · HUD boot — JS decides whether to show. Click anywhere to enter. #}
+<div id="entrance" style="display:none;" role="button" aria-label="Tap to enter Thabrew">
+  <div class="hud-grid" aria-hidden="true"></div>
+  <div class="hud-scanlines" aria-hidden="true"></div>
 
-  <div class="ent-wordmark">Thabrew</div>
+  <div class="hud-corner tl">SYS / v2 <span class="tag">SECURE</span></div>
+  <div class="hud-corner tr"><span data-hud-clock>--:--:--</span> LK</div>
+  <div class="hud-corner bl">UPLINK <span class="tag" data-hud-uplink>0.42 MS</span></div>
+  <div class="hud-corner br">OPERATOR T.D. <span class="tag">ROOT</span></div>
 
-  <div class="ent-rocket-stage">
-    <div class="ent-pad" aria-hidden="true"></div>
-    <svg class="ent-rocket" viewBox="0 0 110 220" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <defs>
-        <linearGradient id="rocket-body" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%"   stop-color="#e7f8ff"/>
-          <stop offset="50%"  stop-color="#ffffff"/>
-          <stop offset="100%" stop-color="#9fdfff"/>
-        </linearGradient>
-        <linearGradient id="rocket-cone" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stop-color="#00f0ff"/>
-          <stop offset="100%" stop-color="#00b8cc"/>
-        </linearGradient>
-        <linearGradient id="rocket-fin" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stop-color="#00f0ff"/>
-          <stop offset="100%" stop-color="#007a8a"/>
-        </linearGradient>
-        <radialGradient id="rocket-window" cx="0.4" cy="0.4" r="0.7">
-          <stop offset="0%"   stop-color="#ffffff"/>
-          <stop offset="40%"  stop-color="#00f0ff"/>
-          <stop offset="100%" stop-color="#003a4a"/>
-        </radialGradient>
-        <linearGradient id="flame-outer" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stop-color="#ffae00" stop-opacity="0.95"/>
-          <stop offset="60%"  stop-color="#ff6a00" stop-opacity="0.7"/>
-          <stop offset="100%" stop-color="#ff2d6f" stop-opacity="0"/>
-        </linearGradient>
-        <linearGradient id="flame-inner" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stop-color="#ffffff"/>
-          <stop offset="40%"  stop-color="#fff7c2"/>
-          <stop offset="100%" stop-color="#ffae00" stop-opacity="0"/>
-        </linearGradient>
-      </defs>
+  <div class="hud-stack">
+    <div class="hud-rings" aria-hidden="true">
+      <div class="ring r1"></div>
+      <div class="ring r2"></div>
+      <div class="ring r3"></div>
+      <div class="hud-crosshair"></div>
+      <div class="hud-pip"></div>
+    </div>
 
-      <!-- Engine flame group (animated) -->
-      <g class="ent-flame">
-        <path d="M30 160 L55 230 L80 160 Z" fill="url(#flame-outer)"/>
-        <path d="M40 160 L55 210 L70 160 Z" fill="url(#flame-inner)"/>
-      </g>
-
-      <!-- Fins -->
-      <path d="M22 130 L4 165 L22 158 Z" fill="url(#rocket-fin)"/>
-      <path d="M88 130 L106 165 L88 158 Z" fill="url(#rocket-fin)"/>
-
-      <!-- Body -->
-      <path d="M30 50 L80 50 L80 160 L30 160 Z" fill="url(#rocket-body)" stroke="rgba(0,240,255,0.4)" stroke-width="1"/>
-      <!-- Body divider lines -->
-      <line x1="30" y1="115" x2="80" y2="115" stroke="rgba(0,200,220,0.45)" stroke-width="0.8"/>
-      <line x1="30" y1="140" x2="80" y2="140" stroke="rgba(0,200,220,0.45)" stroke-width="0.8"/>
-
-      <!-- Nose cone -->
-      <path d="M55 6 L80 50 L30 50 Z" fill="url(#rocket-cone)"/>
-      <path d="M55 6 L55 50" stroke="rgba(255,255,255,0.4)" stroke-width="0.8"/>
-
-      <!-- Window -->
-      <circle cx="55" cy="80" r="11" fill="url(#rocket-window)"/>
-      <circle cx="55" cy="80" r="11" fill="none" stroke="#00f0ff" stroke-width="1.5"/>
-      <circle cx="51" cy="76" r="3" fill="rgba(255,255,255,0.7)"/>
-    </svg>
+    <div class="hud-wordmark" data-hud-word>Thabrew</div>
+    <div class="hud-status" data-hud-status>BOOT SEQUENCE INITIATED<span class="blink"></span></div>
+    <div class="hud-progress"><div></div></div>
+    <div class="hud-cta">Tap to enter · or wait</div>
   </div>
 
-  <div class="ent-cta">Tap to launch</div>
   <div class="ent-flash-overlay" aria-hidden="true"></div>
 </div>
 
 <div id="starfield"></div>
+<div class="nebula" aria-hidden="true"></div>
+<div class="shooter" aria-hidden="true"></div>
+<div class="shooter s2" aria-hidden="true"></div>
+<div class="shooter s3" aria-hidden="true"></div>
 
 {# ═══ GLASSY HEADER ═══ #}
 <header class="nav-glass sticky top-0 z-30">
@@ -985,8 +1271,8 @@ tailwind.config = {
           </article>
           <article class="sat-tile">
             <span class="sat-label">your next action</span>
-            <div class="display text-3xl mt-3" style="color:#eaf5ff; text-shadow: 0 0 24px rgba(0,240,255,0.25);">
-              {% if detail.bot_status == 'running' %}<span class="text-pos" style="text-shadow: 0 0 24px rgba(0,255,157,0.55);">None needed.</span>{% else %}Check halt status.{% endif %}
+            <div class="display text-3xl mt-3" style="color:#eaf5ff; text-shadow: 0 0 24px rgba(var(--accent-rgb), 0.25);">
+              {% if detail.bot_status == 'running' %}<span class="text-pos" style="text-shadow: 0 0 24px rgba(var(--pos-rgb), 0.55);">None needed.</span>{% else %}Check halt status.{% endif %}
             </div>
             <p class="sat-sub">autonomous on paper · telegram-only intervention</p>
           </article>
@@ -1321,12 +1607,17 @@ tailwind.config = {
 {% set llm_width  = ((account.llm_today_usd / 0.25) * 100) if account.llm_today_usd else 0 %}
 {% set x_width    = ((x_api_today_usd / x_api_budget_usd) * 100) if x_api_today_usd else 0 %}
 
-<div class="readout-bar">
+<div class="readout-bar" id="readout-bar">
+  <button type="button" class="dock-handle" id="dock-handle" aria-expanded="true" aria-controls="readout-bar" aria-label="Toggle status dock">
+    <span class="dock-pulse" aria-hidden="true"></span>
+    <span class="dock-label">status</span>
+    <span class="dock-chevron" aria-hidden="true"></span>
+  </button>
   <div class="readout-grid">
     <div class="readout-cell">
       <span class="label-cap">bot</span>
       <div class="flex items-center gap-2 mt-2">
-        <span class="dot {% if detail.bot_status == 'running' %}bg-pos pulse-dot{% elif detail.bot_status == 'not_started' %}bg-dim{% else %}bg-critical pulse-dot{% endif %}" style="color:#00ff9d;"></span>
+        <span class="dot {% if detail.bot_status == 'running' %}bg-pos pulse-dot{% elif detail.bot_status == 'not_started' %}bg-dim{% else %}bg-critical pulse-dot{% endif %}" style="color:var(--pos);"></span>
         <span class="readout-val" style="font-size:18px;">{{ detail.bot_status|capitalize|replace('_', ' ') }}</span>
       </div>
     </div>
@@ -1357,7 +1648,7 @@ tailwind.config = {
     <div class="readout-cell">
       <span class="label-cap">X API today</span>
       <div class="num readout-val">${{ "%.2f"|format(x_api_today_usd) }} / ${{ "%.0f"|format(x_api_budget_usd) }}</div>
-      <div class="mini-bar"><div style="width: {{ x_width|round(1) }}%; background:#ffae00; box-shadow:0 0 10px rgba(255,174,0,0.7);"></div></div>
+      <div class="mini-bar"><div style="width: {{ x_width|round(1) }}%; background:var(--accent); box-shadow:0 0 10px rgba(var(--accent-rgb), 0.7);"></div></div>
     </div>
     <div class="readout-cell">
       <span class="label-cap">research · vps</span>
@@ -1399,7 +1690,7 @@ tailwind.config = {
 </script>
 
 <script>
-// ─── ENTRANCE · ROCKET LAUNCH · only on true reload / fresh visit
+// ─── ENTRANCE · HUD BOOT · only on true reload / fresh visit
 (function() {
   const ent = document.getElementById('entrance');
   if (!ent) return;
@@ -1415,33 +1706,93 @@ tailwind.config = {
 
   ent.style.display = 'flex';
 
-  // Populate warp-streak stars (40 random vertical streaks across the field)
-  const warp = ent.querySelector('.ent-warp');
-  if (warp) {
-    for (let i = 0; i < 40; i++) {
-      const s = document.createElement('div');
-      s.className = 'streak';
-      s.style.left = (Math.random() * 100) + '%';
-      s.style.top  = (Math.random() * 100) + '%';
-      s.style.height = (40 + Math.random() * 120) + 'px';
-      s.style.animationDelay = (Math.random() * 0.3) + 's';
-      s.style.animationDuration = (0.6 + Math.random() * 0.5) + 's';
-      warp.appendChild(s);
-    }
+  // ── Clock tick in the corner readout
+  const clock = ent.querySelector('[data-hud-clock]');
+  function tickClock() {
+    if (!clock) return;
+    const d = new Date();
+    clock.textContent =
+      String(d.getHours()).padStart(2,'0') + ':' +
+      String(d.getMinutes()).padStart(2,'0') + ':' +
+      String(d.getSeconds()).padStart(2,'0');
+  }
+  tickClock(); const clockInt = setInterval(tickClock, 1000);
+
+  // ── Uplink ping jitter, makes the corner readout feel "live"
+  const uplink = ent.querySelector('[data-hud-uplink]');
+  let uplinkInt = setInterval(() => {
+    if (!uplink) return;
+    const ms = (0.35 + Math.random() * 0.18).toFixed(2);
+    uplink.textContent = ms + ' MS';
+  }, 320);
+
+  // ── Decode-text effect on the wordmark
+  const wordEl = ent.querySelector('[data-hud-word]');
+  const target = 'THABREW';
+  const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@*░▒▓█';
+  if (wordEl) {
+    wordEl.textContent = '#######';
+    let f = 0;
+    const decodeInt = setInterval(() => {
+      f++;
+      const out = target.split('').map((c, i) => {
+        if (f > (i + 1) * 4) return c;
+        return charset[Math.floor(Math.random() * charset.length)];
+      }).join('');
+      wordEl.textContent = out;
+      if (f > target.length * 4 + 4) clearInterval(decodeInt);
+    }, 45);
   }
 
+  // ── Status line cycles through technical messages
+  const statusEl = ent.querySelector('[data-hud-status]');
+  const messages = [
+    'BOOT SEQUENCE INITIATED',
+    'LINKING RISK RAILS',
+    'VENUE HANDSHAKE · HYPERLIQUID',
+    'LOADING OPERATOR PROFILE',
+    'CONSOLE ONLINE',
+  ];
+  let msgI = 0;
+  const msgInt = setInterval(() => {
+    msgI = Math.min(msgI + 1, messages.length - 1);
+    if (statusEl) statusEl.innerHTML = messages[msgI] + '<span class="blink"></span>';
+  }, 560);
+
+  // ── Launch
   let launched = false;
   function launch() {
     if (launched) return;
     launched = true;
+    clearInterval(clockInt);
+    clearInterval(uplinkInt);
+    clearInterval(msgInt);
     ent.classList.add('is-launching');
-    // Total choreography ≈ 2.0s. Fade overlay starts at 1.6s, removes at 2.2s.
-    setTimeout(() => ent.classList.add('hidden'), 1700);
-    setTimeout(() => ent.remove(), 2400);
+    setTimeout(() => ent.classList.add('hidden'), 750);
+    setTimeout(() => ent.remove(), 1700);
   }
   ent.addEventListener('click', launch);
-  // Auto-launch after 4s if the operator just watches.
-  setTimeout(launch, 4000);
+  // Auto-launch after 3.4s (progress bar fills at ~3.2s)
+  setTimeout(launch, 3400);
+})();
+
+// ─── DOCK · retractable, persisted
+(function() {
+  const bar = document.getElementById('readout-bar');
+  const handle = document.getElementById('dock-handle');
+  if (!bar || !handle) return;
+  // Read persisted state
+  try {
+    if (localStorage.getItem('thabrew.dock.collapsed') === '1') {
+      bar.classList.add('is-collapsed');
+      handle.setAttribute('aria-expanded', 'false');
+    }
+  } catch (_) {}
+  handle.addEventListener('click', () => {
+    const collapsed = bar.classList.toggle('is-collapsed');
+    handle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    try { localStorage.setItem('thabrew.dock.collapsed', collapsed ? '1' : '0'); } catch (_) {}
+  });
 })();
 
 // ─── STARFIELD — three parallax layers
@@ -1559,9 +1910,9 @@ tailwind.config = {
       crosshair: { mode: 1 },
     });
     const eq = chart.addAreaSeries({
-      lineColor: '#00f0ff',
-      topColor: 'rgba(0,240,255,0.4)',
-      bottomColor: 'rgba(0,240,255,0.0)',
+      lineColor: 'var(--accent)',
+      topColor: 'rgba(var(--accent-rgb), 0.4)',
+      bottomColor: 'rgba(var(--accent-rgb), 0.0)',
       lineWidth: 2,
     });
     eq.setData(curveData);
@@ -1582,7 +1933,7 @@ tailwind.config = {
 
   const mode  = wrap.dataset.mode || 'paper';
   const p9Pct = parseFloat(wrap.dataset.phase9Pct || '0');
-  const accent = mode === 'paper' ? 0x00d4ff : 0xffb84d;
+  const accent = mode === 'paper' ? 0x00ffff : 0xff8a00;
 
   let width = wrap.clientWidth, height = wrap.clientHeight;
   const scene = new THREE.Scene();
@@ -1658,17 +2009,10 @@ tailwind.config = {
   ringGroup.rotation.x = Math.PI / 4;
   scene.add(ringGroup);
 
-  // Internal stars
-  const starsGeom = new THREE.BufferGeometry();
-  const starPos = new Float32Array(800 * 3);
-  for (let i = 0; i < 800; i++) {
-    starPos[i*3]   = (Math.random() - 0.5) * 30;
-    starPos[i*3+1] = (Math.random() - 0.5) * 30;
-    starPos[i*3+2] = (Math.random() - 0.5) * 30 - 8;
-  }
-  starsGeom.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  scene.add(new THREE.Points(starsGeom,
-    new THREE.PointsMaterial({ color: 0xeaf5ff, size: 0.025, transparent: true, opacity: 0.8 })));
+  // ── iter 12: removed the THREE.Points internal star field. It read
+  // as static dots stuck inside the globe canvas, fighting the global
+  // parallax starfield behind it. The wireframe + halo + ring carries
+  // the centerpiece on its own.
 
   // ─── SCROLL-DRIVEN ROTATION ───
   // Globe Y-rotation tracks scroll position. Drag adds an offset.
