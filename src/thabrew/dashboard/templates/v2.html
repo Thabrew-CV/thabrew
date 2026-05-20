@@ -1114,7 +1114,10 @@ tailwind.config = {
   .stat-glow {
     font-family: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
     font-weight: 700;
-    font-size: clamp(48px, 4.5vw, 64px);
+    /* iter 14.2: scaled down slightly so even the widest negative values
+       (e.g. "$-33.17") sit comfortably inside the 220px satellite column
+       with visible breathing room on each side. */
+    font-size: clamp(40px, 3.6vw, 56px);
     letter-spacing: -0.04em;
     line-height: 1.0;
     font-variant-numeric: tabular-nums;
@@ -1396,7 +1399,7 @@ tailwind.config = {
 </header>
 
 {# ═══ MAIN CANVAS ═══ #}
-<main class="max-w-[1920px] mx-auto px-12 lg:px-16 pt-0 pb-40 space-y-28">
+<main class="max-w-[1920px] mx-auto px-16 lg:px-24 pt-0 pb-40 space-y-28">
 
   {# ═══ §0 OVERVIEW · NO HEADER · CENTERPIECE FIRST ═══ #}
   <section id="today" class="scroll-mt-24">
