@@ -7,6 +7,12 @@
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
+# Load .env.live so the dashboard's get_settings() sees the same
+# ANTHROPIC_DAILY_BUDGET_USD (and other operator-tuned values) as
+# the live bot. Without this the dashboard falls back to defaults
+# and the LLM-today card renders against a stale budget.
+. "$PSScriptRoot\_load_env.ps1" -EnvFile ".env.live"
+
 $env:DATABASE_URL    = "sqlite+aiosqlite:///./data/thabrew-live.db"
 $env:LOG_DIR         = "./logs/live"
 $env:DASHBOARD_MODE  = "live"

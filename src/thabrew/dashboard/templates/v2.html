@@ -1758,7 +1758,7 @@ tailwind.config = {
 {% set day_pct    = (account.day_pnl_pct * 100) %}
 {% set day_loss   = (-day_pct) if day_pct < 0 else 0 %}
 {% set day_width  = ((day_loss / 25) * 100) if day_loss else 0 %}
-{% set llm_width  = ((account.llm_today_usd / 0.25) * 100) if account.llm_today_usd else 0 %}
+{% set llm_width  = ((account.llm_today_usd / llm_daily_budget_usd) * 100) if account.llm_today_usd and llm_daily_budget_usd else 0 %}
 {% set x_width    = ((x_api_today_usd / x_api_budget_usd) * 100) if x_api_today_usd else 0 %}
 
 {# Scroll-to-top button — only visible once you've scrolled past one viewport #}
@@ -1804,7 +1804,7 @@ tailwind.config = {
     </div>
     <div class="readout-cell">
       <span class="label-cap">LLM today</span>
-      <div class="num readout-val">${{ "%.4f"|format(account.llm_today_usd) }} / $0.25</div>
+      <div class="num readout-val">${{ "%.4f"|format(account.llm_today_usd) }} / ${{ "%.2f"|format(llm_daily_budget_usd) }}</div>
       <div class="mini-bar"><div style="width: {{ llm_width|round(1) }}%"></div></div>
     </div>
     <div class="readout-cell">

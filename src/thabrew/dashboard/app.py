@@ -348,13 +348,19 @@ def create_app(
         # Starting equity used for the "since $X start" delta line.
         # Read from settings so paper/live can be parameterised
         # independently of any hardcoded $1,000.
+        # Also pull the real Anthropic daily budget so the LLM-today
+        # card uses the operator's configured cap, not a stale hardcode.
         try:
             from thabrew.config.settings import get_settings
             _s = get_settings()
             paper_starting_equity = float(_s.paper_starting_equity_usd)
+            llm_daily_budget_usd = float(_s.anthropic_daily_budget_usd)
         except Exception:
             paper_starting_equity = 1000.0
-        account   = await account_summary(session_factory)
+            llm_daily_budget_usd = 5.0
+        account   = await account_summary(
+            session_factory, daily_budget_usd=llm_daily_budget_usd,
+        )
         positions = await open_positions(session_factory, mid_provider=mid_provider)
         detail    = await bot_status_detail(session_factory)
         ekpi_30d  = await equity_kpis(session_factory, window_hours=720)
@@ -397,6 +403,7 @@ def create_app(
                 "curve_data": curve_data,
                 "hwm_points": hwm_points,
                 "paper_starting_equity": paper_starting_equity,
+                "llm_daily_budget_usd": llm_daily_budget_usd,
                 "hx_request": False,
             },
         )

@@ -28,10 +28,10 @@
 {% if dd_to_halt_pct < 0 %}{% set dd_to_halt_pct = 0 %}{% endif %}
 {% if dd_to_halt_pct > 100 %}{% set dd_to_halt_pct = 100 %}{% endif %}
 
-{# LLM budget %s for the bar gauge. Daily budget hard-coded via the
-   queries layer default (5.0 USD) — the queries.py band classifier
-   uses the same constant. #}
-{% set llm_budget = 5.0 %}
+{# LLM budget %s for the bar gauge. Pulled from settings via the
+   /v2 view (llm_daily_budget_usd). Falls back to $5 when this
+   partial is included from a route that doesn't pass the value. #}
+{% set llm_budget = llm_daily_budget_usd if llm_daily_budget_usd is defined else 5.0 %}
 {% set llm_spent_pct = ((account.llm_today_usd / llm_budget) * 100) if llm_budget else 0 %}
 {% if llm_spent_pct > 200 %}{% set llm_spent_pct = 200 %}{% endif %}
 {% set llm_band_color = {
