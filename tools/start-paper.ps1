@@ -1,4 +1,4 @@
-# Thabrew · Start the PAPER bot.
+# Thabrew - Start the PAPER bot.
 # Testnet, no real money, parallel shadow to the live bot.
 #
 # Run this in its OWN PowerShell window. Leave open.
@@ -15,7 +15,7 @@ Set-Location $PSScriptRoot\..
 
 Write-Host ""
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host "  Starting PAPER bot — Hyperliquid testnet, no real money" -ForegroundColor Cyan
+Write-Host "  Starting PAPER bot - Hyperliquid testnet, no real money" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 Write-Host "  Logs:  logs\paper\thabrew-main.jsonl" -ForegroundColor Gray
 Write-Host "  Stop:  Ctrl+C in this window" -ForegroundColor Gray

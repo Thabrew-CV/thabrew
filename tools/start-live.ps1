@@ -1,4 +1,4 @@
-# Thabrew · Start the LIVE bot.
+# Thabrew - Start the LIVE bot.
 # Real money, Hyperliquid mainnet, real risk.
 #
 # Run this in its OWN PowerShell window. Leave the window open.
@@ -15,7 +15,7 @@ Set-Location $PSScriptRoot\..
 
 Write-Host ""
 Write-Host "=================================================================" -ForegroundColor Yellow
-Write-Host "  Starting LIVE bot — Hyperliquid mainnet, real capital" -ForegroundColor Yellow
+Write-Host "  Starting LIVE bot - Hyperliquid mainnet, real capital" -ForegroundColor Yellow
 Write-Host "=================================================================" -ForegroundColor Yellow
 Write-Host "  Logs:  logs\live\thabrew-main.jsonl" -ForegroundColor Gray
 Write-Host "  Stop:  Ctrl+C in this window" -ForegroundColor Gray

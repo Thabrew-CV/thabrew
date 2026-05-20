@@ -1,4 +1,4 @@
-# Thabrew · Tail the LIVE bot log.
+# Thabrew - Tail the LIVE bot log.
 # Streams new log lines as the bot writes them.
 # Press Ctrl+C to stop.
 
@@ -8,7 +8,7 @@ Set-Location $PSScriptRoot\..
 $logPath = ".\logs\live\thabrew-main.jsonl"
 if (-not (Test-Path $logPath)) {
     Write-Host "Log file does not exist yet: $logPath" -ForegroundColor Yellow
-    Write-Host "Start the live bot first (pwsh tools\start-live.ps1)." -ForegroundColor Yellow
+    Write-Host "Start the live bot first (.\tools\start-live.ps1)." -ForegroundColor Yellow
     Write-Host "Waiting for the file to appear..." -ForegroundColor Gray
     while (-not (Test-Path $logPath)) { Start-Sleep -Seconds 2 }
 }

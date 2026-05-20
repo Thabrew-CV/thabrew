@@ -1,4 +1,4 @@
-# Thabrew · PAPER dashboard on port 8081.
+# Thabrew - PAPER dashboard on port 8081.
 # Reads from data\thabrew-paper.db.
 #
 # Open Chrome at http://127.0.0.1:8081/v2 after the dashboard starts.
@@ -12,7 +12,7 @@ $env:LOG_DIR      = "./logs/paper"
 
 Write-Host ""
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host "  PAPER dashboard · port 8081" -ForegroundColor Cyan
+Write-Host "  PAPER dashboard - port 8081" -ForegroundColor Cyan
 Write-Host "  Open: http://127.0.0.1:8081/v2" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 Write-Host ""

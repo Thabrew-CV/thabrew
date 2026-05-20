@@ -1,4 +1,4 @@
-# Thabrew · LIVE dashboard on port 8080.
+# Thabrew - LIVE dashboard on port 8080.
 # Reads from data\thabrew-live.db.
 #
 # Open Chrome at http://127.0.0.1:8080/v2 after the dashboard starts.
@@ -12,7 +12,7 @@ $env:LOG_DIR      = "./logs/live"
 
 Write-Host ""
 Write-Host "=================================================================" -ForegroundColor Yellow
-Write-Host "  LIVE dashboard · port 8080" -ForegroundColor Yellow
+Write-Host "  LIVE dashboard - port 8080" -ForegroundColor Yellow
 Write-Host "  Open: http://127.0.0.1:8080/v2" -ForegroundColor Yellow
 Write-Host "=================================================================" -ForegroundColor Yellow
 Write-Host ""
