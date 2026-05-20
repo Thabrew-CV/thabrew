@@ -229,11 +229,20 @@ class RSSNewsFeed:
 
 
 _SOURCES: dict[str, str] = {
+    # Original 5 (bitcoinmagazine removed 2026-05 — was returning 403
+    # Forbidden from operator's region; not worth the log noise).
     "cointelegraph":    "https://cointelegraph.com/rss",
     "decrypt":          "https://decrypt.co/feed",
     "theblock":         "https://www.theblock.co/rss.xml",
-    "bitcoinmagazine":  "https://bitcoinmagazine.com/.rss/full/",
     "cryptoslate":      "https://cryptoslate.com/feed/",
+    # Aggressive volume-boost 2026-05-21 — 5 additional sources to push
+    # news coverage from ~100 items/day to ~200+, increase the rate of
+    # high-conviction signal events the scanner catches.
+    "coingape":         "https://coingape.com/feed/",
+    "utoday":           "https://u.today/rss",
+    "bitcoinist":       "https://bitcoinist.com/feed/",
+    "cryptobriefing":   "https://cryptobriefing.com/feed/",
+    "newsbtc":          "https://www.newsbtc.com/feed/",
 }
 
 
