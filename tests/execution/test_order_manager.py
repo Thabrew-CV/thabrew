@@ -381,3 +381,64 @@ class TestForceClose:
             assert len(positions) == 1
             assert positions[0].id == pos.id
             assert trades == []
+
+    async def test_on_trade_closed_callback_fires_after_commit(
+        self, session_factory, seed_signal
+    ):
+        """Phase A: every closed trade must invoke on_trade_closed with
+        the persisted Trade row. Callback errors are swallowed (logged
+        only) — the close path must NOT raise back into the caller.
+        """
+        await seed_signal("sig-1")
+        client = FakeExchangeClient()
+
+        captured: list = []
+        async def cb(trade: Trade) -> None:
+            # The Trade row must already be committed (have an id).
+            assert trade.id
+            captured.append(trade)
+
+        mgr = OrderManager(
+            client=client, session_factory=session_factory,
+            on_trade_closed=cb,
+        )
+        await mgr.place(_approved("sig-1"))
+        client.next_close_result = OrderResult(
+            venue="hyperliquid", symbol="BTC", side="long",
+            entry_order_id="hl-close-9", stop_order_id=None, tp_order_id=None,
+            filled_quantity=0.05, avg_fill_price=51000.0, leverage=1.0,
+        )
+        trade = await mgr.force_close("BTC", reason="stop_hit")
+        assert len(captured) == 1
+        assert captured[0].id == trade.id
+        assert captured[0].realized_pnl == pytest.approx(50.0)
+
+    async def test_on_trade_closed_callback_errors_do_not_break_close(
+        self, session_factory, seed_signal
+    ):
+        """Callback that raises must NOT propagate — the Trade row is
+        already committed by then; the close must complete cleanly."""
+        await seed_signal("sig-1")
+        client = FakeExchangeClient()
+
+        async def cb_that_raises(trade: Trade) -> None:
+            raise RuntimeError("downstream calibration crashed")
+
+        mgr = OrderManager(
+            client=client, session_factory=session_factory,
+            on_trade_closed=cb_that_raises,
+        )
+        await mgr.place(_approved("sig-1"))
+        client.next_close_result = OrderResult(
+            venue="hyperliquid", symbol="BTC", side="long",
+            entry_order_id="hl-close-10", stop_order_id=None, tp_order_id=None,
+            filled_quantity=0.05, avg_fill_price=51000.0, leverage=1.0,
+        )
+        # Should NOT raise.
+        trade = await mgr.force_close("BTC", reason="stop_hit")
+        assert trade.realized_pnl == pytest.approx(50.0)
+        # Position still removed despite the callback exception.
+        async with session_factory() as session:
+            from sqlalchemy import select
+            positions = (await session.execute(select(Position))).scalars().all()
+            assert positions == []

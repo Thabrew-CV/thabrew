@@ -209,9 +209,42 @@ class _RuntimeHandle:
         from thabrew.execution.order_manager import OrderManager
         from thabrew.execution.paper_client import PaperClient
         from thabrew.execution.reconciliation import ReconciliationLoop
+        from thabrew.llm.calibration import CalibrationAuditor
         from thabrew.storage.db import session_scope
+        from thabrew.storage.models import Signal as SignalRow
+        from thabrew.storage.models import Trade
 
         settings = get_settings()
+
+        # Phase A: CalibrationAuditor is shared across all order managers.
+        # Each closed trade fires on_trade_closed which queries the Signal
+        # row for confidence and dispatches to the auditor. Pure DB writes;
+        # no LLM call (the weekly Opus meta-audit interprets this data).
+        calibration_auditor = CalibrationAuditor(session_factory=session_scope)
+
+        async def _calibration_on_close(trade: Trade) -> None:
+            """Bridge: look up the parent Signal's confidence + dispatch."""
+            if trade.signal_id is None:
+                return
+            try:
+                async with session_scope() as session:
+                    sig = await session.get(SignalRow, trade.signal_id)
+                if sig is None:
+                    return
+                await calibration_auditor.on_trade_closed(
+                    signal_id=str(trade.signal_id),
+                    confidence=float(sig.confidence),
+                    realized_pnl=float(trade.realized_pnl or 0.0),
+                    venue=str(trade.venue),
+                    symbol=str(trade.symbol),
+                    paper=bool(trade.paper),
+                )
+            except Exception as exc:
+                self._log.warning(
+                    "calibration_dispatch_failed trade=%s err=%s",
+                    trade.id, exc,
+                )
+
         # Build OrderManagers (paper=True for every venue in paper mode).
         order_managers: dict[str, OrderManager] = {}
         paper_clients: list[PaperClient] = []
@@ -221,6 +254,7 @@ class _RuntimeHandle:
                 client=client,
                 session_factory=session_scope,
                 paper=paper_mode,
+                on_trade_closed=_calibration_on_close,
             )
             order_managers[venue] = om
             if paper_mode:

@@ -70,6 +70,7 @@ class OrderManager:
         session_factory: async_sessionmaker[AsyncSession] | Callable[[], Any],
         time_provider: TimeProvider = _utcnow,
         paper: bool = False,
+        on_trade_closed: Callable[[Trade], Any] | None = None,
     ) -> None:
         """
         Args:
@@ -79,11 +80,18 @@ class OrderManager:
                 only cares about provenance for reporting. Phase 5
                 deployment pairs paper=True with a PaperClient; live mode
                 pairs paper=False with HyperliquidClient.
+            on_trade_closed: optional async callback fired after every
+                Trade row is committed (force-close + bracket-watcher +
+                future reconciliation closes). Phase A wires this to
+                CalibrationAuditor so per-tier win-rate data flows from
+                trade #1. Fire-and-forget: errors logged, never raised
+                back into the order-close path.
         """
         self._client = client
         self._session_factory = session_factory
         self._now = time_provider
         self._paper = paper
+        self._on_trade_closed = on_trade_closed
 
     @property
     def paper(self) -> bool:
@@ -237,6 +245,22 @@ class OrderManager:
                 await session.delete(db_pos)
             await session.commit()
             await session.refresh(trade)
+
+        # Phase A: fire the on-trade-closed callback. Best-effort —
+        # errors here MUST NOT raise back into the close path, since
+        # the DB row is already committed and re-raising would leave
+        # the caller (operator /close, paper bracket-watcher) thinking
+        # the close failed.
+        if self._on_trade_closed is not None:
+            try:
+                maybe_coro = self._on_trade_closed(trade)
+                if maybe_coro is not None and hasattr(maybe_coro, "__await__"):
+                    await maybe_coro
+            except Exception as exc:
+                _log.warning(
+                    "on_trade_closed_callback_failed signal=%s trade=%s err=%s",
+                    trade.signal_id, trade.id, exc,
+                )
         return trade
 
     async def _record_position(
