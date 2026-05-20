@@ -89,27 +89,52 @@ async def empty_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSessi
     await engine.dispose()
 
 
-def test_v2_renders_against_empty_db(empty_session_factory) -> None:
-    """v2 must render 200 even with no data — cold-boot path."""
+def test_v2_paper_mode_renders_against_empty_db(empty_session_factory) -> None:
+    """v2 default (paper mode) must render 200 with the Jarvis hero,
+    toggle showing paper active, and all body sections present."""
     app = create_app(empty_session_factory)
     client = TestClient(app)
     r = client.get("/v2")
     assert r.status_code == 200
-    # Page scaffolding markers — these are static structure, not data.
     for marker in (
         "Thabrew",
         "operator console · v2",
-        "Today",
-        "Live ops",
-        "Proposals &amp; trades",
-        "Equity &amp; attribution",
+        "Overview",
+        "jarvis-ring",                  # radial hero rendered
+        "toggle-btn toggle-active-paper",          # toggle visibly on paper
+        "paper equity",                 # center-ring label
+        "Phase 9 unlock",               # under-ring subtitle
+        "at risk if stops fire",        # right satellite
         "Research collectors",
         "Events",
-        "what's at risk right now",
-        "phase 9 gate",
-        "paper trades closed",
     ):
         assert marker in r.text, f"missing marker: {marker!r}"
+
+
+def test_v2_live_mode_renders_gated_state(empty_session_factory) -> None:
+    """?mode=live flips the toggle and the body becomes Phase-9 gated."""
+    app = create_app(empty_session_factory)
+    client = TestClient(app)
+    r = client.get("/v2?mode=live")
+    assert r.status_code == 200
+    for marker in (
+        "toggle-btn toggle-active-live",
+        "live equity",
+        "gated · phase 9",
+        "No live operations",
+        "phase 9 gate",                 # only in live-mode body
+    ):
+        assert marker in r.text, f"missing live marker: {marker!r}"
+
+
+def test_v2_unknown_mode_falls_back_to_paper(empty_session_factory) -> None:
+    """Garbage in ?mode must not 500 or render 'live' state."""
+    app = create_app(empty_session_factory)
+    client = TestClient(app)
+    r = client.get("/v2?mode=garbage")
+    assert r.status_code == 200
+    assert "toggle-btn toggle-active-paper" in r.text
+    assert "toggle-btn toggle-active-live" not in r.text
 
 
 def test_v2_preserves_v1_routes(empty_session_factory) -> None:

@@ -307,6 +307,11 @@ def create_app(
 
     @app.get("/v2", response_class=HTMLResponse)
     async def v2(request: Request) -> Any:
+        # Mode toggle: ?mode=paper (default) or ?mode=live. Drives the
+        # single-context body. The Phase-9 ring + System-Pulse rail stay
+        # mode-agnostic.
+        raw_mode = (request.query_params.get("mode") or "paper").lower()
+        mode = raw_mode if raw_mode in ("paper", "live") else "paper"
         account   = await account_summary(session_factory)
         positions = await open_positions(session_factory, mid_provider=mid_provider)
         detail    = await bot_status_detail(session_factory)
@@ -330,6 +335,7 @@ def create_app(
             request, "v2.html",
             {
                 "active_view": "v2",
+                "mode": mode,
                 "now": datetime.now(UTC),
                 "account": account,
                 "positions": positions,

@@ -1,27 +1,25 @@
-{# Thabrew Dashboard v2 — Phase 7.6e
+{# Thabrew Dashboard v2 — Phase 7.6e · iter 3
 
-  Mirrors docs/research/dashboard-v2-mockup.html exactly, wired to real
-  DB queries (queries.py + queries_v2.py). Standalone template — does
-  NOT extend base.html because the visual language diverges sharply
-  from v1 (warm-neutral + serif vs zinc + indigo). v1 remains intact at
-  /, /live, /proposals, /equity.
+  Changes vs iter 2:
+    - Header gets a paper/live MODE TOGGLE; the body shows the active
+      mode only (no more two-column Paper|Live everywhere).
+    - "Today" replaced with a JARVIS-style RADIAL HERO: central ring
+      gauge showing Phase-9 unlock progress, big equity number in the
+      middle, six satellite tiles arranged around it.
+    - In LIVE mode every body section renders the Phase-9 gated copy
+      since no real data exists yet.
+    - System Pulse (left rail) is mode-agnostic — always-on context.
 
-  Sections (anchor-nav, single page):
-    §0 Today narrative
-    §1 Live ops (Paper | Live)
-    §2 Proposals & trades (Paper | Live)
-    §3 Equity & attribution (Paper | Live)
-    §4 Research collectors · VPS
-    §5 Event log
-
-  Placeholders flagged with {# TODO: wire X #} for follow-up commits.
+  Aesthetic: warm-neutral + serif retained. The Jarvis feel comes from
+  the radial layout + ring gauge, NOT from blue-glow palette. If the
+  operator wants full neon, that's a palette swap in iter 4.
 #}
 <!doctype html>
 <html lang="en" class="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Thabrew · v2 · operator console</title>
+<title>Thabrew · v2 · {{ mode }} mode</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -67,8 +65,56 @@ tailwind.config = {
   .pill-live  { color:#d4a574; background:rgba(212,165,116,0.08); }
   .pill-gated { color:#8e8779; background:rgba(142,135,121,0.08); border-style:dashed; }
   .dot { width:8px; height:8px; border-radius:9999px; display:inline-block; }
-  .col-paper { box-shadow:inset 3px 0 0 0 #5fb5b8; }
-  .col-live  { box-shadow:inset 3px 0 0 0 #d4a574; }
+
+  /* ── Mode toggle ── */
+  .toggle-wrap {
+    display:inline-flex; padding:3px; background:#26241f; border:1px solid #34322c;
+    border-radius:9999px; font-size:11px; font-weight:600; letter-spacing:0.1em;
+    text-transform:uppercase; gap:2px;
+  }
+  .toggle-btn { padding:5px 14px; border-radius:9999px; transition:all .15s ease; }
+  .toggle-active-paper { background:#5fb5b8; color:#14130f; box-shadow:0 0 0 1px rgba(95,181,184,.4); }
+  .toggle-active-live  { background:#d4a574; color:#14130f; box-shadow:0 0 0 1px rgba(212,165,116,.4); }
+  .toggle-inactive { color:#8e8779; }
+  .toggle-inactive:hover { color:#efe9dd; }
+
+  /* ── Jarvis-style radial hero ── */
+  .jarvis-grid {
+    display:grid; grid-template-columns:1fr; gap:1rem;
+  }
+  @media (min-width: 1024px) {
+    .jarvis-grid {
+      grid-template-columns:minmax(220px,1fr) auto minmax(220px,1fr);
+      gap:2rem; align-items:center;
+    }
+  }
+  .jarvis-tile {
+    background:#1d1c18; border:1px solid #34322c; border-radius:8px;
+    padding:1rem 1.1rem; position:relative;
+  }
+  /* Spoke decoration — subtle dot near the ring side */
+  .jarvis-tile.tile-r::before, .jarvis-tile.tile-l::after {
+    content:''; position:absolute; top:50%; width:6px; height:6px;
+    background:#34322c; border-radius:9999px; transform:translateY(-50%);
+  }
+  .jarvis-tile.tile-r::before { left:-3px; }
+  .jarvis-tile.tile-l::after  { right:-3px; }
+  .jarvis-ring-wrap {
+    position:relative; width:320px; height:320px; margin:0 auto;
+  }
+  .jarvis-ring-wrap svg { width:100%; height:100%; transform:rotate(-90deg); }
+  .jarvis-ring-bg     { stroke:#34322c; }
+  .jarvis-ring-paper  { stroke:#5fb5b8; }
+  .jarvis-ring-live   { stroke:#d4a574; }
+  .jarvis-ring-center {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center;
+    padding:1rem;
+  }
+  .jarvis-equity {
+    font-family:'Lora',serif; font-weight:500; font-size:42px;
+    letter-spacing:-0.02em; line-height:1.05;
+  }
 </style>
 </head>
 
@@ -83,24 +129,27 @@ tailwind.config = {
         <span class="label-cap">operator console · v2</span>
       </div>
       <nav class="flex gap-1 text-sm">
-        <a href="#today"     class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Today</a>
-        <a href="#live-ops"  class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Live ops</a>
-        <a href="#proposals" class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Proposals &amp; trades</a>
+        <a href="#today"     class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Overview</a>
+        <a href="#live-ops"  class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Ops</a>
+        <a href="#proposals" class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Proposals</a>
         <a href="#equity"    class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Equity</a>
         <a href="#research"  class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Research</a>
         <a href="#events"    class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Events</a>
       </nav>
     </div>
     <div class="flex items-center gap-4">
-      <span class="num text-xs text-muted">{{ now.strftime('%Y-%m-%d · %H:%M:%S') }} UTC <span class="text-dim">· +5:30h</span></span>
-      <span class="pill pill-paper"><span class="dot bg-paper"></span> paper mode</span>
+      <span class="num text-xs text-muted">{{ now.strftime('%Y-%m-%d · %H:%M:%S') }} UTC</span>
+      <div class="toggle-wrap" role="group" aria-label="paper/live mode">
+        <a href="?mode=paper" class="toggle-btn {% if mode == 'paper' %}toggle-active-paper{% else %}toggle-inactive{% endif %}">paper</a>
+        <a href="?mode=live"  class="toggle-btn {% if mode == 'live'  %}toggle-active-live {% else %}toggle-inactive{% endif %}">live</a>
+      </div>
     </div>
   </div>
 </header>
 
 <div class="max-w-[1600px] mx-auto px-6 py-6 grid grid-cols-12 gap-6">
 
-  {# ═══ LEFT RAIL · SYSTEM PULSE ═══ #}
+  {# ═══ LEFT RAIL · SYSTEM PULSE (mode-agnostic) ═══ #}
   <aside class="col-span-12 lg:col-span-3 space-y-4 lg:sticky lg:top-20 lg:self-start">
 
     <section class="panel p-4">
@@ -113,9 +162,9 @@ tailwind.config = {
         <span class="display text-lg">{{ detail.bot_status|capitalize|replace('_', ' ') }}</span>
       </div>
       {% if detail.last_activity_at %}
-      <p class="micro mt-1">last activity <span class="num text-text">{{ detail.last_activity_source or 'n/a' }}</span> · <span class="num text-text">{{ detail.last_activity_at.strftime('%H:%M:%S') }}</span> UTC.</p>
+      <p class="micro mt-1">last activity <span class="num text-text">{{ detail.last_activity_at.strftime('%H:%M:%S') }}</span> · {{ detail.last_activity_source or 'n/a' }}.</p>
       {% else %}
-      <p class="micro mt-1">no activity recorded yet — bot may be in cold boot.</p>
+      <p class="micro mt-1">no activity recorded yet — cold boot.</p>
       {% endif %}
     </section>
 
@@ -126,47 +175,12 @@ tailwind.config = {
       </div>
       {% if right_now.last_scan_at %}
       <div class="num display text-2xl tracking-tight">{{ right_now.last_scan_at.strftime('%H:%M:%S') }}<span class="text-muted text-sm"> UTC</span></div>
-      <p class="micro mt-2">items polled <span class="num text-text">{{ right_now.last_scan_items_polled }}</span> · kept <span class="num text-text">{{ right_now.last_scan_items_kept }}</span>.</p>
+      <p class="micro mt-2">polled <span class="num text-text">{{ right_now.last_scan_items_polled }}</span> · kept <span class="num text-text">{{ right_now.last_scan_items_kept }}</span>.</p>
       {% else %}
       <div class="display text-base text-muted">no scans yet</div>
-      <p class="micro mt-2">scanner hasn't run since last DB write.</p>
       {% endif %}
     </section>
 
-    <section class="panel p-4 col-paper">
-      <div class="flex items-center justify-between mb-2">
-        <span class="label-cap">paper equity</span>
-        <span class="pill pill-paper text-[10px]">PAPER</span>
-      </div>
-      <div class="stat-big num">${{ "%.2f"|format(account.equity_usd) }}</div>
-      <div class="flex items-baseline gap-3 mt-1 text-xs">
-        <span class="num {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }} ({% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.1f"|format(account.day_pnl_pct * 100) }}%)</span>
-        <span class="text-dim">today</span>
-      </div>
-      <div id="paper-eq-spark" class="mt-3 h-12"></div>
-      <div class="grid grid-cols-2 gap-2 mt-3 text-xs">
-        <div>
-          <span class="label-cap block">drawdown</span>
-          <span class="num text-text">{{ "%.1f"|format(account.drawdown_pct * 100) }}%</span>
-          <span class="text-dim">of {{ "%.0f"|format(account.drawdown_halt_threshold * 100) }}% cap</span>
-        </div>
-        <div>
-          <span class="label-cap block">positions</span>
-          <span class="num text-text">{{ account.paper_position_count }} open</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel p-4 col-live opacity-90">
-      <div class="flex items-center justify-between mb-2">
-        <span class="label-cap">live equity</span>
-        <span class="pill pill-gated">GATED</span>
-      </div>
-      <div class="display text-2xl text-muted">$0.00</div>
-      <p class="micro mt-2">Real-money trading <span class="text-text">gated on Phase 9</span>. No real positions; no capital deployed.</p>
-    </section>
-
-    {# Unified risk-rails block. Day P&L vs daily-loss cap; drawdown; LLM spend. #}
     <section class="panel p-4">
       <div class="flex items-center justify-between mb-3">
         <span class="label-cap">risk rails</span>
@@ -185,449 +199,398 @@ tailwind.config = {
           <div class="h-1 bg-surface2 rounded-full overflow-hidden"><div class="h-full bg-pos" style="width: {{ day_width|round(1) }}%"></div></div>
         </div>
         <div>
-          <div class="flex justify-between mb-1"><span>Drawdown from HWM</span><span class="num text-text">{{ "%.1f"|format(account.drawdown_pct * 100) }}% / {{ "%.0f"|format(account.drawdown_halt_threshold * 100) }}%</span></div>
+          <div class="flex justify-between mb-1"><span>Drawdown</span><span class="num text-text">{{ "%.1f"|format(account.drawdown_pct * 100) }}% / {{ "%.0f"|format(account.drawdown_halt_threshold * 100) }}%</span></div>
           <div class="h-1 bg-surface2 rounded-full overflow-hidden"><div class="h-full bg-pos" style="width: {{ dd_width|round(1) }}%"></div></div>
         </div>
         <div>
-          <div class="flex justify-between mb-1"><span>LLM cost today</span><span class="num text-text">${{ "%.4f"|format(account.llm_today_usd) }} / $0.25</span></div>
+          <div class="flex justify-between mb-1"><span>LLM today</span><span class="num text-text">${{ "%.4f"|format(account.llm_today_usd) }} / $0.25</span></div>
           <div class="h-1 bg-surface2 rounded-full overflow-hidden"><div class="h-full bg-pos" style="width: {{ llm_width|round(1) }}%"></div></div>
         </div>
       </div>
-      <p class="micro mt-3">All three would have to break their caps for the bot to self-halt.</p>
     </section>
 
-    {# VPS collectors — data not yet wired across the SSH boundary; renders friendly stub. #}
     <section class="panel p-4">
       <div class="flex items-center justify-between mb-2">
         <span class="label-cap">research · vps</span>
         <span class="dot bg-dim"></span>
       </div>
-      <p class="micro mb-2">VPS-side status fetcher is the next-iteration commit. Until then, see logs on the droplet.</p>
-      <div class="space-y-2 text-xs text-muted">
-        <div>
-          <div class="flex justify-between"><span>Track A · arb</span><span class="num">— · —</span></div>
-          <div class="text-dim num">{# TODO: wire VPS status JSON #}</div>
-        </div>
-        <div>
-          <div class="flex justify-between"><span>Track B · ingester</span><span class="num">—</span></div>
-        </div>
-      </div>
+      <p class="micro">VPS-side status fetcher is the next-iteration commit.</p>
     </section>
 
-    <section class="panel-raised p-4 col-paper">
+    <section class="panel-raised p-4">
       <span class="label-cap">your next action</span>
       <div class="display text-base mt-1">
         {% if detail.bot_status == 'running' %}No action needed.{% else %}Bot is {{ detail.bot_status|replace('_', ' ') }} — check logs.{% endif %}
       </div>
-      <p class="micro mt-1">Bot is autonomous on paper. Your phone will buzz with a Telegram approval card when a real catalyst lands (1–5/day expected).</p>
+      <p class="micro mt-1">Bot is autonomous on paper. Telegram approval card on real catalysts (1–5/day expected).</p>
     </section>
   </aside>
 
   {# ═══ MAIN CANVAS ═══ #}
   <main class="col-span-12 lg:col-span-9 space-y-12">
 
-    {# ═══════════════════════ §0 TODAY NARRATIVE ═══════════════════════ #}
+    {# ═══════════════════════ §0 JARVIS RADIAL HERO ═══════════════════════ #}
     <section id="today" class="scroll-mt-20">
-      <header class="mb-4 flex items-end justify-between">
-        <h2 class="display text-2xl">Today</h2>
+      <header class="mb-5 flex items-end justify-between">
+        <div>
+          <h2 class="display text-2xl">Overview</h2>
+          <p class="micro mt-1">{% if mode == 'paper' %}Paper book — simulator on real prices, zero capital.{% else %}Live book — real capital, gated until Phase 9 unlock.{% endif %}</p>
+        </div>
         <span class="num text-xs text-muted">{{ now.strftime('%A · %Y-%m-%d') }}</span>
       </header>
-      <article class="panel-raised p-6">
-        <p class="text-lg leading-relaxed text-text/95 max-w-3xl">
-          {% set surfaced_label = "surfaced" if funnel.surfaced != 1 else "surfaced" %}
-          Since 00:00 UTC the bot has run <span class="num">{{ account.llm_today_call_count }}</span> LLM analyses,
-          surfaced <span class="num">{{ funnel.surfaced }}</span> proposals in the last week,
-          you approved <span class="num">{{ funnel.approved }}</span>, and the paper book is currently
-          <span class="num {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</span> today.
-          Largest open risk: <span class="num text-text">${{ "%.2f"|format(risk.worst_case_usd|abs) }}</span> if every stop hits at once
-          ({% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of paper equity).
-          Bot is doing what it should. No action needed from you.
-        </p>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
-          <div class="panel p-4">
-            <span class="label-cap block">paper today</span>
-            <span class="stat-big num {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</span>
-            <div class="micro mt-1">{% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.2f"|format(account.day_pnl_pct * 100) }}% on ${{ "%.0f"|format(account.equity_usd) }} book · within all caps</div>
+
+      {% set p9_pct      = (phase9.paper_trades_closed / phase9.paper_trades_required) if phase9.paper_trades_required else 0 %}
+      {% set ring_circ   = 754.0 %}{# 2 * pi * 120 #}
+      {% set ring_offset = ring_circ * (1 - p9_pct) %}
+
+      <article class="panel-raised p-6 lg:p-8">
+        <div class="jarvis-grid">
+
+          {# LEFT satellites #}
+          <div class="space-y-4">
+            <article class="jarvis-tile tile-l">
+              <span class="label-cap">today P&amp;L</span>
+              {% if mode == 'paper' %}
+              <div class="stat-big num {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</div>
+              <p class="micro">{% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.2f"|format(account.day_pnl_pct * 100) }}% on book</p>
+              {% else %}
+              <div class="stat-big num text-muted">$0.00</div>
+              <p class="micro">no live positions — phase 9 gate</p>
+              {% endif %}
+            </article>
+            <article class="jarvis-tile tile-l">
+              <span class="label-cap">open positions</span>
+              {% if mode == 'paper' %}
+              <div class="display text-2xl">{{ account.paper_position_count }}</div>
+              <p class="micro">paper · managed by bracket watcher</p>
+              {% else %}
+              <div class="display text-2xl text-muted">0</div>
+              <p class="micro">no live positions deployed</p>
+              {% endif %}
+            </article>
+            <article class="jarvis-tile tile-l">
+              <span class="label-cap">your next action</span>
+              <div class="display text-base">
+                {% if detail.bot_status == 'running' %}None needed.{% else %}Check halt status.{% endif %}
+              </div>
+              <p class="micro">bot is autonomous on paper · telegram-only intervention</p>
+            </article>
           </div>
-          <div class="panel p-4">
-            <span class="label-cap block">paper · 30d</span>
-            <span class="stat-big num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span>
-            <div class="micro mt-1">{{ ekpi.trade_count }} closed trade{{ '' if ekpi.trade_count == 1 else 's' }} · sharpe {{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</div>
+
+          {# CENTER ring + central number #}
+          <div class="jarvis-ring-wrap">
+            <svg viewBox="0 0 280 280" aria-label="Phase 9 unlock progress">
+              <circle cx="140" cy="140" r="120" class="jarvis-ring-bg"
+                      stroke-width="3" fill="none"/>
+              <circle cx="140" cy="140" r="120"
+                      class="{% if mode == 'paper' %}jarvis-ring-paper{% else %}jarvis-ring-live{% endif %}"
+                      stroke-width="6" fill="none" stroke-linecap="round"
+                      stroke-dasharray="{{ ring_circ|round(1) }}"
+                      stroke-dashoffset="{{ ring_offset|round(1) }}"/>
+              {# Tick marks at quarter points — Jarvis grid feel #}
+              <g stroke="#34322c" stroke-width="1">
+                <line x1="140" y1="14"  x2="140" y2="22" />
+                <line x1="266" y1="140" x2="258" y2="140"/>
+                <line x1="140" y1="266" x2="140" y2="258"/>
+                <line x1="14"  y1="140" x2="22"  y2="140"/>
+              </g>
+            </svg>
+            <div class="jarvis-ring-center">
+              <span class="label-cap">{% if mode == 'paper' %}paper equity{% else %}live equity{% endif %}</span>
+              {% if mode == 'paper' %}
+              <div class="jarvis-equity mt-2">${{ "%.2f"|format(account.equity_usd) }}</div>
+              <div class="num text-sm mt-1 {% if account.equity_usd >= 1000 %}delta-pos{% else %}delta-neg{% endif %}">
+                {% if account.equity_usd >= 1000 %}+{% endif %}{{ "%.1f"|format(((account.equity_usd - 1000) / 1000) * 100) }}% · since $1,000 start
+              </div>
+              {% else %}
+              <div class="jarvis-equity mt-2 text-muted">$0.00</div>
+              <div class="num text-sm mt-1 text-muted">gated · phase 9</div>
+              {% endif %}
+              <div class="mt-4 pt-3 border-t hairline w-3/4 text-center">
+                <span class="label-cap block">phase 9 unlock</span>
+                <span class="num text-text">{{ phase9.paper_trades_closed }} / {{ phase9.paper_trades_required }} trades</span>
+                <span class="text-dim text-xs"> ({{ (p9_pct * 100)|round(0)|int }}%)</span>
+              </div>
+            </div>
           </div>
-          <div class="panel p-4">
-            <span class="label-cap block">open risk · all stops hit</span>
-            <span class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
-            <div class="micro mt-1">{{ risk.position_count }} paper position{{ '' if risk.position_count == 1 else 's' }} open</div>
+
+          {# RIGHT satellites #}
+          <div class="space-y-4">
+            <article class="jarvis-tile tile-r">
+              <span class="label-cap">at risk if stops fire</span>
+              {% if mode == 'paper' %}
+              <div class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</div>
+              <p class="micro">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of equity · {{ risk.position_count }} open</p>
+              {% else %}
+              <div class="stat-big num text-muted">$0.00</div>
+              <p class="micro">no live positions</p>
+              {% endif %}
+            </article>
+            <article class="jarvis-tile tile-r">
+              <span class="label-cap">next scan</span>
+              {% if right_now.last_scan_at %}
+              <div class="num display text-2xl">{{ right_now.last_scan_at.strftime('%H:%M:%S') }}</div>
+              <p class="micro">last · interval 5 min</p>
+              {% else %}
+              <div class="display text-base text-muted">awaiting first scan</div>
+              <p class="micro">scanner starts on next tick</p>
+              {% endif %}
+            </article>
+            <article class="jarvis-tile tile-r">
+              <span class="label-cap">{{ ekpi.window_label }} return</span>
+              {% if mode == 'paper' %}
+              <div class="stat-big num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</div>
+              <p class="micro">{{ ekpi.trade_count }} closed · sharpe {{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</p>
+              {% else %}
+              <div class="stat-big num text-muted">—</div>
+              <p class="micro">awaiting live trades</p>
+              {% endif %}
+            </article>
           </div>
         </div>
-        <p class="micro mt-4">
-          <strong class="text-muted">Why this exists:</strong> every section below is a drilldown of the sentence above. Skim those when you're curious; this paragraph is what's actually happening.
+
+        <p class="micro mt-6 text-center max-w-3xl mx-auto">
+          {% if mode == 'paper' %}
+          Center ring tracks Phase-9 unlock — fills as paper trades close and EV holds positive. When it completes, you can flip the toggle above to <span class="text-live">LIVE</span> and the bot will deploy real capital.
+          {% else %}
+          You are viewing the <span class="text-live">LIVE</span> world. No real money is deployed — the dispatcher refuses live orders until the Phase-9 gate (center ring) clears. Flip back to <span class="text-paper">PAPER</span> to see what the bot is doing today.
+          {% endif %}
         </p>
       </article>
     </section>
 
-    {# ═══════════════════════ §1 LIVE OPS ═══════════════════════ #}
+    {# ═══════════════════════ §1 OPS ═══════════════════════ #}
     <section id="live-ops" class="scroll-mt-20">
       <header class="mb-5">
-        <h2 class="display text-2xl">Live ops</h2>
-        <p class="text-sm text-muted mt-1 max-w-2xl">
-          What the bot is doing right now, and what it owns in each book. The two columns are mutually exclusive worlds.
-        </p>
+        <h2 class="display text-2xl">Ops · {{ mode }}</h2>
       </header>
 
+      {% if mode == 'paper' %}
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-
-        {# ── PAPER ── #}
-        <div class="space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="display text-lg flex items-center gap-2"><span class="dot bg-paper"></span> Paper</h3>
-            <span class="pill pill-paper">simulator · real prices · zero capital</span>
+        <article class="panel p-5">
+          <div class="flex items-start justify-between mb-3">
+            <div>
+              <span class="label-cap">right now</span>
+              <div class="display text-lg mt-1">
+                {% if account.paper_position_count > 0 %}Watching open paper position{{ '' if account.paper_position_count == 1 else 's' }} against stops.
+                {% else %}Idle — no open positions. Scanning every 5 min.{% endif %}
+              </div>
+            </div>
           </div>
-
-          <article class="panel col-paper p-5">
-            <div class="flex items-start justify-between mb-3">
-              <div>
-                <span class="label-cap">right now</span>
-                <div class="display text-lg mt-1">
-                  {% if account.paper_position_count > 0 %}Watching open paper position{{ '' if account.paper_position_count == 1 else 's' }} against stops &amp; TPs.
-                  {% else %}Idle — no open positions. Scanning every 5 min.{% endif %}
-                </div>
-              </div>
-              <div class="num text-xs text-muted text-right">
-                {% if right_now.last_scan_at %}<div>last scan</div><div>{{ right_now.last_scan_at.strftime('%H:%M:%S') }}</div>{% endif %}
-              </div>
-            </div>
-            <div class="grid grid-cols-3 gap-3 text-xs">
-              <div class="panel-raised p-3"><span class="label-cap block">items polled</span><span class="num display text-xl">{{ right_now.last_scan_items_polled }}</span><span class="micro block">last scan</span></div>
-              <div class="panel-raised p-3"><span class="label-cap block">filter kept</span><span class="num display text-xl">{{ right_now.last_scan_items_kept }}</span><span class="micro block">passed pre-filter</span></div>
-              <div class="panel-raised p-3"><span class="label-cap block">LLM cost</span><span class="num display text-xl">${{ "%.4f"|format(right_now.last_llm_cost_usd) }}</span><span class="micro block">last call</span></div>
-            </div>
-          </article>
-
-          <article class="panel p-5">
-            <div class="flex items-center justify-between mb-3">
-              <span class="label-cap">what's at risk right now</span>
-              <span class="num text-xs text-muted">paper book</span>
-            </div>
-            <div class="grid grid-cols-2 gap-4">
-              <div>
-                <span class="label-cap block">if every stop fires</span>
-                <span class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
-                <p class="micro mt-1">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of paper equity · well within -25%/day cap</p>
-              </div>
-              <div>
-                <span class="label-cap block">if every TP fires</span>
-                <span class="stat-big num delta-pos">+${{ "%.2f"|format(risk.best_case_usd) }}</span>
-                <p class="micro mt-1">Best-case if all current open positions resolved at their pre-attached take-profits.</p>
-              </div>
-            </div>
-            <div class="mt-4 pt-3 border-t hairline">
-              <p class="micro">
-                <strong class="text-muted">Reading this:</strong> worst case and best case if all current open positions resolved at their pre-attached stops/take-profits today. Sized to confidence-tier rules. No leverage or fee dragged.
-              </p>
-            </div>
-          </article>
-
-          {# Most recent risk-rejected proposals = "what Claude thought" (in reasoning) #}
-          <article class="panel p-5">
-            <div class="flex items-center justify-between mb-3">
-              <span class="label-cap">what claude thought · recent</span>
-              <span class="num text-xs text-muted">last {{ risk_rejected|length }}</span>
-            </div>
-            {% if risk_rejected %}
-            <div class="divide-y hairline">
-              {% for r in risk_rejected[:3] %}
-              <div class="py-3 first:pt-0 last:pb-0">
-                <div class="flex items-center justify-between text-xs mb-1">
-                  <span class="text-muted">{{ r.created_at.strftime('%H:%M UTC · %Y-%m-%d') }} · {{ r.symbol }}</span>
-                  <span class="pill pill-paper text-[10px]">conf {{ "%.2f"|format(r.confidence) }}</span>
-                </div>
-                <div class="text-sm">{{ r.thesis or r.catalyst or '(no reasoning recorded)' }}</div>
-                <div class="text-xs text-muted mt-1">→ <span class="font-mono">{{ r.reason_code }}</span>{% if r.detail %} · {{ r.detail }}{% endif %}</div>
-              </div>
-              {% endfor %}
-            </div>
-            {% else %}
-            <p class="micro">No LLM proposals in the last 7 days. Either no catalysts have fired or every analysis returned confidence&lt;0.60.</p>
-            {% endif %}
-          </article>
-
-          <article class="panel p-0 overflow-hidden">
-            <div class="flex items-center justify-between p-5 pb-3">
-              <span class="label-cap">open paper positions · {{ positions|selectattr('paper')|list|length }}</span>
-            </div>
-            {% if positions %}
-            <div class="overflow-x-auto">
-            <table class="w-full text-xs">
-              <thead class="text-muted">
-                <tr class="border-y hairline">
-                  <th class="text-left  px-5 py-2 font-medium">venue · symbol</th>
-                  <th class="text-left  px-2 py-2 font-medium">side</th>
-                  <th class="text-right px-2 py-2 font-medium">qty</th>
-                  <th class="text-right px-2 py-2 font-medium">entry</th>
-                  <th class="text-right px-2 py-2 font-medium">mark</th>
-                  <th class="text-right px-2 py-2 font-medium">u-PnL</th>
-                  <th class="text-right px-2 py-2 font-medium">stop / TP</th>
-                </tr>
-              </thead>
-              <tbody class="num">
-                {% for p in positions %}
-                <tr class="border-b hairline">
-                  <td class="px-5 py-3"><span class="text-text">{{ p.venue }} · {{ p.symbol }}</span><br><span class="text-dim text-[10px]">{{ 'paper' if p.paper else 'live' }}</span></td>
-                  <td class="px-2 py-3"><span class="{% if p.side == 'long' %}text-pos{% else %}text-neg{% endif %}">{{ p.side|upper }}</span></td>
-                  <td class="text-right px-2 py-3">{{ "%.6f"|format(p.quantity) }}</td>
-                  <td class="text-right px-2 py-3">${{ "%.2f"|format(p.entry_price) }}</td>
-                  <td class="text-right px-2 py-3">{% if p.current_mark %}${{ "%.2f"|format(p.current_mark) }}{% else %}—{% endif %}</td>
-                  <td class="text-right px-2 py-3 {% if p.unrealized_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if p.unrealized_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(p.unrealized_pnl_usd) }}</td>
-                  <td class="text-right px-2 py-3"><span class="text-neg">${{ "%.2f"|format(p.stop_price) }}</span> / <span class="text-pos">${{ "%.2f"|format(p.tp_price) }}</span></td>
-                </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-            </div>
-            {% else %}
-            <p class="px-5 pb-5 text-sm text-muted">No open positions.</p>
-            {% endif %}
-          </article>
-        </div>
-
-        {# ── LIVE GATED w/ PROGRESS METER ── #}
-        <div class="space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="display text-lg flex items-center gap-2"><span class="dot bg-live"></span> Live</h3>
-            <span class="pill pill-live">real capital · GATED</span>
+          <div class="grid grid-cols-3 gap-3 text-xs">
+            <div class="panel-raised p-3"><span class="label-cap block">items polled</span><span class="num display text-xl">{{ right_now.last_scan_items_polled }}</span><span class="micro block">last scan</span></div>
+            <div class="panel-raised p-3"><span class="label-cap block">filter kept</span><span class="num display text-xl">{{ right_now.last_scan_items_kept }}</span><span class="micro block">passed pre-filter</span></div>
+            <div class="panel-raised p-3"><span class="label-cap block">LLM cost</span><span class="num display text-xl">${{ "%.4f"|format(right_now.last_llm_cost_usd) }}</span><span class="micro block">last call</span></div>
           </div>
+        </article>
 
-          <article class="panel col-live p-7">
-            <div class="flex items-center gap-3 mb-3">
-              <span class="pill pill-gated">phase 9 gate</span>
-              <span class="label-cap">no real money deployed</span>
+        <article class="panel p-5">
+          <span class="label-cap">what's at risk right now</span>
+          <div class="grid grid-cols-2 gap-4 mt-2">
+            <div>
+              <span class="label-cap block">if every stop fires</span>
+              <span class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
+              <p class="micro mt-1">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of paper equity</p>
             </div>
-            <div class="display text-2xl mb-2">Real-money trading is intentionally locked.</div>
-            <p class="text-sm text-muted leading-relaxed max-w-prose">
-              Per the foundation charter, capital follows <em>proven</em> edge. The bot must clear Phase 9 paper-validation before any real dollar moves.
-            </p>
-
-            {% set trades_pct = (phase9.paper_trades_closed / phase9.paper_trades_required * 100) if phase9.paper_trades_required else 0 %}
-            <div class="mt-7 space-y-5">
-              <div>
-                <div class="flex justify-between items-baseline">
-                  <span class="label-cap">paper trades closed</span>
-                  <span class="num text-text"><span class="text-live">{{ phase9.paper_trades_closed }}</span> / {{ phase9.paper_trades_required }}</span>
-                </div>
-                <div class="mt-2 h-2 bg-surface2 rounded-full overflow-hidden">
-                  <div class="h-full bg-live" style="width: {{ [trades_pct, 100]|min }}%"></div>
-                </div>
-                <p class="micro mt-1">Statistically-meaningful sample. Closes accumulate via paper bracket fills + manual closes.</p>
-              </div>
-              <div>
-                <div class="flex justify-between items-baseline">
-                  <span class="label-cap">aggregate EV ≥ $0</span>
-                  <span class="num text-text"><span class="{% if phase9.aggregate_ev_met %}delta-pos{% else %}delta-neg{% endif %}">{% if phase9.aggregate_ev_usd >= 0 %}+{% endif %}${{ "%.2f"|format(phase9.aggregate_ev_usd) }}</span> / ≥ $0</span>
-                </div>
-                <div class="mt-2 h-2 bg-surface2 rounded-full overflow-hidden">
-                  <div class="h-full {% if phase9.aggregate_ev_met %}bg-pos{% else %}bg-neg{% endif %}" style="width: {% if phase9.aggregate_ev_met %}100{% else %}0{% endif %}%"></div>
-                </div>
-                <p class="micro mt-1">{% if phase9.aggregate_ev_met %}<span class="text-pos">Met</span> — but must hold across the full 30-trade window.{% else %}<span class="text-neg">Not met</span> — aggregate paper EV must reach ≥ $0.{% endif %}</p>
-              </div>
-              <div>
-                <div class="flex justify-between items-baseline">
-                  <span class="label-cap">risk-rail bypasses</span>
-                  <span class="num text-text"><span class="text-pos">{{ phase9.risk_bypass_count }}</span> / 0 allowed</span>
-                </div>
-                <div class="mt-2 h-2 bg-surface2 rounded-full overflow-hidden">
-                  <div class="h-full bg-pos" style="width: 100%"></div>
-                </div>
-                <p class="micro mt-1"><span class="text-pos">Met</span> — every order has passed through the risk manager.</p>
-              </div>
+            <div>
+              <span class="label-cap block">if every TP fires</span>
+              <span class="stat-big num delta-pos">+${{ "%.2f"|format(risk.best_case_usd) }}</span>
+              <p class="micro mt-1">best-case outcome today</p>
             </div>
-
-            <p class="micro mt-7">
-              <strong class="text-muted">When all three are met:</strong> the dispatcher unlocks the live venue and the LIVE column populates from real positions. Only you can authorise that switch.
-            </p>
-          </article>
-
-          <article class="panel-raised p-4 opacity-60"><span class="label-cap">open live positions</span><div class="text-sm text-muted mt-1">— (Phase 9 gate)</div></article>
-          <article class="panel-raised p-4 opacity-60"><span class="label-cap">live LLM thought trail</span><div class="text-sm text-muted mt-1">— same scanner; proposals do not route to live until gate clears.</div></article>
-        </div>
+          </div>
+        </article>
       </div>
+
+      <article class="panel p-5 mt-5">
+        <div class="flex items-center justify-between mb-3">
+          <span class="label-cap">what claude thought · recent</span>
+          <span class="num text-xs text-muted">last {{ risk_rejected|length }}</span>
+        </div>
+        {% if risk_rejected %}
+        <div class="divide-y hairline">
+          {% for r in risk_rejected[:5] %}
+          <div class="py-3 first:pt-0 last:pb-0">
+            <div class="flex items-center justify-between text-xs mb-1">
+              <span class="text-muted">{{ r.created_at.strftime('%m-%d %H:%M UTC') }} · {{ r.symbol }}</span>
+              <span class="pill pill-paper text-[10px]">conf {{ "%.2f"|format(r.confidence) }}</span>
+            </div>
+            <div class="text-sm">{{ r.thesis or r.catalyst or '(no reasoning recorded)' }}</div>
+            <div class="text-xs text-muted mt-1">→ <span class="font-mono">{{ r.reason_code }}</span></div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="micro">No LLM proposals in the last 7 days.</p>
+        {% endif %}
+      </article>
+
+      <article class="panel p-0 overflow-hidden mt-5">
+        <div class="flex items-center justify-between p-5 pb-3">
+          <span class="label-cap">open paper positions · {{ positions|length }}</span>
+        </div>
+        {% if positions %}
+        <table class="w-full text-xs">
+          <thead class="text-muted">
+            <tr class="border-y hairline">
+              <th class="text-left  px-5 py-2 font-medium">venue · symbol</th>
+              <th class="text-left  px-2 py-2 font-medium">side</th>
+              <th class="text-right px-2 py-2 font-medium">qty</th>
+              <th class="text-right px-2 py-2 font-medium">entry</th>
+              <th class="text-right px-2 py-2 font-medium">mark</th>
+              <th class="text-right px-2 py-2 font-medium">u-PnL</th>
+              <th class="text-right px-5 py-2 font-medium">stop / TP</th>
+            </tr>
+          </thead>
+          <tbody class="num">
+            {% for p in positions %}
+            <tr class="border-b hairline">
+              <td class="px-5 py-3"><span class="text-text">{{ p.venue }} · {{ p.symbol }}</span></td>
+              <td class="px-2 py-3"><span class="{% if p.side == 'long' %}text-pos{% else %}text-neg{% endif %}">{{ p.side|upper }}</span></td>
+              <td class="text-right px-2 py-3">{{ "%.6f"|format(p.quantity) }}</td>
+              <td class="text-right px-2 py-3">${{ "%.2f"|format(p.entry_price) }}</td>
+              <td class="text-right px-2 py-3">{% if p.current_mark %}${{ "%.2f"|format(p.current_mark) }}{% else %}—{% endif %}</td>
+              <td class="text-right px-2 py-3 {% if p.unrealized_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if p.unrealized_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(p.unrealized_pnl_usd) }}</td>
+              <td class="text-right px-5 py-3"><span class="text-neg">${{ "%.2f"|format(p.stop_price) }}</span> / <span class="text-pos">${{ "%.2f"|format(p.tp_price) }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="px-5 pb-5 text-sm text-muted">No open positions.</p>
+        {% endif %}
+      </article>
+
+      {% else %}
+      {# LIVE mode — gated #}
+      <article class="panel p-7">
+        <span class="pill pill-gated mb-3">phase 9 gate</span>
+        <div class="display text-2xl mb-2">No live operations.</div>
+        <p class="text-sm text-muted leading-relaxed max-w-prose">
+          The bot is running, scanning, and producing proposals. The dispatcher refuses to route any proposal to a live venue until the Phase-9 gate clears (see the central ring above). Flip back to PAPER to see what the bot is doing now.
+        </p>
+      </article>
+      {% endif %}
     </section>
 
     {# ═══════════════════════ §2 PROPOSALS & TRADES ═══════════════════════ #}
     <section id="proposals" class="scroll-mt-20">
       <header class="mb-5">
-        <h2 class="display text-2xl">Proposals &amp; trades</h2>
-        <p class="text-sm text-muted mt-1 max-w-2xl">Where every LLM proposal died — filter, risk, operator, exit — and what it left behind in the books.</p>
+        <h2 class="display text-2xl">Proposals &amp; trades · {{ mode }}</h2>
       </header>
 
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <div class="space-y-4">
-          <h3 class="display text-lg flex items-center gap-2"><span class="dot bg-paper"></span> Paper</h3>
-
-          <div class="panel p-5">
-            <div class="flex items-end justify-between mb-3">
-              <span class="label-cap">window · 7d</span>
-            </div>
-            <div class="grid grid-cols-4 gap-3">
-              <div><span class="label-cap block">proposals</span><span class="num display text-xl">{{ kpi.proposals_total }}</span><div class="micro">LLM emitted</div></div>
-              <div><span class="label-cap block">surfaced</span><span class="num display text-xl">{{ funnel.surfaced }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.surfaced_pct * 100) }}%)</span></span><div class="micro">past risk pre-check</div></div>
-              <div><span class="label-cap block">approved</span><span class="num display text-xl">{{ funnel.approved }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.approved_pct * 100) }}%)</span></span><div class="micro">you tapped Approve</div></div>
-              <div><span class="label-cap block">executed</span><span class="num display text-xl">{{ funnel.executed }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.executed_pct * 100) }}%)</span></span><div class="micro">paper fills</div></div>
-              <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(kpi.win_rate * 100) }}%</span><div class="micro">on {{ ekpi.trade_count }} closed</div></div>
-              <div><span class="label-cap block">avg confidence</span><span class="num display text-xl">{{ "%.2f"|format(kpi.avg_confidence) }}</span><div class="micro">across emitted</div></div>
-              <div><span class="label-cap block">realized 7d</span><span class="num display text-xl {% if kpi.realized_today_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if kpi.realized_today_usd >= 0 %}+{% endif %}${{ "%.2f"|format(kpi.realized_today_usd) }}</span><div class="micro">today's exit P&L</div></div>
-              <div><span class="label-cap block">drawdown</span><span class="num display text-xl text-neg">{{ "%.1f"|format(account.drawdown_pct * 100) }}%</span><div class="micro">from HWM</div></div>
-            </div>
-          </div>
-
-          <article class="panel p-5">
-            <div class="flex items-center justify-between mb-3"><span class="label-cap">funnel · where signals died</span><span class="num text-xs text-muted">{{ funnel.window_label }}</span></div>
-            <div class="grid grid-cols-5 gap-0">
-              <div class="px-3 py-2 text-center"><div class="num display text-xl">{{ funnel.llm_emitted }}</div><div class="micro">LLM emitted</div></div>
-              <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.surfaced }}</div><div class="micro">surfaced</div></div>
-              <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.approved }}</div><div class="micro">approved</div></div>
-              <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.executed }}</div><div class="micro">executed</div></div>
-              <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.closed }}</div><div class="micro">closed</div></div>
-            </div>
-            {% if funnel.llm_emitted > 0 %}<p class="micro mt-3">The biggest drop on a healthy run is approval — you reject what doesn't fit. The funnel below that is the bot's risk + execution layer doing its job.</p>{% endif %}
-          </article>
-
-          <article class="panel p-5">
-            <div class="flex items-center justify-between mb-3"><span class="label-cap">risk rejection reasons · 7d</span><span class="num text-xs text-muted">{{ reasons|sum(attribute='count') }} total</span></div>
-            {% if reasons %}
-            <ul class="text-sm space-y-1.5">
-              {% for r in reasons %}
-              <li class="flex justify-between"><span><span class="num text-neg">●</span> <span class="font-mono">{{ r.reason_code }}</span></span><span class="num text-muted">{{ r.count }}</span></li>
-              {% endfor %}
-            </ul>
-            <p class="micro mt-3">All rejections fired pre-Telegram; you never saw a card you'd want to act on but couldn't.</p>
-            {% else %}
-            <p class="text-sm text-muted">No risk rejections in this window — every emitted proposal that reached the risk manager passed.</p>
-            {% endif %}
-          </article>
-        </div>
-
-        <div class="space-y-4">
-          <h3 class="display text-lg flex items-center gap-2"><span class="dot bg-live"></span> Live</h3>
-          <article class="panel col-live p-7">
-            <span class="pill pill-gated mb-3">phase 9 gate</span>
-            <div class="display text-xl mt-2 mb-2">No real proposals routed yet.</div>
-            <p class="text-sm text-muted leading-relaxed">Same scanner, same proposals; the dispatcher refuses to route them to a live venue until the gate clears.</p>
-          </article>
+      {% if mode == 'paper' %}
+      <div class="panel p-5">
+        <div class="grid grid-cols-4 gap-3">
+          <div><span class="label-cap block">proposals · 7d</span><span class="num display text-xl">{{ kpi.proposals_total }}</span></div>
+          <div><span class="label-cap block">surfaced</span><span class="num display text-xl">{{ funnel.surfaced }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.surfaced_pct * 100) }}%)</span></span></div>
+          <div><span class="label-cap block">approved</span><span class="num display text-xl">{{ funnel.approved }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.approved_pct * 100) }}%)</span></span></div>
+          <div><span class="label-cap block">executed</span><span class="num display text-xl">{{ funnel.executed }}</span></div>
+          <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(kpi.win_rate * 100) }}%</span></div>
+          <div><span class="label-cap block">avg conf</span><span class="num display text-xl">{{ "%.2f"|format(kpi.avg_confidence) }}</span></div>
+          <div><span class="label-cap block">realized 7d</span><span class="num display text-xl {% if kpi.realized_today_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if kpi.realized_today_usd >= 0 %}+{% endif %}${{ "%.2f"|format(kpi.realized_today_usd) }}</span></div>
+          <div><span class="label-cap block">drawdown</span><span class="num display text-xl text-neg">{{ "%.1f"|format(account.drawdown_pct * 100) }}%</span></div>
         </div>
       </div>
+
+      <article class="panel p-5 mt-5">
+        <div class="flex items-center justify-between mb-3"><span class="label-cap">funnel · where signals died</span><span class="num text-xs text-muted">{{ funnel.window_label }}</span></div>
+        <div class="grid grid-cols-5 gap-0">
+          <div class="px-3 py-2 text-center"><div class="num display text-xl">{{ funnel.llm_emitted }}</div><div class="micro">LLM emitted</div></div>
+          <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.surfaced }}</div><div class="micro">surfaced</div></div>
+          <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.approved }}</div><div class="micro">approved</div></div>
+          <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.executed }}</div><div class="micro">executed</div></div>
+          <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.closed }}</div><div class="micro">closed</div></div>
+        </div>
+      </article>
+
+      <article class="panel p-5 mt-5">
+        <div class="flex items-center justify-between mb-3"><span class="label-cap">risk rejection reasons</span><span class="num text-xs text-muted">{{ reasons|sum(attribute='count') }} total</span></div>
+        {% if reasons %}
+        <ul class="text-sm space-y-1.5">
+          {% for r in reasons %}
+          <li class="flex justify-between"><span><span class="num text-neg">●</span> <span class="font-mono">{{ r.reason_code }}</span></span><span class="num text-muted">{{ r.count }}</span></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-sm text-muted">No risk rejections in this window.</p>
+        {% endif %}
+      </article>
+
+      {% else %}
+      <article class="panel p-7">
+        <span class="pill pill-gated mb-3">phase 9 gate</span>
+        <div class="display text-xl mb-2">No live proposals routed yet.</div>
+        <p class="text-sm text-muted leading-relaxed">Same scanner, same proposals; the dispatcher refuses to route them to a live venue until the gate clears.</p>
+      </article>
+      {% endif %}
     </section>
 
     {# ═══════════════════════ §3 EQUITY & ATTRIBUTION ═══════════════════════ #}
     <section id="equity" class="scroll-mt-20">
       <header class="mb-5">
-        <h2 class="display text-2xl">Equity &amp; attribution</h2>
-        <p class="text-sm text-muted mt-1 max-w-2xl">Performance with comparisons. Sharpe, profit factor, drawdown — and what a quant friend would ask.</p>
+        <h2 class="display text-2xl">Equity &amp; attribution · {{ mode }}</h2>
       </header>
 
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <div class="space-y-4">
-          <h3 class="display text-lg flex items-center gap-2"><span class="dot bg-paper"></span> Paper</h3>
+      {% if mode == 'paper' %}
+      <article class="panel-raised p-5 mb-5">
+        <p class="text-base leading-relaxed">
+          Over {{ ekpi.window_label }} the paper book returned
+          <span class="num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span>
+          over <span class="num text-text">{{ ekpi.trade_count }}</span> closed trades.
+          {% if ekpi.sharpe %}Sharpe (ann.) <span class="num text-text">{{ "%.2f"|format(ekpi.sharpe) }}</span>;{% endif %}
+          max drawdown <span class="num text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span>.
+          {% if ekpi.trade_count < 30 %}Sample is small — treat numbers as suggestive, not proof.{% endif %}
+        </p>
+      </article>
 
-          <article class="panel-raised col-paper p-5">
-            <p class="text-base leading-relaxed">
-              Over {{ ekpi.window_label }} the paper book returned
-              <span class="num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span>
-              over <span class="num text-text">{{ ekpi.trade_count }}</span> closed trades.
-              {% if ekpi.sharpe %}Sharpe (ann.) <span class="num text-text">{{ "%.2f"|format(ekpi.sharpe) }}</span>;{% endif %}
-              max drawdown <span class="num text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span>.
-              {% if ekpi.trade_count < 30 %}Sample is small — treat numbers as suggestive, not proof.{% endif %}
-              <span class="text-muted">BTC-HODL benchmark overlay wires in next iteration.</span>
-            </p>
-          </article>
-
-          <div class="panel p-5">
-            <div class="grid grid-cols-4 gap-3">
-              <div><span class="label-cap block">total return</span><span class="num display text-xl {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span><div class="micro">{{ ekpi.window_label }} window</div></div>
-              <div><span class="label-cap block">sharpe (ann.)</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</span><div class="micro">return per unit of risk</div></div>
-              <div><span class="label-cap block">profit factor</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.profit_factor) if ekpi.profit_factor else "—" }}</span><div class="micro">gross wins ÷ gross losses</div></div>
-              <div><span class="label-cap block">max DD</span><span class="num display text-xl text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span><div class="micro">deepest peak-to-trough</div></div>
-              <div><span class="label-cap block">trades</span><span class="num display text-xl">{{ ekpi.trade_count }}</span><div class="micro">closed</div></div>
-              <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(ekpi.win_rate * 100) }}%</span><div class="micro">of closed</div></div>
-              <div><span class="label-cap block">avg win</span><span class="num display text-xl delta-pos">+${{ "%.2f"|format(ekpi.avg_win_usd) }}</span></div>
-              <div><span class="label-cap block">avg loss</span><span class="num display text-xl delta-neg">-${{ "%.2f"|format(ekpi.avg_loss_usd) }}</span></div>
-            </div>
-          </div>
-
-          <div class="panel p-5">
-            <div class="flex items-center justify-between mb-3">
-              <span class="label-cap">paper equity · 30d</span>
-              <div class="flex gap-3 text-[11px]">
-                <span class="flex items-center gap-1.5"><span class="dot bg-paper"></span> Paper book</span>
-                <span class="flex items-center gap-1.5"><span class="dot" style="background:#5f594d"></span> HWM</span>
-              </div>
-            </div>
-            {% if curve_data %}
-            <div id="equity-curve" class="h-72"></div>
-            {% else %}
-            <div class="text-sm text-muted py-10 text-center italic">No equity snapshots in the 30d window yet.</div>
-            {% endif %}
-            <p class="micro mt-3">BTC-HODL overlay + correlation/vol comparison wires in next iteration.</p>
-          </div>
-
-          <article class="panel p-5">
-            <div class="flex items-center justify-between mb-3"><span class="label-cap">attribution · who earned what</span><span class="num text-xs text-muted">{{ ekpi.trade_count }} closed</span></div>
-            {% if breakdowns.by_strategy %}
-            <div class="grid grid-cols-2 gap-4 mb-4">
-              <div>
-                <span class="label-cap block">by strategy</span>
-                {% for s in breakdowns.by_strategy %}
-                <div class="text-sm mt-1">{{ s.strategy|capitalize }} <span class="num {% if s.realized_pnl_usd >= 0 %}text-pos{% else %}text-neg{% endif %}">{% if s.realized_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(s.realized_pnl_usd) }} <span class="text-dim">({{ s.trade_count }})</span></span></div>
-                {% endfor %}
-              </div>
-              <div>
-                <span class="label-cap block">by confidence tier</span>
-                {% for t in breakdowns.by_confidence_tier %}
-                {% if t.win_count + t.loss_count > 0 %}
-                <div class="text-sm mt-1">{{ t.tier_label }} <span class="num {% if t.realized_pnl_usd >= 0 %}text-pos{% else %}text-neg{% endif %}">{% if t.realized_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(t.realized_pnl_usd) }} ({{ t.win_count }}W·{{ t.loss_count }}L)</span></div>
-                {% endif %}
-                {% endfor %}
-              </div>
-            </div>
-            {% else %}
-            <p class="text-sm text-muted">No closed trades to attribute yet.</p>
-            {% endif %}
-            <p class="micro pt-3 border-t hairline"><strong class="text-muted">Why no donut/bar chart:</strong> with {{ ekpi.trade_count }} closed trade{{ '' if ekpi.trade_count == 1 else 's' }} the visual shape is decoration, not signal. Charts return at ≥ 30 trades (Phase 8 gate).</p>
-          </article>
-        </div>
-
-        <div class="space-y-4">
-          <h3 class="display text-lg flex items-center gap-2"><span class="dot bg-live"></span> Live</h3>
-          <article class="panel col-live p-7">
-            <span class="pill pill-gated mb-3">phase 9 gate</span>
-            <div class="display text-xl mt-2 mb-2">No live equity history.</div>
-            <p class="text-sm text-muted leading-relaxed">Once real money is deployed, the live equity series populates here. The schema migration (<span class="num">EquitySnapshot.paper</span>) lets the two curves coexist from day one of live.</p>
-          </article>
+      <div class="panel p-5 mb-5">
+        <div class="grid grid-cols-4 gap-3">
+          <div><span class="label-cap block">total return</span><span class="num display text-xl {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span></div>
+          <div><span class="label-cap block">sharpe</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</span></div>
+          <div><span class="label-cap block">profit factor</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.profit_factor) if ekpi.profit_factor else "—" }}</span></div>
+          <div><span class="label-cap block">max DD</span><span class="num display text-xl text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span></div>
+          <div><span class="label-cap block">trades</span><span class="num display text-xl">{{ ekpi.trade_count }}</span></div>
+          <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(ekpi.win_rate * 100) }}%</span></div>
+          <div><span class="label-cap block">avg win</span><span class="num display text-xl delta-pos">+${{ "%.2f"|format(ekpi.avg_win_usd) }}</span></div>
+          <div><span class="label-cap block">avg loss</span><span class="num display text-xl delta-neg">-${{ "%.2f"|format(ekpi.avg_loss_usd) }}</span></div>
         </div>
       </div>
+
+      <div class="panel p-5">
+        <span class="label-cap block mb-3">paper equity · 30d</span>
+        {% if curve_data %}
+        <div id="equity-curve" class="h-72"></div>
+        {% else %}
+        <div class="text-sm text-muted py-10 text-center italic">No equity snapshots in 30d window yet.</div>
+        {% endif %}
+        <p class="micro mt-3">BTC-HODL benchmark overlay wires in next iteration.</p>
+      </div>
+
+      {% else %}
+      <article class="panel p-7">
+        <span class="pill pill-gated mb-3">phase 9 gate</span>
+        <div class="display text-xl mb-2">No live equity history.</div>
+        <p class="text-sm text-muted leading-relaxed">EquitySnapshot.paper schema migration lets the live curve coexist from day one of unlock.</p>
+      </article>
+      {% endif %}
     </section>
 
-    {# ═══════════════════════ §4 RESEARCH COLLECTORS · VPS ═══════════════════════ #}
+    {# ═══════════════════════ §4 RESEARCH ═══════════════════════ #}
     <section id="research" class="scroll-mt-20">
       <header class="mb-5">
         <h2 class="display text-2xl">Research collectors · VPS</h2>
-        <p class="text-sm text-muted mt-1 max-w-2xl">Quiet long-running data acquisition on the always-on box. <strong>VPS-side status fetcher is the next-iteration commit;</strong> until then this section renders the runbook reference instead of live data.</p>
+        <p class="text-sm text-muted mt-1 max-w-2xl">VPS-side status fetcher is the next-iteration commit. Until then this section renders the runbook reference instead of live data.</p>
       </header>
       <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <article class="panel p-5">
-          <header class="flex items-start justify-between mb-3">
-            <div><span class="label-cap">Track A · structural-arb recorder</span><h3 class="display text-lg mt-1">Polymarket negative-spread hunt</h3></div>
-            <span class="pill pill-gated">status fetch · pending</span>
-          </header>
-          <p class="text-sm text-muted leading-relaxed">Running on the DigitalOcean droplet as <span class="font-mono">thabrew-track-a.service</span>. SSH for live status: <span class="font-mono num text-text">ssh thabrew@165.22.68.198 'journalctl -u thabrew-track-a -n 20'</span></p>
-          <p class="micro mt-3">Once the VPS publishes a status JSON we'll wire this panel to live numbers.</p>
+          <span class="label-cap">Track A · structural-arb recorder</span>
+          <h3 class="display text-lg mt-1">Polymarket negative-spread hunt</h3>
+          <p class="text-sm text-muted mt-2">Running on the DigitalOcean droplet as <span class="font-mono">thabrew-track-a.service</span>.</p>
         </article>
         <article class="panel p-5">
-          <header class="flex items-start justify-between mb-3">
-            <div><span class="label-cap">Track B · whale trade ingester</span><h3 class="display text-lg mt-1">Persistence-test data acquisition</h3></div>
-            <span class="pill pill-gated">status fetch · pending</span>
-          </header>
-          <p class="text-sm text-muted leading-relaxed">Daily systemd timer (<span class="font-mono">thabrew-track-b.timer</span>). Acquisition only — analysis is the frozen pre-registered plan.</p>
+          <span class="label-cap">Track B · whale trade ingester</span>
+          <h3 class="display text-lg mt-1">Persistence-test data acquisition</h3>
+          <p class="text-sm text-muted mt-2">Daily systemd timer. Acquisition only — analysis is the frozen pre-registered plan.</p>
         </article>
       </div>
     </section>
@@ -636,20 +599,19 @@ tailwind.config = {
     <section id="events" class="scroll-mt-20">
       <header class="mb-5">
         <h2 class="display text-2xl">Events · last {{ events|length }}</h2>
-        <p class="text-sm text-muted mt-1 max-w-2xl">Every meaningful thing the bot did in time order — operational truth, no narrative spin.</p>
       </header>
       <article class="panel p-0 overflow-hidden">
         {% if events %}
         <ol class="divide-y hairline text-sm">
           {% for e in events %}
           <li class="px-5 py-3 flex gap-4">
-            <span class="num text-xs text-muted w-28 shrink-0">{{ e.ts.strftime('%m-%d %H:%M') }} UTC</span>
+            <span class="num text-xs text-muted w-28 shrink-0">{{ e.ts.strftime('%m-%d %H:%M') }}</span>
             <span class="text-text"><span class="{% if e.severity == 'error' %}text-neg{% elif e.severity == 'warn' %}text-live{% else %}text-paper{% endif %}">·</span> {{ e.message }}</span>
           </li>
           {% endfor %}
         </ol>
         {% else %}
-        <p class="px-5 py-6 text-sm text-muted">No events recorded yet. The log populates as the bot runs.</p>
+        <p class="px-5 py-6 text-sm text-muted">No events recorded yet.</p>
         {% endif %}
       </article>
     </section>
@@ -658,8 +620,8 @@ tailwind.config = {
 
 <footer class="max-w-[1600px] mx-auto px-6 py-10 border-t hairline text-xs text-muted">
   <div class="flex justify-between flex-wrap gap-4">
-    <div><strong class="text-text display">Thabrew · v2</strong> · read-only · local-only · no auth (chat-id-lock on Telegram is the trust anchor)</div>
-    <div class="text-dim">Warm-neutral · paper teal · live amber · Lora + Inter + JetBrains Mono</div>
+    <div><strong class="text-text display">Thabrew · v2</strong> · read-only · {{ mode }} mode</div>
+    <div class="text-dim">Warm-neutral · paper teal · live amber · radial overview · single-context body</div>
   </div>
 </footer>
 
@@ -667,25 +629,8 @@ tailwind.config = {
 <script id="hwm-data" type="application/json">{{ hwm_points | tojson | safe }}</script>
 <script>
 (function() {
-  const sparkContainer = document.querySelector("#paper-eq-spark");
   const curveData = JSON.parse(document.getElementById('paper-curve-data').textContent);
   const hwmData   = JSON.parse(document.getElementById('hwm-data').textContent);
-
-  // Inline-sparkline (left rail) — only render if data exists.
-  if (sparkContainer && curveData.length > 1) {
-    const w = sparkContainer.clientWidth || 240, h = 48;
-    const minV = Math.min(...curveData.map(p => p.value));
-    const maxV = Math.max(...curveData.map(p => p.value));
-    const span = (maxV - minV) || 1;
-    const pts = curveData.map((p, i) => {
-      const x = (i / (curveData.length - 1)) * w;
-      const y = h - ((p.value - minV) / span) * (h - 4) - 2;
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(' ');
-    sparkContainer.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><polyline points="${pts}" fill="none" stroke="#5fb5b8" stroke-width="2"/></svg>`;
-  }
-
-  // TradingView equity curve.
   const container = document.querySelector('#equity-curve');
   if (container && curveData.length > 0 && typeof LightweightCharts !== 'undefined') {
     const chart = LightweightCharts.createChart(container, {
@@ -700,7 +645,6 @@ tailwind.config = {
       topColor: 'rgba(95,181,184,0.30)',
       bottomColor: 'rgba(95,181,184,0.0)',
       lineWidth: 2,
-      priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
     });
     eq.setData(curveData);
     if (hwmData.length) {
