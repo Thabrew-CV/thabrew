@@ -103,7 +103,7 @@ def test_v2_paper_mode_renders_against_empty_db(empty_session_factory) -> None:
         "jarvis-ring",                  # radial hero rendered
         "toggle-btn toggle-active-paper",          # toggle visibly on paper
         "paper equity",                 # center-ring label
-        "Phase 9 unlock",               # under-ring subtitle
+        "phase 9 unlock",               # under-ring subtitle (uppercased via CSS)
         "at risk if stops fire",        # right satellite
         "Research collectors",
         "Events",

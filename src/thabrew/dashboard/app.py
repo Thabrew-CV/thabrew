@@ -18,6 +18,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
@@ -54,6 +55,31 @@ _STATIC_DIR = _HERE / "static"
 # queries._canonical_window_label). Used by route handlers to
 # normalise the `?window=` query param to the same vocabulary the
 # query layer expects.
+# v2 iter 4: operator is in Sri Lanka — every displayed timestamp gets
+# converted to Asia/Colombo via the ``local`` Jinja filter (registered
+# on the Jinja env in create_app). UTC stays canonical in the DB.
+_LOCAL_TZ = ZoneInfo("Asia/Colombo")
+
+
+def _local_time(dt: datetime | None, fmt: str = "%H:%M:%S") -> str:
+    """Jinja filter: ``{{ ts | local }}`` → 'HH:MM:SS' in Asia/Colombo.
+    Pass a format string for custom output: ``{{ ts | local('%Y-%m-%d') }}``.
+    Returns '—' for None so empty-state copy stays readable.
+    """
+    if dt is None:
+        return "—"
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(_LOCAL_TZ).strftime(fmt)
+
+
+# v2 iter 4: X API spend tracking is not yet wired (no current bot path
+# consumes X). Renders as a placeholder budget remaining = $40 credit
+# the operator already holds. Will become a real query when the X feed
+# client lands (docs/07 Phase 7 step 7).
+_X_API_DAILY_BUDGET_USD = 40.0
+
+
 _WINDOW_HOURS: dict[str, int | None] = {
     "24h": 24,
     "7d": 168,
@@ -116,6 +142,8 @@ def create_app(
             the `HyperliquidReadClient`.
     """
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+    # v2 iter 4: timezone filter for all displayed timestamps.
+    templates.env.filters["local"] = _local_time
     app = FastAPI(
         title="Thabrew operator console",
         description="Phase 7.6 — read-only dashboard.",
@@ -337,6 +365,8 @@ def create_app(
                 "active_view": "v2",
                 "mode": mode,
                 "now": datetime.now(UTC),
+                "x_api_today_usd": 0.0,  # not yet wired — see _X_API_DAILY_BUDGET_USD
+                "x_api_budget_usd": _X_API_DAILY_BUDGET_USD,
                 "account": account,
                 "positions": positions,
                 "detail": detail,

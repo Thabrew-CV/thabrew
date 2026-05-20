@@ -1,18 +1,24 @@
-{# Thabrew Dashboard v2 — Phase 7.6e · iter 3
+{# Thabrew Dashboard v2 — Phase 7.6e · iter 4 (command-center)
 
-  Changes vs iter 2:
-    - Header gets a paper/live MODE TOGGLE; the body shows the active
-      mode only (no more two-column Paper|Live everywhere).
-    - "Today" replaced with a JARVIS-style RADIAL HERO: central ring
-      gauge showing Phase-9 unlock progress, big equity number in the
-      middle, six satellite tiles arranged around it.
-    - In LIVE mode every body section renders the Phase-9 gated copy
-      since no real data exists yet.
-    - System Pulse (left rail) is mode-agnostic — always-on context.
+  Iter 4 changes vs iter 3:
+    - System Pulse moved to a STICKY TOP DOCK (full-width horizontal
+      strip beneath the header). 8 compact tiles incl. NEW X API spend
+      placeholder. Main canvas goes full-width below it.
+    - All displayed timestamps converted to Asia/Colombo via the
+      ``local`` Jinja filter (registered in app.py).
+    - Command-center aesthetic: deep navy base, cyan/amber neon
+      accents, bracket-corner panels, soft glow shadows, scanline
+      overlay on the ring, pulse animation on the bot-status dot,
+      radial-gradient background. Inspired by Iron Man HUD; tuned to
+      stay professional rather than garish.
 
-  Aesthetic: warm-neutral + serif retained. The Jarvis feel comes from
-  the radial layout + ring gauge, NOT from blue-glow palette. If the
-  operator wants full neon, that's a palette swap in iter 4.
+  Aesthetic decisions held from prior iters:
+    - Paper teal (now bright cyan #00d4ff), live amber (#ffb84d).
+    - Lora serif for display headings, Inter for body, JetBrains Mono
+      for numbers (unchanged — these are good).
+    - P&L deltas in muted neon green/red (no blinking).
+
+  VPS status fetcher + BTC HODL overlay still stubbed — next iter.
 #}
 <!doctype html>
 <html lang="en" class="dark">
@@ -31,12 +37,12 @@ tailwind.config = {
   darkMode: 'class',
   theme: { extend: {
     colors: {
-      bg:'#14130f', surface:'#1d1c18', surface2:'#26241f',
-      border:'#34322c', border2:'#46433b',
-      text:'#efe9dd', muted:'#8e8779', dim:'#5f594d',
-      paper:'#5fb5b8', paperDim:'#34777a',
-      live:'#d4a574', liveDim:'#7a5f3d',
-      pos:'#7fa86a', neg:'#c46c5a', critical:'#b8554c',
+      bg:'#070912', surface:'#0e1320', surface2:'#161c2c',
+      border:'#1f3045', border2:'#2a4a6a',
+      text:'#e8f3ff', muted:'#8da8c4', dim:'#5a7290',
+      paper:'#00d4ff', paperDim:'#0099b3',
+      live:'#ffb84d', liveDim:'#a07020',
+      pos:'#7af0a5', neg:'#ff6a6a', critical:'#ff3d3d',
     },
     fontFamily: {
       sans:['Inter','ui-sans-serif','system-ui'],
@@ -49,96 +55,217 @@ tailwind.config = {
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 
 <style>
-  body { font-feature-settings:'ss01','cv11'; }
+  body {
+    font-feature-settings:'ss01','cv11';
+    background:
+      radial-gradient(ellipse 90% 50% at 15% 0%, rgba(0,212,255,0.07) 0%, transparent 60%),
+      radial-gradient(ellipse 90% 60% at 85% 100%, rgba(255,184,77,0.05) 0%, transparent 60%),
+      #070912;
+    background-attachment: fixed;
+  }
+  /* Subtle dot grid for command-center texture. Very low alpha so it
+     doesn't fight content. */
+  body::before {
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background-image:radial-gradient(rgba(0,212,255,0.05) 1px, transparent 1px);
+    background-size:24px 24px;
+  }
+  body > * { position:relative; z-index:1; }
+
   .num     { font-family:'JetBrains Mono',ui-monospace,Menlo,monospace; font-variant-numeric:tabular-nums; }
   .display { font-family:'Lora',ui-serif,Georgia; font-weight:500; letter-spacing:-0.01em; }
-  .label-cap { font-size:10.5px; letter-spacing:0.14em; text-transform:uppercase; color:#8e8779; font-weight:500; }
-  .micro     { font-size:11px; color:#8e8779; line-height:1.5; }
-  .panel        { background:#1d1c18; border:1px solid #34322c; border-radius:8px; }
-  .panel-raised { background:#26241f; border:1px solid #34322c; border-radius:8px; }
+  .label-cap { font-size:10.5px; letter-spacing:0.18em; text-transform:uppercase; color:#8da8c4; font-weight:600; }
+  .micro     { font-size:11px; color:#8da8c4; line-height:1.5; }
+  .delta-pos { color:#7af0a5; text-shadow:0 0 8px rgba(122,240,165,0.25); }
+  .delta-neg { color:#ff6a6a; text-shadow:0 0 8px rgba(255,106,106,0.25); }
+  .hairline { border-color:#1f3045; }
+
+  /* ── Panels ── */
+  .panel {
+    background:linear-gradient(180deg, #0e1320 0%, #0a0e1a 100%);
+    border:1px solid #1f3045;
+    border-radius:4px;
+    box-shadow:
+      0 0 0 1px rgba(0,212,255,0.04) inset,
+      0 4px 20px rgba(0,0,0,0.4);
+    position:relative;
+  }
+  .panel-raised {
+    background:linear-gradient(180deg, #161c2c 0%, #0e1320 100%);
+    border:1px solid #2a4a6a;
+    border-radius:4px;
+    box-shadow:
+      0 0 0 1px rgba(0,212,255,0.07) inset,
+      0 6px 28px rgba(0,0,0,0.5);
+    position:relative;
+  }
+  .glow-paper {
+    border-color:rgba(0,212,255,0.35);
+    box-shadow:
+      0 0 0 1px rgba(0,212,255,0.15) inset,
+      0 0 40px rgba(0,212,255,0.12),
+      0 4px 20px rgba(0,0,0,0.4);
+  }
+  .glow-live {
+    border-color:rgba(255,184,77,0.35);
+    box-shadow:
+      0 0 0 1px rgba(255,184,77,0.15) inset,
+      0 0 40px rgba(255,184,77,0.12),
+      0 4px 20px rgba(0,0,0,0.4);
+  }
+
+  /* Bracket-corner accents on raised/glow panels */
+  .bracket::before, .bracket::after {
+    content:''; position:absolute; width:14px; height:14px;
+    border-style:solid; border-color:rgba(0,212,255,0.55); pointer-events:none;
+  }
+  .bracket::before { top:-1px; left:-1px;  border-width:1px 0 0 1px; }
+  .bracket::after  { bottom:-1px; right:-1px; border-width:0 1px 1px 0; }
+  .bracket.bracket-live::before,
+  .bracket.bracket-live::after { border-color:rgba(255,184,77,0.55); }
+
   .stat-big { font-family:'Lora',serif; font-weight:500; font-size:32px; letter-spacing:-0.02em; }
-  .delta-pos { color:#7fa86a; }
-  .delta-neg { color:#c46c5a; }
-  .hairline { border-color:#34322c; }
-  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:9999px; font-size:11px; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; border:1px solid currentColor; }
-  .pill-paper { color:#5fb5b8; background:rgba(95,181,184,0.08); }
-  .pill-live  { color:#d4a574; background:rgba(212,165,116,0.08); }
-  .pill-gated { color:#8e8779; background:rgba(142,135,121,0.08); border-style:dashed; }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:9999px; font-size:11px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; border:1px solid currentColor; }
+  .pill-paper { color:#00d4ff; background:rgba(0,212,255,0.08); }
+  .pill-live  { color:#ffb84d; background:rgba(255,184,77,0.08); }
+  .pill-gated { color:#8da8c4; background:rgba(141,168,196,0.08); border-style:dashed; }
   .dot { width:8px; height:8px; border-radius:9999px; display:inline-block; }
+
+  /* Pulsing dot for "running" status */
+  .pulse {
+    position:relative;
+  }
+  .pulse::after {
+    content:''; position:absolute; inset:-3px; border-radius:9999px;
+    background:currentColor; opacity:0.4; animation:pulse-ring 2s ease-out infinite;
+  }
+  @keyframes pulse-ring {
+    0%   { transform:scale(0.8); opacity:0.6; }
+    100% { transform:scale(2.2); opacity:0; }
+  }
 
   /* ── Mode toggle ── */
   .toggle-wrap {
-    display:inline-flex; padding:3px; background:#26241f; border:1px solid #34322c;
-    border-radius:9999px; font-size:11px; font-weight:600; letter-spacing:0.1em;
+    display:inline-flex; padding:3px; background:#0a0e1a;
+    border:1px solid #1f3045; border-radius:9999px;
+    font-size:11px; font-weight:700; letter-spacing:0.14em;
     text-transform:uppercase; gap:2px;
+    box-shadow:0 0 12px rgba(0,212,255,0.1) inset;
   }
-  .toggle-btn { padding:5px 14px; border-radius:9999px; transition:all .15s ease; }
-  .toggle-active-paper { background:#5fb5b8; color:#14130f; box-shadow:0 0 0 1px rgba(95,181,184,.4); }
-  .toggle-active-live  { background:#d4a574; color:#14130f; box-shadow:0 0 0 1px rgba(212,165,116,.4); }
-  .toggle-inactive { color:#8e8779; }
-  .toggle-inactive:hover { color:#efe9dd; }
+  .toggle-btn { padding:5px 16px; border-radius:9999px; transition:all .2s ease; }
+  .toggle-active-paper {
+    background:#00d4ff; color:#070912;
+    box-shadow:0 0 16px rgba(0,212,255,0.5);
+  }
+  .toggle-active-live {
+    background:#ffb84d; color:#070912;
+    box-shadow:0 0 16px rgba(255,184,77,0.5);
+  }
+  .toggle-inactive { color:#8da8c4; }
+  .toggle-inactive:hover { color:#e8f3ff; }
 
-  /* ── Jarvis-style radial hero ── */
-  .jarvis-grid {
-    display:grid; grid-template-columns:1fr; gap:1rem;
+  /* ── Top status dock ── */
+  .dock {
+    display:grid;
+    grid-template-columns:repeat(8, minmax(0,1fr));
+    gap:1px;
+    background:#1f3045;
+    border:1px solid #1f3045;
+    border-radius:4px;
+    overflow:hidden;
+    box-shadow:0 0 30px rgba(0,212,255,0.08), 0 8px 24px rgba(0,0,0,0.5);
   }
-  @media (min-width: 1024px) {
+  @media (max-width:1100px) { .dock { grid-template-columns:repeat(4, 1fr); } }
+  @media (max-width:640px)  { .dock { grid-template-columns:repeat(2, 1fr); } }
+  .dock-tile {
+    background:#0e1320; padding:10px 14px; position:relative;
+    transition:background .2s ease;
+  }
+  .dock-tile:hover { background:#161c2c; }
+  .dock-tile .label-cap { font-size:9.5px; letter-spacing:0.16em; }
+  .mini-bar { height:3px; background:rgba(0,212,255,0.1); border-radius:9999px; overflow:hidden; margin-top:4px; }
+  .mini-bar > div { height:100%; background:#7af0a5; box-shadow:0 0 6px rgba(122,240,165,0.5); }
+
+  /* ── Jarvis radial hero ── */
+  .jarvis-grid {
+    display:grid; grid-template-columns:1fr; gap:1.5rem;
+  }
+  @media (min-width:1024px) {
     .jarvis-grid {
-      grid-template-columns:minmax(220px,1fr) auto minmax(220px,1fr);
-      gap:2rem; align-items:center;
+      grid-template-columns:minmax(240px,1fr) auto minmax(240px,1fr);
+      gap:2.5rem; align-items:center;
     }
   }
   .jarvis-tile {
-    background:#1d1c18; border:1px solid #34322c; border-radius:8px;
-    padding:1rem 1.1rem; position:relative;
+    background:#0e1320;
+    border:1px solid #1f3045;
+    border-radius:4px;
+    padding:1rem 1.1rem;
+    position:relative;
+    box-shadow:0 0 0 1px rgba(0,212,255,0.04) inset;
+    transition:all .25s ease;
   }
-  /* Spoke decoration — subtle dot near the ring side */
+  .jarvis-tile:hover {
+    border-color:rgba(0,212,255,0.3);
+    box-shadow:0 0 20px rgba(0,212,255,0.08), 0 0 0 1px rgba(0,212,255,0.1) inset;
+  }
   .jarvis-tile.tile-r::before, .jarvis-tile.tile-l::after {
-    content:''; position:absolute; top:50%; width:6px; height:6px;
-    background:#34322c; border-radius:9999px; transform:translateY(-50%);
+    content:''; position:absolute; top:50%; width:8px; height:1px;
+    background:linear-gradient(90deg, transparent, #00d4ff);
+    transform:translateY(-50%); opacity:0.5;
   }
-  .jarvis-tile.tile-r::before { left:-3px; }
-  .jarvis-tile.tile-l::after  { right:-3px; }
+  .jarvis-tile.tile-r::before { left:-9px; }
+  .jarvis-tile.tile-l::after  { right:-9px; background:linear-gradient(90deg, #00d4ff, transparent); }
+
   .jarvis-ring-wrap {
-    position:relative; width:320px; height:320px; margin:0 auto;
+    position:relative; width:360px; height:360px; margin:0 auto;
   }
   .jarvis-ring-wrap svg { width:100%; height:100%; transform:rotate(-90deg); }
-  .jarvis-ring-bg     { stroke:#34322c; }
-  .jarvis-ring-paper  { stroke:#5fb5b8; }
-  .jarvis-ring-live   { stroke:#d4a574; }
+  .jarvis-ring-bg     { stroke:#1f3045; }
+  .jarvis-ring-paper  { stroke:#00d4ff; filter:drop-shadow(0 0 6px rgba(0,212,255,0.6)); }
+  .jarvis-ring-live   { stroke:#ffb84d; filter:drop-shadow(0 0 6px rgba(255,184,77,0.6)); }
   .jarvis-ring-center {
     position:absolute; inset:0; display:flex; flex-direction:column;
     align-items:center; justify-content:center; text-align:center;
     padding:1rem;
   }
   .jarvis-equity {
-    font-family:'Lora',serif; font-weight:500; font-size:42px;
-    letter-spacing:-0.02em; line-height:1.05;
+    font-family:'Lora',serif; font-weight:600; font-size:48px;
+    letter-spacing:-0.025em; line-height:1;
+    text-shadow:0 0 24px rgba(0,212,255,0.4);
+  }
+  .jarvis-equity.live-glow { text-shadow:0 0 24px rgba(255,184,77,0.4); }
+  /* Scanline overlay inside the ring (very subtle) */
+  .jarvis-ring-wrap::after {
+    content:''; position:absolute; inset:30px; border-radius:9999px;
+    background:repeating-linear-gradient(0deg, transparent 0, transparent 3px,
+      rgba(0,212,255,0.025) 3px, rgba(0,212,255,0.025) 4px);
+    pointer-events:none;
   }
 </style>
 </head>
 
-<body class="bg-bg text-text min-h-screen antialiased">
+<body class="text-text min-h-screen antialiased">
 
 {# ═══ HEADER ═══ #}
-<header class="border-b border-border bg-surface/60 backdrop-blur sticky top-0 z-10">
-  <div class="max-w-[1600px] mx-auto px-6 h-14 flex items-center justify-between">
+<header class="border-b border-border bg-bg/80 backdrop-blur sticky top-0 z-20">
+  <div class="max-w-[1920px] mx-auto px-6 h-14 flex items-center justify-between">
     <div class="flex items-center gap-6">
       <div class="flex items-baseline gap-2">
-        <span class="display text-xl">Thabrew</span>
+        <span class="display text-xl text-paper" style="text-shadow:0 0 12px rgba(0,212,255,0.45);">Thabrew</span>
         <span class="label-cap">operator console · v2</span>
       </div>
       <nav class="flex gap-1 text-sm">
-        <a href="#today"     class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Overview</a>
-        <a href="#live-ops"  class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Ops</a>
-        <a href="#proposals" class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Proposals</a>
-        <a href="#equity"    class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Equity</a>
-        <a href="#research"  class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Research</a>
-        <a href="#events"    class="px-3 py-1.5 rounded-md hover:bg-surface2 text-text/90">Events</a>
+        <a href="#today"     class="px-3 py-1.5 rounded-md hover:bg-surface text-text/90">Overview</a>
+        <a href="#live-ops"  class="px-3 py-1.5 rounded-md hover:bg-surface text-text/90">Ops</a>
+        <a href="#proposals" class="px-3 py-1.5 rounded-md hover:bg-surface text-text/90">Proposals</a>
+        <a href="#equity"    class="px-3 py-1.5 rounded-md hover:bg-surface text-text/90">Equity</a>
+        <a href="#research"  class="px-3 py-1.5 rounded-md hover:bg-surface text-text/90">Research</a>
+        <a href="#events"    class="px-3 py-1.5 rounded-md hover:bg-surface text-text/90">Events</a>
       </nav>
     </div>
     <div class="flex items-center gap-4">
-      <span class="num text-xs text-muted">{{ now.strftime('%Y-%m-%d · %H:%M:%S') }} UTC</span>
+      <span class="num text-xs text-muted">{{ now | local('%Y-%m-%d · %H:%M:%S') }} <span class="text-dim">LK</span></span>
       <div class="toggle-wrap" role="group" aria-label="paper/live mode">
         <a href="?mode=paper" class="toggle-btn {% if mode == 'paper' %}toggle-active-paper{% else %}toggle-inactive{% endif %}">paper</a>
         <a href="?mode=live"  class="toggle-btn {% if mode == 'live'  %}toggle-active-live {% else %}toggle-inactive{% endif %}">live</a>
@@ -147,481 +274,467 @@ tailwind.config = {
   </div>
 </header>
 
-<div class="max-w-[1600px] mx-auto px-6 py-6 grid grid-cols-12 gap-6">
+{# ═══ STICKY TOP DOCK (System Pulse, 8 tiles) ═══ #}
+{% set dd_pct      = (account.drawdown_pct * 100)|abs %}
+{% set dd_cap_pct  = (account.drawdown_halt_threshold * 100)|abs %}
+{% set dd_width    = ((dd_pct / dd_cap_pct) * 100) if dd_cap_pct else 0 %}
+{% set day_pct     = (account.day_pnl_pct * 100) %}
+{% set day_loss    = (-day_pct) if day_pct < 0 else 0 %}
+{% set day_width   = ((day_loss / 25) * 100) if day_loss else 0 %}
+{% set llm_width   = ((account.llm_today_usd / 0.25) * 100) if account.llm_today_usd else 0 %}
+{% set x_width     = ((x_api_today_usd / x_api_budget_usd) * 100) if x_api_today_usd else 0 %}
 
-  {# ═══ LEFT RAIL · SYSTEM PULSE (mode-agnostic) ═══ #}
-  <aside class="col-span-12 lg:col-span-3 space-y-4 lg:sticky lg:top-20 lg:self-start">
-
-    <section class="panel p-4">
-      <div class="flex items-center justify-between mb-2">
+<div class="bg-bg/90 backdrop-blur sticky top-14 z-10 border-b border-border">
+  <div class="max-w-[1920px] mx-auto px-6 py-3">
+    <div class="dock">
+      <div class="dock-tile">
         <span class="label-cap">bot</span>
-        <span class="num text-xs text-muted">{{ detail.bot_status }}</span>
+        <div class="flex items-center gap-2 mt-1">
+          <span class="dot {% if detail.bot_status == 'running' %}bg-pos pulse{% elif detail.bot_status == 'not_started' %}bg-dim{% else %}bg-critical pulse{% endif %}" style="color:#7af0a5;"></span>
+          <span class="text-sm">{{ detail.bot_status|capitalize|replace('_', ' ') }}</span>
+        </div>
       </div>
-      <div class="flex items-center gap-2">
-        <span class="dot {% if detail.bot_status == 'running' %}bg-pos{% elif detail.bot_status == 'not_started' %}bg-dim{% else %}bg-critical{% endif %}"></span>
-        <span class="display text-lg">{{ detail.bot_status|capitalize|replace('_', ' ') }}</span>
-      </div>
-      {% if detail.last_activity_at %}
-      <p class="micro mt-1">last activity <span class="num text-text">{{ detail.last_activity_at.strftime('%H:%M:%S') }}</span> · {{ detail.last_activity_source or 'n/a' }}.</p>
-      {% else %}
-      <p class="micro mt-1">no activity recorded yet — cold boot.</p>
-      {% endif %}
-    </section>
-
-    <section class="panel p-4">
-      <div class="flex items-center justify-between mb-2">
+      <div class="dock-tile">
         <span class="label-cap">last scan</span>
-        <span class="num text-xs text-paper">CoinDesk</span>
+        {% if right_now.last_scan_at %}
+        <div class="num text-sm mt-1">{{ right_now.last_scan_at | local }}</div>
+        <div class="micro">polled {{ right_now.last_scan_items_polled }} · kept {{ right_now.last_scan_items_kept }}</div>
+        {% else %}
+        <div class="text-sm text-muted mt-1">awaiting</div>
+        {% endif %}
       </div>
-      {% if right_now.last_scan_at %}
-      <div class="num display text-2xl tracking-tight">{{ right_now.last_scan_at.strftime('%H:%M:%S') }}<span class="text-muted text-sm"> UTC</span></div>
-      <p class="micro mt-2">polled <span class="num text-text">{{ right_now.last_scan_items_polled }}</span> · kept <span class="num text-text">{{ right_now.last_scan_items_kept }}</span>.</p>
-      {% else %}
-      <div class="display text-base text-muted">no scans yet</div>
-      {% endif %}
-    </section>
-
-    <section class="panel p-4">
-      <div class="flex items-center justify-between mb-3">
-        <span class="label-cap">risk rails</span>
-        <span class="num text-xs text-pos">healthy</span>
+      <div class="dock-tile">
+        <span class="label-cap">daily loss</span>
+        <div class="num text-sm mt-1">{{ "%.2f"|format(day_pct) }}% / -25%</div>
+        <div class="mini-bar"><div style="width: {{ day_width|round(1) }}%"></div></div>
       </div>
-      {% set dd_pct      = (account.drawdown_pct * 100)|abs %}
-      {% set dd_cap_pct  = (account.drawdown_halt_threshold * 100)|abs %}
-      {% set dd_width    = ((dd_pct / dd_cap_pct) * 100) if dd_cap_pct else 0 %}
-      {% set day_pct     = (account.day_pnl_pct * 100) %}
-      {% set day_loss_pct = (-day_pct) if day_pct < 0 else 0 %}
-      {% set day_width   = ((day_loss_pct / 25) * 100) if day_loss_pct else 0 %}
-      {% set llm_width   = ((account.llm_today_usd / 0.25) * 100) if account.llm_today_usd else 0 %}
-      <div class="space-y-2.5 text-xs">
-        <div>
-          <div class="flex justify-between mb-1"><span>Daily loss</span><span class="num text-text">{{ "%.2f"|format(day_pct) }}% / -25%</span></div>
-          <div class="h-1 bg-surface2 rounded-full overflow-hidden"><div class="h-full bg-pos" style="width: {{ day_width|round(1) }}%"></div></div>
-        </div>
-        <div>
-          <div class="flex justify-between mb-1"><span>Drawdown</span><span class="num text-text">{{ "%.1f"|format(account.drawdown_pct * 100) }}% / {{ "%.0f"|format(account.drawdown_halt_threshold * 100) }}%</span></div>
-          <div class="h-1 bg-surface2 rounded-full overflow-hidden"><div class="h-full bg-pos" style="width: {{ dd_width|round(1) }}%"></div></div>
-        </div>
-        <div>
-          <div class="flex justify-between mb-1"><span>LLM today</span><span class="num text-text">${{ "%.4f"|format(account.llm_today_usd) }} / $0.25</span></div>
-          <div class="h-1 bg-surface2 rounded-full overflow-hidden"><div class="h-full bg-pos" style="width: {{ llm_width|round(1) }}%"></div></div>
-        </div>
+      <div class="dock-tile">
+        <span class="label-cap">drawdown</span>
+        <div class="num text-sm mt-1">{{ "%.1f"|format(account.drawdown_pct * 100) }}% / {{ "%.0f"|format(account.drawdown_halt_threshold * 100) }}%</div>
+        <div class="mini-bar"><div style="width: {{ dd_width|round(1) }}%"></div></div>
       </div>
-    </section>
-
-    <section class="panel p-4">
-      <div class="flex items-center justify-between mb-2">
+      <div class="dock-tile">
+        <span class="label-cap">LLM · today</span>
+        <div class="num text-sm mt-1">${{ "%.4f"|format(account.llm_today_usd) }} / $0.25</div>
+        <div class="mini-bar"><div style="width: {{ llm_width|round(1) }}%"></div></div>
+      </div>
+      <div class="dock-tile">
+        <span class="label-cap">X API · today</span>
+        <div class="num text-sm mt-1">${{ "%.2f"|format(x_api_today_usd) }} / ${{ "%.0f"|format(x_api_budget_usd) }}</div>
+        <div class="mini-bar"><div style="width: {{ x_width|round(1) }}%; background:#ffb84d; box-shadow:0 0 6px rgba(255,184,77,0.5);"></div></div>
+      </div>
+      <div class="dock-tile">
         <span class="label-cap">research · vps</span>
-        <span class="dot bg-dim"></span>
+        <div class="text-sm mt-1 text-muted">status pending</div>
+        <div class="micro">wires next iteration</div>
       </div>
-      <p class="micro">VPS-side status fetcher is the next-iteration commit.</p>
-    </section>
-
-    <section class="panel-raised p-4">
-      <span class="label-cap">your next action</span>
-      <div class="display text-base mt-1">
-        {% if detail.bot_status == 'running' %}No action needed.{% else %}Bot is {{ detail.bot_status|replace('_', ' ') }} — check logs.{% endif %}
+      <div class="dock-tile">
+        <span class="label-cap">your next action</span>
+        <div class="text-sm mt-1">
+          {% if detail.bot_status == 'running' %}<span class="text-pos">None needed</span>{% else %}<span class="text-neg">Check halt</span>{% endif %}
+        </div>
+        <div class="micro">autonomous on paper</div>
       </div>
-      <p class="micro mt-1">Bot is autonomous on paper. Telegram approval card on real catalysts (1–5/day expected).</p>
-    </section>
-  </aside>
-
-  {# ═══ MAIN CANVAS ═══ #}
-  <main class="col-span-12 lg:col-span-9 space-y-12">
-
-    {# ═══════════════════════ §0 JARVIS RADIAL HERO ═══════════════════════ #}
-    <section id="today" class="scroll-mt-20">
-      <header class="mb-5 flex items-end justify-between">
-        <div>
-          <h2 class="display text-2xl">Overview</h2>
-          <p class="micro mt-1">{% if mode == 'paper' %}Paper book — simulator on real prices, zero capital.{% else %}Live book — real capital, gated until Phase 9 unlock.{% endif %}</p>
-        </div>
-        <span class="num text-xs text-muted">{{ now.strftime('%A · %Y-%m-%d') }}</span>
-      </header>
-
-      {% set p9_pct      = (phase9.paper_trades_closed / phase9.paper_trades_required) if phase9.paper_trades_required else 0 %}
-      {% set ring_circ   = 754.0 %}{# 2 * pi * 120 #}
-      {% set ring_offset = ring_circ * (1 - p9_pct) %}
-
-      <article class="panel-raised p-6 lg:p-8">
-        <div class="jarvis-grid">
-
-          {# LEFT satellites #}
-          <div class="space-y-4">
-            <article class="jarvis-tile tile-l">
-              <span class="label-cap">today P&amp;L</span>
-              {% if mode == 'paper' %}
-              <div class="stat-big num {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</div>
-              <p class="micro">{% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.2f"|format(account.day_pnl_pct * 100) }}% on book</p>
-              {% else %}
-              <div class="stat-big num text-muted">$0.00</div>
-              <p class="micro">no live positions — phase 9 gate</p>
-              {% endif %}
-            </article>
-            <article class="jarvis-tile tile-l">
-              <span class="label-cap">open positions</span>
-              {% if mode == 'paper' %}
-              <div class="display text-2xl">{{ account.paper_position_count }}</div>
-              <p class="micro">paper · managed by bracket watcher</p>
-              {% else %}
-              <div class="display text-2xl text-muted">0</div>
-              <p class="micro">no live positions deployed</p>
-              {% endif %}
-            </article>
-            <article class="jarvis-tile tile-l">
-              <span class="label-cap">your next action</span>
-              <div class="display text-base">
-                {% if detail.bot_status == 'running' %}None needed.{% else %}Check halt status.{% endif %}
-              </div>
-              <p class="micro">bot is autonomous on paper · telegram-only intervention</p>
-            </article>
-          </div>
-
-          {# CENTER ring + central number #}
-          <div class="jarvis-ring-wrap">
-            <svg viewBox="0 0 280 280" aria-label="Phase 9 unlock progress">
-              <circle cx="140" cy="140" r="120" class="jarvis-ring-bg"
-                      stroke-width="3" fill="none"/>
-              <circle cx="140" cy="140" r="120"
-                      class="{% if mode == 'paper' %}jarvis-ring-paper{% else %}jarvis-ring-live{% endif %}"
-                      stroke-width="6" fill="none" stroke-linecap="round"
-                      stroke-dasharray="{{ ring_circ|round(1) }}"
-                      stroke-dashoffset="{{ ring_offset|round(1) }}"/>
-              {# Tick marks at quarter points — Jarvis grid feel #}
-              <g stroke="#34322c" stroke-width="1">
-                <line x1="140" y1="14"  x2="140" y2="22" />
-                <line x1="266" y1="140" x2="258" y2="140"/>
-                <line x1="140" y1="266" x2="140" y2="258"/>
-                <line x1="14"  y1="140" x2="22"  y2="140"/>
-              </g>
-            </svg>
-            <div class="jarvis-ring-center">
-              <span class="label-cap">{% if mode == 'paper' %}paper equity{% else %}live equity{% endif %}</span>
-              {% if mode == 'paper' %}
-              <div class="jarvis-equity mt-2">${{ "%.2f"|format(account.equity_usd) }}</div>
-              <div class="num text-sm mt-1 {% if account.equity_usd >= 1000 %}delta-pos{% else %}delta-neg{% endif %}">
-                {% if account.equity_usd >= 1000 %}+{% endif %}{{ "%.1f"|format(((account.equity_usd - 1000) / 1000) * 100) }}% · since $1,000 start
-              </div>
-              {% else %}
-              <div class="jarvis-equity mt-2 text-muted">$0.00</div>
-              <div class="num text-sm mt-1 text-muted">gated · phase 9</div>
-              {% endif %}
-              <div class="mt-4 pt-3 border-t hairline w-3/4 text-center">
-                <span class="label-cap block">phase 9 unlock</span>
-                <span class="num text-text">{{ phase9.paper_trades_closed }} / {{ phase9.paper_trades_required }} trades</span>
-                <span class="text-dim text-xs"> ({{ (p9_pct * 100)|round(0)|int }}%)</span>
-              </div>
-            </div>
-          </div>
-
-          {# RIGHT satellites #}
-          <div class="space-y-4">
-            <article class="jarvis-tile tile-r">
-              <span class="label-cap">at risk if stops fire</span>
-              {% if mode == 'paper' %}
-              <div class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</div>
-              <p class="micro">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of equity · {{ risk.position_count }} open</p>
-              {% else %}
-              <div class="stat-big num text-muted">$0.00</div>
-              <p class="micro">no live positions</p>
-              {% endif %}
-            </article>
-            <article class="jarvis-tile tile-r">
-              <span class="label-cap">next scan</span>
-              {% if right_now.last_scan_at %}
-              <div class="num display text-2xl">{{ right_now.last_scan_at.strftime('%H:%M:%S') }}</div>
-              <p class="micro">last · interval 5 min</p>
-              {% else %}
-              <div class="display text-base text-muted">awaiting first scan</div>
-              <p class="micro">scanner starts on next tick</p>
-              {% endif %}
-            </article>
-            <article class="jarvis-tile tile-r">
-              <span class="label-cap">{{ ekpi.window_label }} return</span>
-              {% if mode == 'paper' %}
-              <div class="stat-big num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</div>
-              <p class="micro">{{ ekpi.trade_count }} closed · sharpe {{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</p>
-              {% else %}
-              <div class="stat-big num text-muted">—</div>
-              <p class="micro">awaiting live trades</p>
-              {% endif %}
-            </article>
-          </div>
-        </div>
-
-        <p class="micro mt-6 text-center max-w-3xl mx-auto">
-          {% if mode == 'paper' %}
-          Center ring tracks Phase-9 unlock — fills as paper trades close and EV holds positive. When it completes, you can flip the toggle above to <span class="text-live">LIVE</span> and the bot will deploy real capital.
-          {% else %}
-          You are viewing the <span class="text-live">LIVE</span> world. No real money is deployed — the dispatcher refuses live orders until the Phase-9 gate (center ring) clears. Flip back to <span class="text-paper">PAPER</span> to see what the bot is doing today.
-          {% endif %}
-        </p>
-      </article>
-    </section>
-
-    {# ═══════════════════════ §1 OPS ═══════════════════════ #}
-    <section id="live-ops" class="scroll-mt-20">
-      <header class="mb-5">
-        <h2 class="display text-2xl">Ops · {{ mode }}</h2>
-      </header>
-
-      {% if mode == 'paper' %}
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <article class="panel p-5">
-          <div class="flex items-start justify-between mb-3">
-            <div>
-              <span class="label-cap">right now</span>
-              <div class="display text-lg mt-1">
-                {% if account.paper_position_count > 0 %}Watching open paper position{{ '' if account.paper_position_count == 1 else 's' }} against stops.
-                {% else %}Idle — no open positions. Scanning every 5 min.{% endif %}
-              </div>
-            </div>
-          </div>
-          <div class="grid grid-cols-3 gap-3 text-xs">
-            <div class="panel-raised p-3"><span class="label-cap block">items polled</span><span class="num display text-xl">{{ right_now.last_scan_items_polled }}</span><span class="micro block">last scan</span></div>
-            <div class="panel-raised p-3"><span class="label-cap block">filter kept</span><span class="num display text-xl">{{ right_now.last_scan_items_kept }}</span><span class="micro block">passed pre-filter</span></div>
-            <div class="panel-raised p-3"><span class="label-cap block">LLM cost</span><span class="num display text-xl">${{ "%.4f"|format(right_now.last_llm_cost_usd) }}</span><span class="micro block">last call</span></div>
-          </div>
-        </article>
-
-        <article class="panel p-5">
-          <span class="label-cap">what's at risk right now</span>
-          <div class="grid grid-cols-2 gap-4 mt-2">
-            <div>
-              <span class="label-cap block">if every stop fires</span>
-              <span class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
-              <p class="micro mt-1">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of paper equity</p>
-            </div>
-            <div>
-              <span class="label-cap block">if every TP fires</span>
-              <span class="stat-big num delta-pos">+${{ "%.2f"|format(risk.best_case_usd) }}</span>
-              <p class="micro mt-1">best-case outcome today</p>
-            </div>
-          </div>
-        </article>
-      </div>
-
-      <article class="panel p-5 mt-5">
-        <div class="flex items-center justify-between mb-3">
-          <span class="label-cap">what claude thought · recent</span>
-          <span class="num text-xs text-muted">last {{ risk_rejected|length }}</span>
-        </div>
-        {% if risk_rejected %}
-        <div class="divide-y hairline">
-          {% for r in risk_rejected[:5] %}
-          <div class="py-3 first:pt-0 last:pb-0">
-            <div class="flex items-center justify-between text-xs mb-1">
-              <span class="text-muted">{{ r.created_at.strftime('%m-%d %H:%M UTC') }} · {{ r.symbol }}</span>
-              <span class="pill pill-paper text-[10px]">conf {{ "%.2f"|format(r.confidence) }}</span>
-            </div>
-            <div class="text-sm">{{ r.thesis or r.catalyst or '(no reasoning recorded)' }}</div>
-            <div class="text-xs text-muted mt-1">→ <span class="font-mono">{{ r.reason_code }}</span></div>
-          </div>
-          {% endfor %}
-        </div>
-        {% else %}
-        <p class="micro">No LLM proposals in the last 7 days.</p>
-        {% endif %}
-      </article>
-
-      <article class="panel p-0 overflow-hidden mt-5">
-        <div class="flex items-center justify-between p-5 pb-3">
-          <span class="label-cap">open paper positions · {{ positions|length }}</span>
-        </div>
-        {% if positions %}
-        <table class="w-full text-xs">
-          <thead class="text-muted">
-            <tr class="border-y hairline">
-              <th class="text-left  px-5 py-2 font-medium">venue · symbol</th>
-              <th class="text-left  px-2 py-2 font-medium">side</th>
-              <th class="text-right px-2 py-2 font-medium">qty</th>
-              <th class="text-right px-2 py-2 font-medium">entry</th>
-              <th class="text-right px-2 py-2 font-medium">mark</th>
-              <th class="text-right px-2 py-2 font-medium">u-PnL</th>
-              <th class="text-right px-5 py-2 font-medium">stop / TP</th>
-            </tr>
-          </thead>
-          <tbody class="num">
-            {% for p in positions %}
-            <tr class="border-b hairline">
-              <td class="px-5 py-3"><span class="text-text">{{ p.venue }} · {{ p.symbol }}</span></td>
-              <td class="px-2 py-3"><span class="{% if p.side == 'long' %}text-pos{% else %}text-neg{% endif %}">{{ p.side|upper }}</span></td>
-              <td class="text-right px-2 py-3">{{ "%.6f"|format(p.quantity) }}</td>
-              <td class="text-right px-2 py-3">${{ "%.2f"|format(p.entry_price) }}</td>
-              <td class="text-right px-2 py-3">{% if p.current_mark %}${{ "%.2f"|format(p.current_mark) }}{% else %}—{% endif %}</td>
-              <td class="text-right px-2 py-3 {% if p.unrealized_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if p.unrealized_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(p.unrealized_pnl_usd) }}</td>
-              <td class="text-right px-5 py-3"><span class="text-neg">${{ "%.2f"|format(p.stop_price) }}</span> / <span class="text-pos">${{ "%.2f"|format(p.tp_price) }}</span></td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        {% else %}
-        <p class="px-5 pb-5 text-sm text-muted">No open positions.</p>
-        {% endif %}
-      </article>
-
-      {% else %}
-      {# LIVE mode — gated #}
-      <article class="panel p-7">
-        <span class="pill pill-gated mb-3">phase 9 gate</span>
-        <div class="display text-2xl mb-2">No live operations.</div>
-        <p class="text-sm text-muted leading-relaxed max-w-prose">
-          The bot is running, scanning, and producing proposals. The dispatcher refuses to route any proposal to a live venue until the Phase-9 gate clears (see the central ring above). Flip back to PAPER to see what the bot is doing now.
-        </p>
-      </article>
-      {% endif %}
-    </section>
-
-    {# ═══════════════════════ §2 PROPOSALS & TRADES ═══════════════════════ #}
-    <section id="proposals" class="scroll-mt-20">
-      <header class="mb-5">
-        <h2 class="display text-2xl">Proposals &amp; trades · {{ mode }}</h2>
-      </header>
-
-      {% if mode == 'paper' %}
-      <div class="panel p-5">
-        <div class="grid grid-cols-4 gap-3">
-          <div><span class="label-cap block">proposals · 7d</span><span class="num display text-xl">{{ kpi.proposals_total }}</span></div>
-          <div><span class="label-cap block">surfaced</span><span class="num display text-xl">{{ funnel.surfaced }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.surfaced_pct * 100) }}%)</span></span></div>
-          <div><span class="label-cap block">approved</span><span class="num display text-xl">{{ funnel.approved }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.approved_pct * 100) }}%)</span></span></div>
-          <div><span class="label-cap block">executed</span><span class="num display text-xl">{{ funnel.executed }}</span></div>
-          <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(kpi.win_rate * 100) }}%</span></div>
-          <div><span class="label-cap block">avg conf</span><span class="num display text-xl">{{ "%.2f"|format(kpi.avg_confidence) }}</span></div>
-          <div><span class="label-cap block">realized 7d</span><span class="num display text-xl {% if kpi.realized_today_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if kpi.realized_today_usd >= 0 %}+{% endif %}${{ "%.2f"|format(kpi.realized_today_usd) }}</span></div>
-          <div><span class="label-cap block">drawdown</span><span class="num display text-xl text-neg">{{ "%.1f"|format(account.drawdown_pct * 100) }}%</span></div>
-        </div>
-      </div>
-
-      <article class="panel p-5 mt-5">
-        <div class="flex items-center justify-between mb-3"><span class="label-cap">funnel · where signals died</span><span class="num text-xs text-muted">{{ funnel.window_label }}</span></div>
-        <div class="grid grid-cols-5 gap-0">
-          <div class="px-3 py-2 text-center"><div class="num display text-xl">{{ funnel.llm_emitted }}</div><div class="micro">LLM emitted</div></div>
-          <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.surfaced }}</div><div class="micro">surfaced</div></div>
-          <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.approved }}</div><div class="micro">approved</div></div>
-          <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.executed }}</div><div class="micro">executed</div></div>
-          <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.closed }}</div><div class="micro">closed</div></div>
-        </div>
-      </article>
-
-      <article class="panel p-5 mt-5">
-        <div class="flex items-center justify-between mb-3"><span class="label-cap">risk rejection reasons</span><span class="num text-xs text-muted">{{ reasons|sum(attribute='count') }} total</span></div>
-        {% if reasons %}
-        <ul class="text-sm space-y-1.5">
-          {% for r in reasons %}
-          <li class="flex justify-between"><span><span class="num text-neg">●</span> <span class="font-mono">{{ r.reason_code }}</span></span><span class="num text-muted">{{ r.count }}</span></li>
-          {% endfor %}
-        </ul>
-        {% else %}
-        <p class="text-sm text-muted">No risk rejections in this window.</p>
-        {% endif %}
-      </article>
-
-      {% else %}
-      <article class="panel p-7">
-        <span class="pill pill-gated mb-3">phase 9 gate</span>
-        <div class="display text-xl mb-2">No live proposals routed yet.</div>
-        <p class="text-sm text-muted leading-relaxed">Same scanner, same proposals; the dispatcher refuses to route them to a live venue until the gate clears.</p>
-      </article>
-      {% endif %}
-    </section>
-
-    {# ═══════════════════════ §3 EQUITY & ATTRIBUTION ═══════════════════════ #}
-    <section id="equity" class="scroll-mt-20">
-      <header class="mb-5">
-        <h2 class="display text-2xl">Equity &amp; attribution · {{ mode }}</h2>
-      </header>
-
-      {% if mode == 'paper' %}
-      <article class="panel-raised p-5 mb-5">
-        <p class="text-base leading-relaxed">
-          Over {{ ekpi.window_label }} the paper book returned
-          <span class="num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span>
-          over <span class="num text-text">{{ ekpi.trade_count }}</span> closed trades.
-          {% if ekpi.sharpe %}Sharpe (ann.) <span class="num text-text">{{ "%.2f"|format(ekpi.sharpe) }}</span>;{% endif %}
-          max drawdown <span class="num text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span>.
-          {% if ekpi.trade_count < 30 %}Sample is small — treat numbers as suggestive, not proof.{% endif %}
-        </p>
-      </article>
-
-      <div class="panel p-5 mb-5">
-        <div class="grid grid-cols-4 gap-3">
-          <div><span class="label-cap block">total return</span><span class="num display text-xl {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span></div>
-          <div><span class="label-cap block">sharpe</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</span></div>
-          <div><span class="label-cap block">profit factor</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.profit_factor) if ekpi.profit_factor else "—" }}</span></div>
-          <div><span class="label-cap block">max DD</span><span class="num display text-xl text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span></div>
-          <div><span class="label-cap block">trades</span><span class="num display text-xl">{{ ekpi.trade_count }}</span></div>
-          <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(ekpi.win_rate * 100) }}%</span></div>
-          <div><span class="label-cap block">avg win</span><span class="num display text-xl delta-pos">+${{ "%.2f"|format(ekpi.avg_win_usd) }}</span></div>
-          <div><span class="label-cap block">avg loss</span><span class="num display text-xl delta-neg">-${{ "%.2f"|format(ekpi.avg_loss_usd) }}</span></div>
-        </div>
-      </div>
-
-      <div class="panel p-5">
-        <span class="label-cap block mb-3">paper equity · 30d</span>
-        {% if curve_data %}
-        <div id="equity-curve" class="h-72"></div>
-        {% else %}
-        <div class="text-sm text-muted py-10 text-center italic">No equity snapshots in 30d window yet.</div>
-        {% endif %}
-        <p class="micro mt-3">BTC-HODL benchmark overlay wires in next iteration.</p>
-      </div>
-
-      {% else %}
-      <article class="panel p-7">
-        <span class="pill pill-gated mb-3">phase 9 gate</span>
-        <div class="display text-xl mb-2">No live equity history.</div>
-        <p class="text-sm text-muted leading-relaxed">EquitySnapshot.paper schema migration lets the live curve coexist from day one of unlock.</p>
-      </article>
-      {% endif %}
-    </section>
-
-    {# ═══════════════════════ §4 RESEARCH ═══════════════════════ #}
-    <section id="research" class="scroll-mt-20">
-      <header class="mb-5">
-        <h2 class="display text-2xl">Research collectors · VPS</h2>
-        <p class="text-sm text-muted mt-1 max-w-2xl">VPS-side status fetcher is the next-iteration commit. Until then this section renders the runbook reference instead of live data.</p>
-      </header>
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <article class="panel p-5">
-          <span class="label-cap">Track A · structural-arb recorder</span>
-          <h3 class="display text-lg mt-1">Polymarket negative-spread hunt</h3>
-          <p class="text-sm text-muted mt-2">Running on the DigitalOcean droplet as <span class="font-mono">thabrew-track-a.service</span>.</p>
-        </article>
-        <article class="panel p-5">
-          <span class="label-cap">Track B · whale trade ingester</span>
-          <h3 class="display text-lg mt-1">Persistence-test data acquisition</h3>
-          <p class="text-sm text-muted mt-2">Daily systemd timer. Acquisition only — analysis is the frozen pre-registered plan.</p>
-        </article>
-      </div>
-    </section>
-
-    {# ═══════════════════════ §5 EVENT LOG ═══════════════════════ #}
-    <section id="events" class="scroll-mt-20">
-      <header class="mb-5">
-        <h2 class="display text-2xl">Events · last {{ events|length }}</h2>
-      </header>
-      <article class="panel p-0 overflow-hidden">
-        {% if events %}
-        <ol class="divide-y hairline text-sm">
-          {% for e in events %}
-          <li class="px-5 py-3 flex gap-4">
-            <span class="num text-xs text-muted w-28 shrink-0">{{ e.ts.strftime('%m-%d %H:%M') }}</span>
-            <span class="text-text"><span class="{% if e.severity == 'error' %}text-neg{% elif e.severity == 'warn' %}text-live{% else %}text-paper{% endif %}">·</span> {{ e.message }}</span>
-          </li>
-          {% endfor %}
-        </ol>
-        {% else %}
-        <p class="px-5 py-6 text-sm text-muted">No events recorded yet.</p>
-        {% endif %}
-      </article>
-    </section>
-  </main>
+    </div>
+  </div>
 </div>
 
-<footer class="max-w-[1600px] mx-auto px-6 py-10 border-t hairline text-xs text-muted">
+{# ═══ MAIN CANVAS — full width ═══ #}
+<main class="max-w-[1920px] mx-auto px-6 py-8 space-y-12">
+
+  {# ═══════════════════════ §0 JARVIS RADIAL HERO ═══════════════════════ #}
+  <section id="today" class="scroll-mt-32">
+    <header class="mb-5 flex items-end justify-between">
+      <div>
+        <h2 class="display text-3xl" style="text-shadow:0 0 16px rgba(0,212,255,0.25);">Overview</h2>
+        <p class="micro mt-1">{% if mode == 'paper' %}Paper book — simulator on real prices, zero capital.{% else %}Live book — real capital, gated until Phase 9 unlock.{% endif %}</p>
+      </div>
+      <span class="num text-xs text-muted">{{ now | local('%A · %Y-%m-%d') }}</span>
+    </header>
+
+    {% set p9_pct      = (phase9.paper_trades_closed / phase9.paper_trades_required) if phase9.paper_trades_required else 0 %}
+    {% set ring_circ   = 754.0 %}
+    {% set ring_offset = ring_circ * (1 - p9_pct) %}
+
+    <article class="panel-raised bracket {% if mode == 'live' %}bracket-live glow-live{% else %}glow-paper{% endif %} p-6 lg:p-10">
+      <div class="jarvis-grid">
+
+        {# LEFT satellites #}
+        <div class="space-y-4">
+          <article class="jarvis-tile tile-l">
+            <span class="label-cap">today P&amp;L</span>
+            {% if mode == 'paper' %}
+            <div class="stat-big num {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</div>
+            <p class="micro">{% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.2f"|format(account.day_pnl_pct * 100) }}% on book</p>
+            {% else %}
+            <div class="stat-big num text-muted">$0.00</div>
+            <p class="micro">no live positions — phase 9 gate</p>
+            {% endif %}
+          </article>
+          <article class="jarvis-tile tile-l">
+            <span class="label-cap">open positions</span>
+            {% if mode == 'paper' %}
+            <div class="display text-2xl">{{ account.paper_position_count }}</div>
+            <p class="micro">paper · managed by bracket watcher</p>
+            {% else %}
+            <div class="display text-2xl text-muted">0</div>
+            <p class="micro">no live positions deployed</p>
+            {% endif %}
+          </article>
+          <article class="jarvis-tile tile-l">
+            <span class="label-cap">your next action</span>
+            <div class="display text-base">
+              {% if detail.bot_status == 'running' %}<span class="text-pos">None needed.</span>{% else %}Check halt status.{% endif %}
+            </div>
+            <p class="micro">bot is autonomous on paper · telegram-only intervention</p>
+          </article>
+        </div>
+
+        {# CENTER ring #}
+        <div class="jarvis-ring-wrap">
+          <svg viewBox="0 0 280 280" aria-label="Phase 9 unlock progress">
+            <circle cx="140" cy="140" r="120" class="jarvis-ring-bg" stroke-width="2" fill="none"/>
+            <circle cx="140" cy="140" r="120"
+                    class="{% if mode == 'paper' %}jarvis-ring-paper{% else %}jarvis-ring-live{% endif %}"
+                    stroke-width="6" fill="none" stroke-linecap="round"
+                    stroke-dasharray="{{ ring_circ|round(1) }}"
+                    stroke-dashoffset="{{ ring_offset|round(1) }}"/>
+            {# Tick marks at quarter points — Jarvis grid feel #}
+            <g stroke="rgba(0,212,255,0.4)" stroke-width="1">
+              <line x1="140" y1="6"   x2="140" y2="22" />
+              <line x1="274" y1="140" x2="258" y2="140"/>
+              <line x1="140" y1="274" x2="140" y2="258"/>
+              <line x1="6"   y1="140" x2="22"  y2="140"/>
+            </g>
+            {# Outer trace — extra geometric chrome #}
+            <circle cx="140" cy="140" r="132" fill="none" stroke="rgba(0,212,255,0.15)" stroke-width="0.5"/>
+            <circle cx="140" cy="140" r="108" fill="none" stroke="rgba(0,212,255,0.08)" stroke-width="0.5"/>
+          </svg>
+          <div class="jarvis-ring-center">
+            <span class="label-cap">{% if mode == 'paper' %}paper equity{% else %}live equity{% endif %}</span>
+            {% if mode == 'paper' %}
+            <div class="jarvis-equity mt-2 text-paper">${{ "%.2f"|format(account.equity_usd) }}</div>
+            <div class="num text-sm mt-2 {% if account.equity_usd >= 1000 %}delta-pos{% else %}delta-neg{% endif %}">
+              {% if account.equity_usd >= 1000 %}+{% endif %}{{ "%.1f"|format(((account.equity_usd - 1000) / 1000) * 100) }}% · since $1,000 start
+            </div>
+            {% else %}
+            <div class="jarvis-equity live-glow mt-2 text-live">$0.00</div>
+            <div class="num text-sm mt-2 text-muted">gated · phase 9</div>
+            {% endif %}
+            <div class="mt-5 pt-3 border-t hairline w-3/4 text-center">
+              <span class="label-cap block">phase 9 unlock</span>
+              <span class="num text-text">{{ phase9.paper_trades_closed }} / {{ phase9.paper_trades_required }}</span>
+              <span class="text-dim text-xs"> · {{ (p9_pct * 100)|round(0)|int }}%</span>
+            </div>
+          </div>
+        </div>
+
+        {# RIGHT satellites #}
+        <div class="space-y-4">
+          <article class="jarvis-tile tile-r">
+            <span class="label-cap">at risk if stops fire</span>
+            {% if mode == 'paper' %}
+            <div class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</div>
+            <p class="micro">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of equity · {{ risk.position_count }} open</p>
+            {% else %}
+            <div class="stat-big num text-muted">$0.00</div>
+            <p class="micro">no live positions</p>
+            {% endif %}
+          </article>
+          <article class="jarvis-tile tile-r">
+            <span class="label-cap">next scan</span>
+            {% if right_now.last_scan_at %}
+            <div class="num display text-2xl">{{ right_now.last_scan_at | local }}</div>
+            <p class="micro">last · interval 5 min</p>
+            {% else %}
+            <div class="display text-base text-muted">awaiting first scan</div>
+            <p class="micro">scanner starts on next tick</p>
+            {% endif %}
+          </article>
+          <article class="jarvis-tile tile-r">
+            <span class="label-cap">{{ ekpi.window_label }} return</span>
+            {% if mode == 'paper' %}
+            <div class="stat-big num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</div>
+            <p class="micro">{{ ekpi.trade_count }} closed · sharpe {{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</p>
+            {% else %}
+            <div class="stat-big num text-muted">—</div>
+            <p class="micro">awaiting live trades</p>
+            {% endif %}
+          </article>
+        </div>
+      </div>
+
+      <p class="micro mt-8 text-center max-w-3xl mx-auto">
+        {% if mode == 'paper' %}
+        Center ring tracks Phase-9 unlock — fills as paper trades close and EV holds positive. When it completes, you can flip the toggle to <span class="text-live">LIVE</span> and the bot will deploy real capital.
+        {% else %}
+        You are viewing the <span class="text-live">LIVE</span> world. No real money is deployed — the dispatcher refuses live orders until the Phase-9 gate (center ring) clears. Flip back to <span class="text-paper">PAPER</span> to see what the bot is doing today.
+        {% endif %}
+      </p>
+    </article>
+  </section>
+
+  {# ═══════════════════════ §1 OPS ═══════════════════════ #}
+  <section id="live-ops" class="scroll-mt-32">
+    <header class="mb-5">
+      <h2 class="display text-2xl">Operations · {{ mode }}</h2>
+    </header>
+
+    {% if mode == 'paper' %}
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+      <article class="panel p-5">
+        <div class="flex items-start justify-between mb-3">
+          <div>
+            <span class="label-cap">right now</span>
+            <div class="display text-lg mt-1">
+              {% if account.paper_position_count > 0 %}Watching open paper position{{ '' if account.paper_position_count == 1 else 's' }} against stops.
+              {% else %}Idle — no open positions. Scanning every 5 min.{% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3 text-xs">
+          <div class="panel p-3"><span class="label-cap block">items polled</span><span class="num display text-xl">{{ right_now.last_scan_items_polled }}</span><span class="micro block">last scan</span></div>
+          <div class="panel p-3"><span class="label-cap block">filter kept</span><span class="num display text-xl">{{ right_now.last_scan_items_kept }}</span><span class="micro block">passed pre-filter</span></div>
+          <div class="panel p-3"><span class="label-cap block">LLM cost</span><span class="num display text-xl">${{ "%.4f"|format(right_now.last_llm_cost_usd) }}</span><span class="micro block">last call</span></div>
+        </div>
+      </article>
+
+      <article class="panel p-5">
+        <span class="label-cap">what's at risk right now</span>
+        <div class="grid grid-cols-2 gap-4 mt-2">
+          <div>
+            <span class="label-cap block">if every stop fires</span>
+            <span class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
+            <p class="micro mt-1">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of paper equity</p>
+          </div>
+          <div>
+            <span class="label-cap block">if every TP fires</span>
+            <span class="stat-big num delta-pos">+${{ "%.2f"|format(risk.best_case_usd) }}</span>
+            <p class="micro mt-1">best-case outcome today</p>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <article class="panel p-5 mt-5">
+      <div class="flex items-center justify-between mb-3">
+        <span class="label-cap">what claude thought · recent</span>
+        <span class="num text-xs text-muted">last {{ risk_rejected|length }}</span>
+      </div>
+      {% if risk_rejected %}
+      <div class="divide-y hairline">
+        {% for r in risk_rejected[:5] %}
+        <div class="py-3 first:pt-0 last:pb-0">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="text-muted">{{ r.created_at | local('%m-%d %H:%M') }} · {{ r.symbol }}</span>
+            <span class="pill pill-paper text-[10px]">conf {{ "%.2f"|format(r.confidence) }}</span>
+          </div>
+          <div class="text-sm">{{ r.thesis or r.catalyst or '(no reasoning recorded)' }}</div>
+          <div class="text-xs text-muted mt-1">→ <span class="font-mono">{{ r.reason_code }}</span></div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="micro">No LLM proposals in the last 7 days.</p>
+      {% endif %}
+    </article>
+
+    <article class="panel p-0 overflow-hidden mt-5">
+      <div class="flex items-center justify-between p-5 pb-3">
+        <span class="label-cap">open paper positions · {{ positions|length }}</span>
+      </div>
+      {% if positions %}
+      <table class="w-full text-xs">
+        <thead class="text-muted">
+          <tr class="border-y hairline">
+            <th class="text-left  px-5 py-2 font-medium">venue · symbol</th>
+            <th class="text-left  px-2 py-2 font-medium">side</th>
+            <th class="text-right px-2 py-2 font-medium">qty</th>
+            <th class="text-right px-2 py-2 font-medium">entry</th>
+            <th class="text-right px-2 py-2 font-medium">mark</th>
+            <th class="text-right px-2 py-2 font-medium">u-PnL</th>
+            <th class="text-right px-5 py-2 font-medium">stop / TP</th>
+          </tr>
+        </thead>
+        <tbody class="num">
+          {% for p in positions %}
+          <tr class="border-b hairline">
+            <td class="px-5 py-3"><span class="text-text">{{ p.venue }} · {{ p.symbol }}</span></td>
+            <td class="px-2 py-3"><span class="{% if p.side == 'long' %}text-pos{% else %}text-neg{% endif %}">{{ p.side|upper }}</span></td>
+            <td class="text-right px-2 py-3">{{ "%.6f"|format(p.quantity) }}</td>
+            <td class="text-right px-2 py-3">${{ "%.2f"|format(p.entry_price) }}</td>
+            <td class="text-right px-2 py-3">{% if p.current_mark %}${{ "%.2f"|format(p.current_mark) }}{% else %}—{% endif %}</td>
+            <td class="text-right px-2 py-3 {% if p.unrealized_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if p.unrealized_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(p.unrealized_pnl_usd) }}</td>
+            <td class="text-right px-5 py-3"><span class="text-neg">${{ "%.2f"|format(p.stop_price) }}</span> / <span class="text-pos">${{ "%.2f"|format(p.tp_price) }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="px-5 pb-5 text-sm text-muted">No open positions.</p>
+      {% endif %}
+    </article>
+
+    {% else %}
+    <article class="panel glow-live bracket bracket-live p-7">
+      <span class="pill pill-gated mb-3">phase 9 gate</span>
+      <div class="display text-2xl mb-2">No live operations.</div>
+      <p class="text-sm text-muted leading-relaxed max-w-prose">
+        The bot is running, scanning, and producing proposals. The dispatcher refuses to route any proposal to a live venue until the Phase-9 gate clears (see the central ring above). Flip back to PAPER to see what the bot is doing now.
+      </p>
+    </article>
+    {% endif %}
+  </section>
+
+  {# ═══════════════════════ §2 PROPOSALS & TRADES ═══════════════════════ #}
+  <section id="proposals" class="scroll-mt-32">
+    <header class="mb-5">
+      <h2 class="display text-2xl">Proposals &amp; trades · {{ mode }}</h2>
+    </header>
+
+    {% if mode == 'paper' %}
+    <div class="panel p-5">
+      <div class="grid grid-cols-4 gap-3">
+        <div><span class="label-cap block">proposals · 7d</span><span class="num display text-xl">{{ kpi.proposals_total }}</span></div>
+        <div><span class="label-cap block">surfaced</span><span class="num display text-xl">{{ funnel.surfaced }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.surfaced_pct * 100) }}%)</span></span></div>
+        <div><span class="label-cap block">approved</span><span class="num display text-xl">{{ funnel.approved }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.approved_pct * 100) }}%)</span></span></div>
+        <div><span class="label-cap block">executed</span><span class="num display text-xl">{{ funnel.executed }}</span></div>
+        <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(kpi.win_rate * 100) }}%</span></div>
+        <div><span class="label-cap block">avg conf</span><span class="num display text-xl">{{ "%.2f"|format(kpi.avg_confidence) }}</span></div>
+        <div><span class="label-cap block">realized 7d</span><span class="num display text-xl {% if kpi.realized_today_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if kpi.realized_today_usd >= 0 %}+{% endif %}${{ "%.2f"|format(kpi.realized_today_usd) }}</span></div>
+        <div><span class="label-cap block">drawdown</span><span class="num display text-xl text-neg">{{ "%.1f"|format(account.drawdown_pct * 100) }}%</span></div>
+      </div>
+    </div>
+
+    <article class="panel p-5 mt-5">
+      <div class="flex items-center justify-between mb-3"><span class="label-cap">funnel · where signals died</span><span class="num text-xs text-muted">{{ funnel.window_label }}</span></div>
+      <div class="grid grid-cols-5 gap-0">
+        <div class="px-3 py-2 text-center"><div class="num display text-xl">{{ funnel.llm_emitted }}</div><div class="micro">LLM emitted</div></div>
+        <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.surfaced }}</div><div class="micro">surfaced</div></div>
+        <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.approved }}</div><div class="micro">approved</div></div>
+        <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.executed }}</div><div class="micro">executed</div></div>
+        <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.closed }}</div><div class="micro">closed</div></div>
+      </div>
+    </article>
+
+    <article class="panel p-5 mt-5">
+      <div class="flex items-center justify-between mb-3"><span class="label-cap">risk rejection reasons</span><span class="num text-xs text-muted">{{ reasons|sum(attribute='count') }} total</span></div>
+      {% if reasons %}
+      <ul class="text-sm space-y-1.5">
+        {% for r in reasons %}
+        <li class="flex justify-between"><span><span class="num text-neg">●</span> <span class="font-mono">{{ r.reason_code }}</span></span><span class="num text-muted">{{ r.count }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-sm text-muted">No risk rejections in this window.</p>
+      {% endif %}
+    </article>
+
+    {% else %}
+    <article class="panel glow-live bracket bracket-live p-7">
+      <span class="pill pill-gated mb-3">phase 9 gate</span>
+      <div class="display text-xl mb-2">No live proposals routed yet.</div>
+      <p class="text-sm text-muted leading-relaxed">Same scanner, same proposals; the dispatcher refuses to route them to a live venue until the gate clears.</p>
+    </article>
+    {% endif %}
+  </section>
+
+  {# ═══════════════════════ §3 EQUITY & ATTRIBUTION ═══════════════════════ #}
+  <section id="equity" class="scroll-mt-32">
+    <header class="mb-5">
+      <h2 class="display text-2xl">Equity &amp; attribution · {{ mode }}</h2>
+    </header>
+
+    {% if mode == 'paper' %}
+    <article class="panel-raised glow-paper p-5 mb-5">
+      <p class="text-base leading-relaxed">
+        Over {{ ekpi.window_label }} the paper book returned
+        <span class="num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span>
+        over <span class="num text-text">{{ ekpi.trade_count }}</span> closed trades.
+        {% if ekpi.sharpe %}Sharpe (ann.) <span class="num text-text">{{ "%.2f"|format(ekpi.sharpe) }}</span>;{% endif %}
+        max drawdown <span class="num text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span>.
+        {% if ekpi.trade_count < 30 %}Sample is small — treat numbers as suggestive, not proof.{% endif %}
+      </p>
+    </article>
+
+    <div class="panel p-5 mb-5">
+      <div class="grid grid-cols-4 gap-3">
+        <div><span class="label-cap block">total return</span><span class="num display text-xl {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span></div>
+        <div><span class="label-cap block">sharpe</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</span></div>
+        <div><span class="label-cap block">profit factor</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.profit_factor) if ekpi.profit_factor else "—" }}</span></div>
+        <div><span class="label-cap block">max DD</span><span class="num display text-xl text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span></div>
+        <div><span class="label-cap block">trades</span><span class="num display text-xl">{{ ekpi.trade_count }}</span></div>
+        <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(ekpi.win_rate * 100) }}%</span></div>
+        <div><span class="label-cap block">avg win</span><span class="num display text-xl delta-pos">+${{ "%.2f"|format(ekpi.avg_win_usd) }}</span></div>
+        <div><span class="label-cap block">avg loss</span><span class="num display text-xl delta-neg">-${{ "%.2f"|format(ekpi.avg_loss_usd) }}</span></div>
+      </div>
+    </div>
+
+    <div class="panel p-5">
+      <span class="label-cap block mb-3">paper equity · 30d</span>
+      {% if curve_data %}
+      <div id="equity-curve" class="h-72"></div>
+      {% else %}
+      <div class="text-sm text-muted py-10 text-center italic">No equity snapshots in 30d window yet.</div>
+      {% endif %}
+      <p class="micro mt-3">BTC-HODL benchmark overlay wires in next iteration.</p>
+    </div>
+
+    {% else %}
+    <article class="panel glow-live bracket bracket-live p-7">
+      <span class="pill pill-gated mb-3">phase 9 gate</span>
+      <div class="display text-xl mb-2">No live equity history.</div>
+      <p class="text-sm text-muted leading-relaxed">EquitySnapshot.paper schema migration lets the live curve coexist from day one of unlock.</p>
+    </article>
+    {% endif %}
+  </section>
+
+  {# ═══════════════════════ §4 RESEARCH ═══════════════════════ #}
+  <section id="research" class="scroll-mt-32">
+    <header class="mb-5">
+      <h2 class="display text-2xl">Research collectors · VPS</h2>
+      <p class="text-sm text-muted mt-1 max-w-2xl">VPS-side status fetcher is the next-iteration commit. Until then this section renders the runbook reference instead of live data.</p>
+    </header>
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+      <article class="panel p-5">
+        <span class="label-cap">Track A · structural-arb recorder</span>
+        <h3 class="display text-lg mt-1">Polymarket negative-spread hunt</h3>
+        <p class="text-sm text-muted mt-2">Running on the DigitalOcean droplet as <span class="font-mono">thabrew-track-a.service</span>.</p>
+      </article>
+      <article class="panel p-5">
+        <span class="label-cap">Track B · whale trade ingester</span>
+        <h3 class="display text-lg mt-1">Persistence-test data acquisition</h3>
+        <p class="text-sm text-muted mt-2">Daily systemd timer. Acquisition only — analysis is the frozen pre-registered plan.</p>
+      </article>
+    </div>
+  </section>
+
+  {# ═══════════════════════ §5 EVENT LOG ═══════════════════════ #}
+  <section id="events" class="scroll-mt-32">
+    <header class="mb-5">
+      <h2 class="display text-2xl">Events · last {{ events|length }}</h2>
+    </header>
+    <article class="panel p-0 overflow-hidden">
+      {% if events %}
+      <ol class="divide-y hairline text-sm">
+        {% for e in events %}
+        <li class="px-5 py-3 flex gap-4">
+          <span class="num text-xs text-muted w-28 shrink-0">{{ e.ts | local('%m-%d %H:%M') }}</span>
+          <span class="text-text"><span class="{% if e.severity == 'error' %}text-neg{% elif e.severity == 'warn' %}text-live{% else %}text-paper{% endif %}">·</span> {{ e.message }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="px-5 py-6 text-sm text-muted">No events recorded yet.</p>
+      {% endif %}
+    </article>
+  </section>
+</main>
+
+<footer class="max-w-[1920px] mx-auto px-6 py-10 border-t hairline text-xs text-muted">
   <div class="flex justify-between flex-wrap gap-4">
-    <div><strong class="text-text display">Thabrew · v2</strong> · read-only · {{ mode }} mode</div>
-    <div class="text-dim">Warm-neutral · paper teal · live amber · radial overview · single-context body</div>
+    <div><strong class="text-text display">Thabrew · v2</strong> · read-only · {{ mode }} mode · Asia/Colombo</div>
+    <div class="text-dim">command-center · cyan/amber neon · full-width canvas · top dock</div>
   </div>
 </footer>
 
@@ -634,21 +747,21 @@ tailwind.config = {
   const container = document.querySelector('#equity-curve');
   if (container && curveData.length > 0 && typeof LightweightCharts !== 'undefined') {
     const chart = LightweightCharts.createChart(container, {
-      layout: { background: { type: 'solid', color: '#1d1c18' }, textColor: '#8e8779', fontFamily: 'JetBrains Mono' },
-      grid:  { vertLines: { color: '#26241f' }, horzLines: { color: '#26241f' } },
-      rightPriceScale: { borderColor: '#34322c' },
-      timeScale:       { borderColor: '#34322c', timeVisible: true, secondsVisible: false },
+      layout: { background: { type: 'solid', color: '#0e1320' }, textColor: '#8da8c4', fontFamily: 'JetBrains Mono' },
+      grid:  { vertLines: { color: '#161c2c' }, horzLines: { color: '#161c2c' } },
+      rightPriceScale: { borderColor: '#1f3045' },
+      timeScale:       { borderColor: '#1f3045', timeVisible: true, secondsVisible: false },
       crosshair: { mode: 1 },
     });
     const eq = chart.addAreaSeries({
-      lineColor: '#5fb5b8',
-      topColor: 'rgba(95,181,184,0.30)',
-      bottomColor: 'rgba(95,181,184,0.0)',
+      lineColor: '#00d4ff',
+      topColor: 'rgba(0,212,255,0.35)',
+      bottomColor: 'rgba(0,212,255,0.0)',
       lineWidth: 2,
     });
     eq.setData(curveData);
     if (hwmData.length) {
-      const hwm = chart.addLineSeries({ color: '#5f594d', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+      const hwm = chart.addLineSeries({ color: '#5a7290', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
       hwm.setData(hwmData);
     }
     chart.timeScale().fitContent();
