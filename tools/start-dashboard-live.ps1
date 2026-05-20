@@ -7,8 +7,9 @@
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
-$env:DATABASE_URL = "sqlite+aiosqlite:///./data/thabrew-live.db"
-$env:LOG_DIR      = "./logs/live"
+$env:DATABASE_URL    = "sqlite+aiosqlite:///./data/thabrew-live.db"
+$env:LOG_DIR         = "./logs/live"
+$env:DASHBOARD_MODE  = "live"
 
 Write-Host ""
 Write-Host "=================================================================" -ForegroundColor Yellow

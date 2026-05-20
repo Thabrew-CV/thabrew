@@ -111,20 +111,27 @@ def test_v2_paper_mode_renders_against_empty_db(empty_session_factory) -> None:
         assert marker in r.text, f"missing marker: {marker!r}"
 
 
-def test_v2_live_mode_renders_gated_state(empty_session_factory) -> None:
-    """?mode=live flips the toggle and the body becomes Phase-9 gated."""
+def test_v2_live_mode_renders_real_state(empty_session_factory) -> None:
+    """?mode=live flips the toggle and renders the live-mode body.
+
+    Phase 9 unlocked: live mode now shows real equity from the database
+    instead of a hardcoded $0 / "gated" placeholder. On an empty DB the
+    equity reads $0.00 (no snapshots) but the body otherwise mirrors
+    paper mode structure with the live theme + label."""
     app = create_app(empty_session_factory)
     client = TestClient(app)
     r = client.get("/v2?mode=live")
     assert r.status_code == 200
     for marker in (
         "toggle-btn toggle-active-live",
-        "live equity",
-        "gated · phase 9",
-        "No live operations",
-        "phase 9 gate",                 # only in live-mode body
+        "live equity",                       # mode label
+        "live · hyperliquid mainnet",        # new live-mode sub-line
+        'data-theme="live"',                 # html theme attribute
     ):
         assert marker in r.text, f"missing live marker: {marker!r}"
+    # The old hardcoded "gated · phase 9" placeholder must NOT appear
+    # — live mode is no longer gated at the template layer.
+    assert "gated · phase 9" not in r.text
 
 
 def test_v2_unknown_mode_falls_back_to_paper(empty_session_factory) -> None:

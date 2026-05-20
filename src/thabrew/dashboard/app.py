@@ -15,6 +15,7 @@ with the correct active state baked in.
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -335,11 +336,24 @@ def create_app(
 
     @app.get("/v2", response_class=HTMLResponse)
     async def v2(request: Request) -> Any:
-        # Mode toggle: ?mode=paper (default) or ?mode=live. Drives the
-        # single-context body. The Phase-9 ring + System-Pulse rail stay
-        # mode-agnostic.
-        raw_mode = (request.query_params.get("mode") or "paper").lower()
-        mode = raw_mode if raw_mode in ("paper", "live") else "paper"
+        # Mode toggle: ?mode=paper or ?mode=live, with the per-process
+        # `DASHBOARD_MODE` env var as fallback default. Each dashboard
+        # process is launched with DASHBOARD_MODE set to either "live"
+        # (port 8080) or "paper" (port 8081) so opening the bare /v2
+        # URL lands you on the right view for that database.
+        env_default = (os.environ.get("DASHBOARD_MODE") or "paper").lower()
+        env_default = env_default if env_default in ("paper", "live") else "paper"
+        raw_mode = (request.query_params.get("mode") or env_default).lower()
+        mode = raw_mode if raw_mode in ("paper", "live") else env_default
+        # Starting equity used for the "since $X start" delta line.
+        # Read from settings so paper/live can be parameterised
+        # independently of any hardcoded $1,000.
+        try:
+            from thabrew.config.settings import get_settings
+            _s = get_settings()
+            paper_starting_equity = float(_s.paper_starting_equity_usd)
+        except Exception:
+            paper_starting_equity = 1000.0
         account   = await account_summary(session_factory)
         positions = await open_positions(session_factory, mid_provider=mid_provider)
         detail    = await bot_status_detail(session_factory)
@@ -382,6 +396,7 @@ def create_app(
                 "risk": risk,
                 "curve_data": curve_data,
                 "hwm_points": hwm_points,
+                "paper_starting_equity": paper_starting_equity,
                 "hx_request": False,
             },
         )

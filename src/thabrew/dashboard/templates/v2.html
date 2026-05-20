@@ -1413,13 +1413,8 @@ tailwind.config = {
         <div class="space-y-10">
           <article class="sat-tile jarvis-ring">
             <span class="sat-label">today P&amp;L</span>
-            {% if mode == 'paper' %}
             <div class="stat-glow {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %} mt-3">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</div>
             <p class="sat-sub">{% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.2f"|format(account.day_pnl_pct * 100) }}% on book</p>
-            {% else %}
-            <div class="stat-glow text-muted mt-3">$0.00</div>
-            <p class="sat-sub">no live positions · phase 9 gate</p>
-            {% endif %}
           </article>
           <article class="sat-tile">
             <span class="sat-label">open positions</span>
@@ -1427,8 +1422,8 @@ tailwind.config = {
             <div class="stat-glow mt-3" style="color:#eaf5ff;">{{ account.paper_position_count }}</div>
             <p class="sat-sub">paper · bracket-watcher managed</p>
             {% else %}
-            <div class="stat-glow text-muted mt-3">0</div>
-            <p class="sat-sub">no live positions deployed</p>
+            <div class="stat-glow mt-3" style="color:#eaf5ff;">{{ account.live_position_count }}</div>
+            <p class="sat-sub">live · hyperliquid mainnet</p>
             {% endif %}
           </article>
           <article class="sat-tile">
@@ -1446,14 +1441,13 @@ tailwind.config = {
           <div class="globe-backdrop"></div>
           <div class="globe-overlay">
             <div class="globe-equity-label">{% if mode == 'paper' %}paper equity{% else %}live equity{% endif %}</div>
+            <div class="globe-equity{% if mode == 'live' %} live{% endif %}">${{ "%.2f"|format(account.equity_usd) }}</div>
             {% if mode == 'paper' %}
-            <div class="globe-equity">${{ "%.2f"|format(account.equity_usd) }}</div>
-            <div class="globe-equity-sub {% if account.equity_usd >= 1000 %}delta-pos{% else %}delta-neg{% endif %}">
-              {% if account.equity_usd >= 1000 %}+{% endif %}{{ "%.1f"|format(((account.equity_usd - 1000) / 1000) * 100) }}% · since $1,000 start
+            <div class="globe-equity-sub {% if account.equity_usd >= paper_starting_equity %}delta-pos{% else %}delta-neg{% endif %}">
+              {% if paper_starting_equity > 0 %}{% set _pct = ((account.equity_usd - paper_starting_equity) / paper_starting_equity) * 100 %}{% if _pct >= 0 %}+{% endif %}{{ "%.1f"|format(_pct) }}% · since ${{ "%.0f"|format(paper_starting_equity) }} start{% else %}—{% endif %}
             </div>
             {% else %}
-            <div class="globe-equity live">$0.00</div>
-            <div class="globe-equity-sub text-muted">gated · phase 9</div>
+            <div class="globe-equity-sub text-muted">live · hyperliquid mainnet</div>
             {% endif %}
             <div class="globe-phase-label">phase 9 unlock</div>
             <div class="globe-phase">{{ phase9.paper_trades_closed }} / {{ phase9.paper_trades_required }} <span class="text-muted">· {{ (p9_pct * 100)|round(0)|int }}%</span></div>
@@ -1464,13 +1458,8 @@ tailwind.config = {
         <div class="space-y-10">
           <article class="sat-tile">
             <span class="sat-label">at risk if stops fire</span>
-            {% if mode == 'paper' %}
-            <div class="stat-glow delta-neg mt-3">${{ "%.2f"|format(risk.worst_case_usd) }}</div>
+            <div class="stat-glow {% if risk.worst_case_usd|abs > 0 %}delta-neg{% else %}text-muted{% endif %} mt-3">${{ "%.2f"|format(risk.worst_case_usd) }}</div>
             <p class="sat-sub">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of equity · {{ risk.position_count }} open</p>
-            {% else %}
-            <div class="stat-glow text-muted mt-3">$0.00</div>
-            <p class="sat-sub">no live positions</p>
-            {% endif %}
           </article>
           <article class="sat-tile">
             <span class="sat-label">last scan</span>
@@ -1484,12 +1473,12 @@ tailwind.config = {
           </article>
           <article class="sat-tile">
             <span class="sat-label">{{ ekpi.window_label }} return</span>
-            {% if mode == 'paper' %}
+            {% if ekpi.trade_count > 0 %}
             <div class="stat-glow {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %} mt-3">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</div>
             <p class="sat-sub">{{ ekpi.trade_count }} closed · sharpe {{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</p>
             {% else %}
             <div class="stat-glow text-muted mt-3">—</div>
-            <p class="sat-sub">awaiting live trades</p>
+            <p class="sat-sub">awaiting first {% if mode == 'paper' %}paper{% else %}live{% endif %} close</p>
             {% endif %}
           </article>
         </div>
