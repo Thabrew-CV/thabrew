@@ -11,7 +11,8 @@ in `asyncio.to_thread` to keep the public surface async. Tests inject
 from the operator's private key + endpoint.
 
 Order placement semantics for `place_market_with_brackets`:
-  1. Set leverage (cross). If this fails, raise transient error.
+  1. Set leverage (**isolated**, per CLAUDE.md rule 11). If this fails,
+     raise transient error.
   2. Place market entry. Wait for fill ack.
   3. Place stop trigger (reduce-only, trigger-on-mark, market-on-trigger).
      If this fails, immediately close the position and raise
@@ -22,6 +23,13 @@ Order placement semantics for `place_market_with_brackets`:
 This is a conservative sequential implementation. A future optimisation
 (Phase 3.1) is to use `bulk_orders(..., grouping="normalTpsl")` for atomic
 placement of all three legs in one round trip.
+
+ISOLATED MARGIN is mandatory. The third positional arg to HL's
+`update_leverage` is `is_cross`; we pass `False`. Per `CLAUDE.md` rule 11
+and `docs/03-risk-rules.md`, cross-margin is refused on every venue that
+exposes the choice. With isolated, the worst-case single-position loss is
+the margin posted on that position, which is what the 40% single-position
+margin cap is built around.
 """
 
 from __future__ import annotations
@@ -212,11 +220,16 @@ class HyperliquidTradingClient:
         stop_price = _round_hl_price(stop_price)
         tp_price = _round_hl_price(tp_price)
 
-        # 1. Leverage. HL accepts ints; round up so we never use less than requested.
-        lev_int = max(1, round(leverage))
+        # 1. Leverage in ISOLATED margin mode (CLAUDE.md rule 11).
+        # HL accepts ints; we floor (never above the caller's cap — the
+        # risk manager has already bounded leverage; if it emitted 20.5
+        # we still take 20, not 21).
+        lev_int = max(1, math.floor(leverage))
         try:
             await asyncio.to_thread(
-                self._exchange.update_leverage, lev_int, symbol, True
+                # signature: update_leverage(leverage, name, is_cross=False)
+                # is_cross=False ⇒ isolated. NEVER flip this to True.
+                self._exchange.update_leverage, lev_int, symbol, False,
             )
         except Exception as exc:
             raise OrderPlacementError(
@@ -230,6 +243,22 @@ class HyperliquidTradingClient:
             symbol, is_buy, quantity, None, self._slippage, None, None,
         )
         entry_oid, fill_qty, fill_px = _parse_entry_response(entry_resp, symbol, self.venue)
+
+        # 2a. Verify the venue accepted our isolated-margin request.
+        # Per CLAUDE.md rule 11 cross margin is refused everywhere. If HL
+        # reports the open position as cross-margined despite our is_cross=False,
+        # immediately close it and raise — we must NEVER hold a cross-margin
+        # position. Phase 9 acceptance per docs/07 requires this verification.
+        try:
+            await self._assert_isolated(symbol)
+        except OrderPlacementError as iso_exc:
+            _log.error(
+                "isolated_margin_verification_failed venue=%s symbol=%s "
+                "closing immediately: %s",
+                self.venue, symbol, iso_exc,
+            )
+            await self._safe_close(symbol)
+            raise
 
         # 3. Stop trigger (reduce-only, market-on-trigger).
         try:
@@ -378,6 +407,45 @@ class HyperliquidTradingClient:
             )
         except Exception as exc:
             _log.error("safe_close_failed venue=%s symbol=%s: %s", self.venue, symbol, exc)
+
+    async def _assert_isolated(self, symbol: str) -> None:
+        """Read back the open position and verify isolated margin.
+
+        Per CLAUDE.md rule 11 + docs/03-risk-rules.md, cross-margin is
+        refused on every venue that exposes the choice. The
+        update_leverage call earlier in place_market_with_brackets
+        passes is_cross=False, but a venue or SDK regression could
+        silently land us in cross-margin land. This belt-and-braces
+        verification queries the position immediately after the entry
+        fills and raises OrderPlacementError(kind="cross_margin_detected")
+        if HL reports `leverage.type != "isolated"`. The caller closes
+        the position before re-raising — we MUST NOT hold a cross-margin
+        position even briefly.
+        """
+        state = await asyncio.to_thread(self._info.user_state, self._address)
+        for asset_position in state.get("assetPositions") or []:
+            pos = asset_position.get("position") or {}
+            if str(pos.get("coin") or "") != symbol:
+                continue
+            lev = pos.get("leverage") or {}
+            margin_type = str(lev.get("type") or "").lower()
+            if margin_type == "isolated":
+                return  # ✓ as expected
+            raise OrderPlacementError(
+                f"position opened in {margin_type!r} margin mode, expected 'isolated'. "
+                f"Refusing to hold cross-margin position. HL reported: leverage={lev!r}",
+                kind="cross_margin_detected",
+                venue=self.venue, symbol=symbol,
+                raw={"position": pos},
+            )
+        # Position not found in user_state — could be a sync race. Treat as
+        # transient; the bracket-watcher / reconciliation loop will catch
+        # any orphan position on the next tick.
+        _log.warning(
+            "isolated_verification_position_not_found venue=%s symbol=%s "
+            "(transient sync; reconciliation will handle)",
+            self.venue, symbol,
+        )
 
 
 # ────────────────────────────────────────────────────────────────────────────

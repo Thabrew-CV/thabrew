@@ -225,10 +225,11 @@ class TestPlaceMarketWithBrackets:
         assert result.filled_quantity == 0.05
         assert result.avg_fill_price == 50000.0
         assert result.leverage == 5.0
-        # update_leverage was called first with int(round(leverage))=5
+        # update_leverage was called first with int(floor(leverage))=5 and
+        # is_cross=False (ISOLATED margin per CLAUDE.md rule 11).
         first = fake_exchange.calls[0]
         assert first[0] == "update_leverage"
-        assert first[1] == (5, "BTC", True)
+        assert first[1] == (5, "BTC", False)
         # Stop trigger goes as a sell (opposite of long).
         stop_call = next(c for c in fake_exchange.calls if c[0] == "order")
         _sym, is_buy, _sz, _limit_px, order_type, reduce_only, *_ = stop_call[1]
@@ -256,7 +257,8 @@ class TestPlaceMarketWithBrackets:
         _, is_buy, *_ = stop_call[1]
         assert is_buy is True
 
-    async def test_leverage_rounded_up(self, client, fake_exchange):
+    async def test_leverage_floored(self, client, fake_exchange):
+        """Leverage must FLOOR (never overshoot the risk-manager-emitted cap)."""
         fake_exchange.market_open_resp = _ok_entry_resp(oid=1, sz=0.01, px=50000.0)
         fake_exchange.order_resps = [_ok_resting_resp(2), _ok_resting_resp(3)]
         await client.place_market_with_brackets(
@@ -264,7 +266,7 @@ class TestPlaceMarketWithBrackets:
             stop_price=49000.0, tp_price=52000.0, client_order_id="c1",
         )
         first = fake_exchange.calls[0]
-        assert first[1][0] == 5  # 4.6 → 5
+        assert first[1][0] == 4  # 4.6 → floor → 4 (defensive; risk mgr caps already)
 
     async def test_invalid_side_raises(self, client):
         with pytest.raises(ValueError, match="invalid side"):
@@ -272,6 +274,53 @@ class TestPlaceMarketWithBrackets:
                 symbol="BTC", side="sideways", quantity=0.01, leverage=1.0,  # type: ignore[arg-type]
                 stop_price=49000.0, tp_price=52000.0, client_order_id="c1",
             )
+
+    async def test_isolated_verification_pass_when_venue_reports_isolated(
+        self, client, fake_exchange, fake_info,
+    ):
+        """Happy path: HL reports leverage.type=isolated post-fill → no raise."""
+        fake_exchange.market_open_resp = _ok_entry_resp(oid=1001, sz=0.01, px=50000.0)
+        fake_exchange.order_resps = [_ok_resting_resp(2001), _ok_resting_resp(2002)]
+        fake_info.user_state_response = {
+            "assetPositions": [
+                {"position": {
+                    "coin": "BTC", "szi": "0.01", "entryPx": "50000",
+                    "leverage": {"type": "isolated", "value": 5},
+                }},
+            ],
+        }
+        result = await client.place_market_with_brackets(
+            symbol="BTC", side="long", quantity=0.01, leverage=5.0,
+            stop_price=49000.0, tp_price=52000.0, client_order_id="c1",
+        )
+        assert result.entry_order_id == "1001"
+
+    async def test_isolated_verification_closes_on_cross_margin(
+        self, client, fake_exchange, fake_info,
+    ):
+        """Critical safety: if HL reports leverage.type=cross post-fill,
+        we MUST close the position immediately and raise. Cross margin is
+        refused on every venue per CLAUDE.md rule 11."""
+        fake_exchange.market_open_resp = _ok_entry_resp(oid=1001, sz=0.01, px=50000.0)
+        fake_exchange.order_resps = [_ok_resting_resp(2001), _ok_resting_resp(2002)]
+        fake_info.user_state_response = {
+            "assetPositions": [
+                {"position": {
+                    "coin": "BTC", "szi": "0.01", "entryPx": "50000",
+                    # Venue ignored our is_cross=False request — must catch.
+                    "leverage": {"type": "cross", "value": 5},
+                }},
+            ],
+        }
+        with pytest.raises(OrderPlacementError) as exc:
+            await client.place_market_with_brackets(
+                symbol="BTC", side="long", quantity=0.01, leverage=5.0,
+                stop_price=49000.0, tp_price=52000.0, client_order_id="c1",
+            )
+        assert exc.value.kind == "cross_margin_detected"
+        # Position must have been closed defensively.
+        close_calls = [c for c in fake_exchange.calls if c[0] == "market_close"]
+        assert len(close_calls) >= 1, "must close cross-margin position immediately"
 
 
 # ────────────────────────────────────────────────────────────────────────────

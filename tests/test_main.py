@@ -195,15 +195,17 @@ class TestValidateConfig:
             get_settings.cache_clear()
 
 
-# ── --mode live → refusal (gated behind Phase 6) ───────────────────────────
+# ── --mode live → refusal without --phase-9-unlock-ack ────────────────────
 
 
 class TestModeGating:
-    def test_live_mode_gated_to_phase_6(self):
+    def test_live_mode_without_unlock_refused(self):
+        """--mode live without --phase-9-unlock-ack must refuse."""
         runner = CliRunner()
         result = runner.invoke(main, ["--mode", "live"], catch_exceptions=False)
         assert result.exit_code != 0
-        assert "Phase 6" in result.output
+        assert "--phase-9-unlock-ack" in result.output
+        assert "Phase 9" in result.output
 
     def test_paper_mode_no_clients_errors_cleanly(self, monkeypatch, tmp_path):
         """--mode paper with an in-memory DB and no creds should fail fast

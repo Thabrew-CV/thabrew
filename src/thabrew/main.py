@@ -8,8 +8,9 @@ Working subcommands today:
     python -m thabrew.main --validate-config
     python -m thabrew.main --mode paper
 
-`--mode live` remains gated behind Phase 6 (tiny live) acceptance and
-refuses with a structured pointer to that phase's deliverables.
+`--mode live` is gated behind Phase 9 (tiny-live under venture sizing)
+acceptance and refuses with a structured pointer to that phase's
+deliverables until the operator passes Phase 8's trade-count + EV gate.
 
 `--mode paper` composes the full runtime: scanner → risk → order_manager
 → PaperClient (with simulated fills against live HL mid + the
@@ -43,7 +44,10 @@ if TYPE_CHECKING:
 
 
 _PHASE_5_DOC = "docs/07-build-phases.md -> Phase 5 (paper trade live, weeks 5-6)"
-_PHASE_6_DOC = "docs/07-build-phases.md -> Phase 6 (tiny live on crypto perps, weeks 7-8)"
+_PHASE_9_DOC = "docs/07-build-phases.md -> Phase 9 (tiny-live under venture sizing)"
+# Legacy alias preserved so internal callers don't break — the live gate is
+# Phase 9 per the 2026-05 venture pivot; Phase 6 is DEFERRED INDEFINITELY.
+_PHASE_6_DOC = _PHASE_9_DOC
 
 # Operator-safety ceiling on the LLM daily budget. A misconfigured .env
 # (e.g. `ANTHROPIC_DAILY_BUDGET_USD=5000`) shouldn't be able to drain
@@ -738,6 +742,139 @@ async def _run_paper_mode() -> None:
 
 
 # ────────────────────────────────────────────────────────────────────────────
+# Live-mode bootstrap. Mirrors _run_paper_mode but with a real HL trading
+# client. Cross-margin is refused at the client level (is_cross=False) and
+# verified post-fill (_assert_isolated). Gated behind --phase-9-unlock-ack.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+async def _run_live_mode() -> None:
+    """Compose the live-mode runtime: HyperliquidTradingClient + real
+    order manager + same risk/scanner/dispatcher graph as paper.
+
+    Crucial differences from paper:
+      - Uses HyperliquidTradingClient.from_credentials(...) instead of
+        PaperClient. Calls hit the real venue.
+      - OrderManager constructed with paper=False so the DB rows are
+        flagged correctly for reporting.
+      - No PaperBracketWatcher — HL's native trigger orders (placed by
+        place_market_with_brackets) do the stop/TP work venue-side.
+      - Isolated-margin post-fill verification baked into the HL
+        client (see HyperliquidTradingClient._assert_isolated).
+      - Refuses to start without HYPERLIQUID_PRIVATE_KEY +
+        HYPERLIQUID_MAIN_ADDRESS in `.env`.
+      - Refuses to start when HYPERLIQUID_TESTNET=true — live mode is
+        for mainnet only; testnet experiments belong in --mode paper.
+    """
+    from thabrew.execution.hyperliquid_client import HyperliquidTradingClient
+    from thabrew.storage.db import create_engine, dispose_engine, session_scope
+
+    settings = get_settings()
+    configure_logging("main", log_dir=settings.log_dir, level=settings.log_level)
+    log = get_logger("thabrew.main")
+
+    # Live-mode preflight: refuse silly configs.
+    if settings.hyperliquid_testnet:
+        raise RuntimeError(
+            "live mode refuses HYPERLIQUID_TESTNET=true. Live trading is "
+            "mainnet only; testnet experiments belong in --mode paper. "
+            "Set HYPERLIQUID_TESTNET=false to proceed."
+        )
+    if not (_secret_present(settings.hyperliquid_private_key)
+            and settings.hyperliquid_main_address):
+        raise RuntimeError(
+            "live mode requires HYPERLIQUID_PRIVATE_KEY and "
+            "HYPERLIQUID_MAIN_ADDRESS in .env. Refusing to start without them."
+        )
+    if not _secret_present(settings.anthropic_api_key):
+        raise RuntimeError(
+            "live mode requires ANTHROPIC_API_KEY in .env. "
+            "Refusing to start without it."
+        )
+
+    _guard_llm_budget_ceiling(settings, log)
+    log.warning(
+        "live_mode_starting equity_cap_usd=%.2f daily_loss_halt=-25%% "
+        "drawdown_halt=-60%% — all risk floors enforced in code.",
+        settings.paper_starting_equity_usd,  # for live, this is the *cap reference* used by risk math
+    )
+
+    create_engine(settings.database_url)
+    try:
+        live_client = HyperliquidTradingClient.from_credentials(
+            private_key=settings.hyperliquid_private_key.get_secret_value(),
+            account_address=settings.hyperliquid_main_address,
+            testnet=False,
+        )
+
+        # Belt-and-braces: read the live balance once before any orders
+        # to confirm credentials work and the account is reachable.
+        balance = await live_client.get_balance()
+        log.info(
+            "live_account_state equity=$%.2f available=$%.2f used_margin=$%.2f",
+            balance.equity, balance.available, balance.used_margin,
+        )
+
+        clients: dict = {"hyperliquid": live_client}
+
+        bot = None
+        if _secret_present(settings.telegram_bot_token) and settings.telegram_chat_id:
+            from thabrew.monitoring.telegram_bot import (
+                TelegramBot,
+                TelegramBotConfig,
+            )
+            cfg = TelegramBotConfig.from_settings(settings)
+            bot = TelegramBot(
+                config=cfg,
+                session_factory=session_scope,
+            )
+            log.info("telegram_bot_configured chat=%s", settings.telegram_chat_id)
+        else:
+            # In live mode, no Telegram = no approval cards = no way to
+            # confirm/reject. Refuse to start.
+            raise RuntimeError(
+                "live mode requires TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID. "
+                "Refusing to run live without operator confirmation surface."
+            )
+
+        loop = asyncio.get_running_loop()
+        stop_event = asyncio.Event()
+
+        def _on_signal(sig: int) -> None:
+            log.info("signal_received signum=%s", sig)
+            stop_event.set()
+
+        for sig_name in ("SIGINT", "SIGTERM"):
+            sig = getattr(_signal, sig_name, None)
+            if sig is None:
+                continue
+            with contextlib.suppress(NotImplementedError, RuntimeError):
+                loop.add_signal_handler(sig, _on_signal, int(sig))
+
+        runtime_task = asyncio.create_task(
+            run_main_loop(clients=clients, bot=bot),
+            name="thabrew_live_runtime",
+        )
+        stop_wait_task = asyncio.create_task(
+            stop_event.wait(), name="thabrew_live_stop_wait",
+        )
+        await asyncio.wait(
+            {runtime_task, stop_wait_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if stop_event.is_set() and not runtime_task.done():
+            runtime_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, BaseExceptionGroup):
+                await runtime_task
+        if not stop_wait_task.done():
+            stop_wait_task.cancel()
+        if runtime_task.done() and runtime_task.exception() is not None:
+            raise runtime_task.exception()  # type: ignore[misc]
+    finally:
+        await dispose_engine()
+
+
+# ────────────────────────────────────────────────────────────────────────────
 # CLI
 # ────────────────────────────────────────────────────────────────────────────
 
@@ -754,10 +891,21 @@ async def _run_paper_mode() -> None:
 @click.option(
     "--mode", type=click.Choice(["paper", "live"]), default=None,
     help="Run the trade loop. `paper` runs the Phase 5 paper-mode runtime; "
-    "`live` remains gated behind Phase 6.",
+    "`live` requires --phase-9-unlock-ack and routes orders to the real "
+    "Hyperliquid mainnet (real money).",
+)
+@click.option(
+    "--phase-9-unlock-ack", "phase_9_unlock_ack", is_flag=True, default=False,
+    help="REQUIRED for --mode live. Acknowledges that Phase 8 paper "
+    "validation may not be formally cleared and the operator is "
+    "consciously running real capital under the venture sizing policy. "
+    "Loud warning logged at startup. Must be set every run; no .env shortcut.",
 )
 def main(
-    show_version: bool, show_validate_config: bool, mode: str | None,
+    show_version: bool,
+    show_validate_config: bool,
+    mode: str | None,
+    phase_9_unlock_ack: bool,
 ) -> None:
     """Thabrew entry point."""
     if show_version:
@@ -767,17 +915,35 @@ def main(
         ok, text = render_validate_config_report()
         click.echo(text)
         sys.exit(0 if ok else 1)
-    if mode == "live":
+    if mode == "live" and not phase_9_unlock_ack:
         raise click.ClickException(
-            f"--mode live is gated behind Phase 6 acceptance. See {_PHASE_6_DOC}. "
-            "Run `--mode paper` to exercise the runtime in paper mode."
+            f"--mode live requires --phase-9-unlock-ack. See {_PHASE_9_DOC}. "
+            "Run `--mode paper` first to exercise the pipeline without "
+            "real capital. When ready to flip live, pass "
+            "`--mode live --phase-9-unlock-ack`."
         )
     if mode == "paper":
         try:
             asyncio.run(_run_paper_mode())
         except KeyboardInterrupt:
-            # Clean exit from operator Ctrl+C.
             click.echo("paper-mode runtime stopped (KeyboardInterrupt)")
+            sys.exit(0)
+        return
+    if mode == "live":
+        # Loud, unmissable warning before composing the live runtime.
+        click.echo("=" * 72, err=True)
+        click.echo("  ⚠  THABREW LIVE MODE — REAL CAPITAL AT STAKE  ⚠", err=True)
+        click.echo("=" * 72, err=True)
+        click.echo("  • Hyperliquid mainnet, isolated margin, all risk floors active.", err=True)
+        click.echo("  • 60% drawdown halt, 25% daily-loss halt, stops at entry.", err=True)
+        click.echo("  • Bot will refuse to start without TELEGRAM_*, HL_PRIVATE_KEY,", err=True)
+        click.echo("    HL_MAIN_ADDRESS, ANTHROPIC_API_KEY in .env.", err=True)
+        click.echo("  • Ctrl+C drains positions cleanly. /halt on Telegram also works.", err=True)
+        click.echo("=" * 72, err=True)
+        try:
+            asyncio.run(_run_live_mode())
+        except KeyboardInterrupt:
+            click.echo("live-mode runtime stopped (KeyboardInterrupt)")
             sys.exit(0)
         return
     # No flags supplied — surface the same help block.
