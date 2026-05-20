@@ -819,19 +819,14 @@ async def _run_paper_mode() -> None:
     from thabrew.data.hyperliquid_client import HyperliquidReadClient
     from thabrew.execution.paper_client import PaperClient
     from thabrew.storage.db import create_engine, dispose_engine, session_scope
-    from thabrew.storage.init import init_db
 
     settings = get_settings()
     configure_logging("main", log_dir=settings.log_dir, level=settings.log_level)
     log = get_logger("thabrew.main")
 
-    # Bring DB schema up to head BEFORE creating the engine. No-op on an
-    # already-current DB; on a fresh file, creates every table the bot
-    # touches. Without this, the very first scanner tick crashes with
-    # "no such table: bot_state" and the runtime degenerates silently.
-    log.info("init_db_starting database_url=%s", settings.database_url)
-    init_db()
-    log.info("init_db_complete")
+    # NOTE: init_db() is called by the click handler BEFORE asyncio.run().
+    # Alembic's env.py for async drivers uses asyncio.run() internally and
+    # cannot be nested inside the runtime's own event loop.
 
     create_engine(settings.database_url)
     try:
@@ -984,14 +979,9 @@ async def _run_live_mode() -> None:
         settings.paper_starting_equity_usd,  # for live, this is the *cap reference* used by risk math
     )
 
-    # Bring DB schema up to head BEFORE creating the engine. Same
-    # reasoning as paper mode: a fresh DB without migrations crashes
-    # the reconciliation tick with "no such table" and the runtime
-    # silently degenerates.
-    from thabrew.storage.init import init_db
-    log.info("init_db_starting database_url=%s", settings.database_url)
-    init_db()
-    log.info("init_db_complete")
+    # NOTE: init_db() is called by the click handler BEFORE asyncio.run().
+    # Alembic's env.py for async drivers uses asyncio.run() internally
+    # and cannot be nested inside the runtime's own event loop.
 
     create_engine(settings.database_url)
     try:
@@ -1117,6 +1107,14 @@ def main(
             "`--mode live --phase-9-unlock-ack`."
         )
     if mode == "paper":
+        # Bring DB schema up to head BEFORE the asyncio event loop starts.
+        # Alembic's async migration runner uses asyncio.run() internally
+        # and cannot be nested inside our runtime's loop. No-op on an
+        # already-current DB; creates every table on a fresh file.
+        from thabrew.storage.init import init_db
+        click.echo("[init_db] applying migrations...", err=True)
+        init_db()
+        click.echo("[init_db] complete.", err=True)
         try:
             asyncio.run(_run_paper_mode())
         except KeyboardInterrupt:
@@ -1134,6 +1132,13 @@ def main(
         click.echo("    HL_MAIN_ADDRESS, ANTHROPIC_API_KEY in .env.", err=True)
         click.echo("  • Ctrl+C drains positions cleanly. /halt on Telegram also works.", err=True)
         click.echo("=" * 72, err=True)
+        # Bring DB schema up to head BEFORE the asyncio event loop starts.
+        # Alembic's async migration runner uses asyncio.run() internally
+        # and cannot be nested inside our runtime's loop.
+        from thabrew.storage.init import init_db
+        click.echo("[init_db] applying migrations...", err=True)
+        init_db()
+        click.echo("[init_db] complete.", err=True)
         try:
             asyncio.run(_run_live_mode())
         except KeyboardInterrupt:
