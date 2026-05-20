@@ -1191,6 +1191,57 @@ tailwind.config = {
     0%, 100% { opacity: 0.55; transform: scale(0.85); }
     50%      { opacity: 1;    transform: scale(1.15); }
   }
+
+  /* ============================================================
+     SCROLL-TO-TOP BUTTON · glass capsule, themed accent
+     Appears once the operator has scrolled past one viewport;
+     hidden at rest. Click → Lenis scrolls smoothly to top.
+     ============================================================ */
+  .scroll-top {
+    position: fixed;
+    right: 28px;
+    bottom: 56px;          /* clears the 26px dock handle + padding */
+    z-index: 60;
+    width: 48px; height: 48px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(4, 8, 32, 0.55);
+    border: 1px solid rgba(var(--accent-rgb), 0.30);
+    border-radius: 50%;
+    color: var(--accent);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 0 18px rgba(var(--accent-rgb), 0.22),
+      0 10px 28px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(20px) scale(0.92);
+    pointer-events: none;
+    transition:
+      opacity .4s var(--ease),
+      transform .4s var(--ease),
+      background .25s var(--ease),
+      border-color .25s var(--ease),
+      box-shadow .25s var(--ease);
+  }
+  .scroll-top.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+  .scroll-top:hover {
+    background: rgba(var(--accent-rgb), 0.14);
+    border-color: rgba(var(--accent-rgb), 0.55);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 0 28px rgba(var(--accent-rgb), 0.45),
+      0 12px 32px rgba(0, 0, 0, 0.55);
+    transform: translateY(-2px) scale(1.04);
+  }
+  .scroll-top:active { transform: translateY(0) scale(0.98); }
+  .scroll-top svg { width: 20px; height: 20px; }
+
   .readout-grid {
     display: grid; grid-template-columns: repeat(8, minmax(0,1fr));
     max-width: 1920px; margin: 0 auto; padding: 12px 1.5rem;
@@ -1683,6 +1734,14 @@ tailwind.config = {
 {% set llm_width  = ((account.llm_today_usd / 0.25) * 100) if account.llm_today_usd else 0 %}
 {% set x_width    = ((x_api_today_usd / x_api_budget_usd) * 100) if x_api_today_usd else 0 %}
 
+{# Scroll-to-top button — only visible once you've scrolled past one viewport #}
+<button type="button" class="scroll-top" id="scroll-top" aria-label="Scroll to top">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 19V5" />
+    <path d="M5 12l7-7 7 7" />
+  </svg>
+</button>
+
 <div class="readout-bar is-collapsed" id="readout-bar">
   <button type="button" class="dock-handle" id="dock-handle" aria-expanded="false" aria-controls="readout-bar" aria-label="Toggle status dock">
     <span class="dock-pulse" aria-hidden="true"></span>
@@ -1888,6 +1947,34 @@ tailwind.config = {
       cancelAnimationFrame(rafId);
       pending = false;
     }, { passive: true });
+  });
+})();
+
+// ─── SCROLL-TO-TOP · show after one viewport, smooth scroll on click
+(function() {
+  const btn = document.getElementById('scroll-top');
+  if (!btn) return;
+
+  const SHOW_PX = window.innerHeight * 0.9;
+
+  function update() {
+    const y = (window.__lenis && typeof window.__lenis.scroll === 'number')
+      ? window.__lenis.scroll
+      : (window.scrollY || document.documentElement.scrollTop || 0);
+    btn.classList.toggle('is-visible', y > SHOW_PX);
+  }
+
+  // Drive from rAF (Lenis-safe, like the parallax loop)
+  function loop() { update(); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (window.__lenis && typeof window.__lenis.scrollTo === 'function') {
+      window.__lenis.scrollTo(0, { duration: 1.6 });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   });
 })();
 
