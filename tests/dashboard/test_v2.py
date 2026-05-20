@@ -89,9 +89,9 @@ async def empty_session_factory() -> AsyncIterator[async_sessionmaker[AsyncSessi
     await engine.dispose()
 
 
-def test_v2_paper_mode_renders_against_empty_db(empty_session_factory) -> None:
-    """v2 default (paper mode) must render 200 with the Jarvis hero,
-    toggle showing paper active, and all body sections present."""
+def test_v2_default_renders_against_empty_db(empty_session_factory) -> None:
+    """v2 (single-dashboard era) must render 200 with the Jarvis hero,
+    cyan accent, live-mode body, and all sections present."""
     app = create_app(empty_session_factory)
     client = TestClient(app)
     r = client.get("/v2")
@@ -101,47 +101,47 @@ def test_v2_paper_mode_renders_against_empty_db(empty_session_factory) -> None:
         "operator console · v2",
         "Overview",
         "jarvis-ring",                  # radial hero rendered
-        "toggle-btn toggle-active-paper",          # toggle visibly on paper
-        "paper equity",                 # center-ring label
-        "phase 9 unlock",               # under-ring subtitle (uppercased via CSS)
+        "live · mainnet",               # single mode badge replacing toggle
+        "phase 9 unlock",               # under-ring subtitle
         "at risk if stops fire",        # right satellite
         "Research collectors",
         "Events",
     ):
         assert marker in r.text, f"missing marker: {marker!r}"
+    # Paper bot retired; toggle removed.
+    assert 'href="http://127.0.0.1:8081/v2"' not in r.text
+    # Live theme override no longer applied to the real <html>; cyan
+    # default reigns. (The string still appears inside a CSS doc
+    # comment explaining the old override behavior — that's fine.)
+    assert '<html lang="en" class="dark" data-theme="live">' not in r.text
+    # Obsolete hardcoded placeholders must not appear.
+    assert "gated · phase 9" not in r.text
 
 
-def test_v2_live_mode_renders_real_state(empty_session_factory) -> None:
-    """?mode=live flips the toggle and renders the live-mode body.
-
-    Phase 9 unlocked: live mode now shows real equity from the database
-    instead of a hardcoded $0 / "gated" placeholder. On an empty DB the
-    equity reads $0.00 (no snapshots) but the body otherwise mirrors
-    paper mode structure with the live theme + label."""
+def test_v2_live_mode_query_param_still_renders(empty_session_factory) -> None:
+    """?mode=live is still accepted but should render the same live body
+    (paper mode is also accepted but renders the same data since the
+    DB filter is per-port now, not per-mode)."""
     app = create_app(empty_session_factory)
     client = TestClient(app)
     r = client.get("/v2?mode=live")
     assert r.status_code == 200
     for marker in (
-        "toggle-btn toggle-active-live",
         "live equity",                       # mode label
-        "live · hyperliquid mainnet",        # new live-mode sub-line
-        'data-theme="live"',                 # html theme attribute
+        "live · hyperliquid mainnet",        # live-mode sub-line
     ):
         assert marker in r.text, f"missing live marker: {marker!r}"
-    # The old hardcoded "gated · phase 9" placeholder must NOT appear
-    # — live mode is no longer gated at the template layer.
     assert "gated · phase 9" not in r.text
 
 
-def test_v2_unknown_mode_falls_back_to_paper(empty_session_factory) -> None:
-    """Garbage in ?mode must not 500 or render 'live' state."""
+def test_v2_unknown_mode_falls_back_to_default(empty_session_factory) -> None:
+    """Garbage in ?mode must not 500."""
     app = create_app(empty_session_factory)
     client = TestClient(app)
     r = client.get("/v2?mode=garbage")
     assert r.status_code == 200
-    assert "toggle-btn toggle-active-paper" in r.text
-    assert "toggle-btn toggle-active-live" not in r.text
+    # Single-dashboard era: badge says "live · mainnet" regardless of mode param.
+    assert "live · mainnet" in r.text
 
 
 def test_v2_preserves_v1_routes(empty_session_factory) -> None:

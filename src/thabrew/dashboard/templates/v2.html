@@ -87,11 +87,15 @@
   All v2 test markers preserved.
 #}
 <!doctype html>
-<html lang="en" class="dark" data-theme="{{ mode }}">
+{# Single-dashboard era (post-paper-retirement): always render with the
+   cyan accent. The data-theme attribute is omitted so the default
+   :root cyan tokens apply; the live override block is no longer
+   referenced anywhere downstream. #}
+<html lang="en" class="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Thabrew · v2 · {{ mode }}</title>
+<title>Thabrew · v2 · live</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1390,14 +1394,9 @@ tailwind.config = {
     </div>
     <div class="flex items-center gap-5">
       <span class="num text-sm text-muted">{{ now | local('%Y-%m-%d · %H:%M:%S') }} <span class="text-dim">LK</span></span>
-      <div class="toggle-wrap" role="group" aria-label="paper/live mode">
-        {# Each dashboard is locked to its DB; toggle navigates cross-port.
-           Paper dashboard lives on 8081, live on 8080. When viewed off
-           those ports (eg behind a reverse proxy) the toggle falls back
-           to ?mode= on the current port and only changes styling. #}
-        <a href="http://127.0.0.1:8081/v2" data-mode-link class="toggle-btn {% if mode == 'paper' %}toggle-active-paper{% else %}toggle-inactive{% endif %}">paper</a>
-        <a href="http://127.0.0.1:8080/v2" data-mode-link class="toggle-btn {% if mode == 'live'  %}toggle-active-live {% else %}toggle-inactive{% endif %}">live</a>
-      </div>
+      {# Paper bot retired 2026-05-21; toggle removed. The single
+         dashboard reads from the live DB and renders the cyan theme. #}
+      <span class="toggle-btn toggle-active-paper" aria-label="live mode">live · mainnet</span>
     </div>
   </div>
 </header>
@@ -2210,9 +2209,10 @@ tailwind.config = {
   const canvas = document.getElementById('globe-canvas');
   if (!wrap || !canvas || typeof THREE === 'undefined') return;
 
-  const mode  = wrap.dataset.mode || 'paper';
+  // Single-dashboard era: always cyan. data-mode kept for any legacy
+  // selectors but no longer drives the WebGL accent color.
   const p9Pct = parseFloat(wrap.dataset.phase9Pct || '0');
-  const accent = mode === 'paper' ? 0x00ffff : 0xff8a00;
+  const accent = 0x00ffff;
 
   let width = wrap.clientWidth, height = wrap.clientHeight;
   const scene = new THREE.Scene();
