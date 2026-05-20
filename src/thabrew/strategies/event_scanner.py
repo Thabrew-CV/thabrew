@@ -164,6 +164,11 @@ class EventScanner:
         max_proposals_per_scan: int = _DEFAULT_MAX_PROPOSALS_PER_SCAN,
         scan_interval_s: float = _DEFAULT_SCAN_INTERVAL_S,
         time_provider: Callable[[], datetime] | None = None,
+        # Phase A — opt-in inference layers. When None, legacy single-call
+        # path runs (existing tests cover that). When provided, replaces /
+        # augments the LLM call surface.
+        multi_angle: Any | None = None,
+        verifier: Any | None = None,
     ) -> None:
         if not feeds:
             raise ValueError("EventScanner requires at least one feed")
@@ -194,6 +199,9 @@ class EventScanner:
         self._scan_interval_s = scan_interval_s
         self._now = time_provider or (lambda: datetime.now(UTC))
         self._stop_event = asyncio.Event()
+        # Phase A injection points.
+        self._multi_angle = multi_angle
+        self._verifier = verifier
 
     @property
     def is_running(self) -> bool:
@@ -357,26 +365,63 @@ class EventScanner:
             # Per ambiguity #4: skip the LLM call entirely if zero
             # items survived pre-filtering.
             return []
-        system, user = render_event_analysis_prompt(
-            items=items,
-            account_equity_usd=account_equity_usd,
-            open_positions=open_positions,
-            recent_trades_24h=recent_trades_24h,
-            available_polymarket_markets=available_polymarket_markets,
-        )
-        result = await self._llm.call(
-            system_prompt=system,
-            user_content=user,
-            tool=EVENT_ANALYSIS_TOOL,
-            purpose="event_analysis",
-        )
-        proposals = parse_llm_response(
-            result.args, request_hash=result.llm_call_id,
-        )
-        _log.info(
-            "event_scanner_batch_done items=%d proposals=%d model=%s cost=$%.6f",
-            len(items), len(proposals), result.model_used, result.cost_usd,
-        )
+
+        # Phase A: when MultiAngleAnalyzer is wired, delegate the LLM
+        # call surface to it (3-pass bull/bear/synth). Legacy single-call
+        # path runs unchanged when multi_angle is None — preserving every
+        # existing test.
+        if self._multi_angle is not None:
+            proposals = await self._multi_angle.analyze(
+                items=items,
+                account_equity_usd=account_equity_usd,
+                open_positions=open_positions,
+                recent_trades_24h=recent_trades_24h,
+                available_polymarket_markets=available_polymarket_markets,
+            )
+            _log.info(
+                "event_scanner_batch_done_multi_angle items=%d proposals=%d",
+                len(items), len(proposals),
+            )
+        else:
+            system, user = render_event_analysis_prompt(
+                items=items,
+                account_equity_usd=account_equity_usd,
+                open_positions=open_positions,
+                recent_trades_24h=recent_trades_24h,
+                available_polymarket_markets=available_polymarket_markets,
+            )
+            result = await self._llm.call(
+                system_prompt=system,
+                user_content=user,
+                tool=EVENT_ANALYSIS_TOOL,
+                purpose="event_analysis",
+            )
+            proposals = parse_llm_response(
+                result.args, request_hash=result.llm_call_id,
+            )
+            _log.info(
+                "event_scanner_batch_done items=%d proposals=%d model=%s cost=$%.6f",
+                len(items), len(proposals), result.model_used, result.cost_usd,
+            )
+
+        # Phase A: Opus second-opinion verifier on high-conf proposals.
+        # `maybe_verify` is a no-op below the threshold so this is cheap
+        # when called on a mixed batch. Strong-disagreement → drops the
+        # proposal entirely.
+        if self._verifier is not None and proposals:
+            verified: list[LLMProposal] = []
+            for p in proposals:
+                vr = await self._verifier.maybe_verify(p, items=items)
+                if vr.verified is not None:
+                    verified.append(vr.verified)
+                _log.info(
+                    "event_scanner_verifier signal_venue=%s symbol=%s "
+                    "junior_conf=%.3f kept=%s notes=%s",
+                    p.venue, p.symbol_or_market, p.confidence,
+                    vr.verified is not None, vr.notes,
+                )
+            proposals = verified
+
         return proposals
 
     async def _handle_proposal(

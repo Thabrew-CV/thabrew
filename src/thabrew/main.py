@@ -31,6 +31,7 @@ import contextlib
 import signal as _signal
 import subprocess
 import sys
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any
 
 import click
@@ -181,6 +182,12 @@ class _RuntimeHandle:
         self._bot = bot
         self._stoppers: list = []
         self._log = get_logger("thabrew.main")
+        # Phase A: filled in by _build_event_scanner. Surfaces the Opus
+        # client to start_and_run so the daily / weekly review crons can
+        # spawn on the same TaskGroup as the scanner.
+        self._llm_client: Any | None = None
+        self._opus_client: Any | None = None
+        self._reviewer_stop_event: asyncio.Event | None = None
 
     def request_stop(self) -> None:
         """Ask every long-running task to drain. Called from SIGINT/SIGTERM."""
@@ -289,6 +296,12 @@ class _RuntimeHandle:
             self._stoppers.append(self._bot.request_stop)
         if scanner is not None:
             self._stoppers.append(scanner.request_stop)
+        # Phase A: drain the Opus review cron on shutdown.
+        if self._opus_client is not None:
+            def _stop_reviewer() -> None:
+                if self._reviewer_stop_event is not None:
+                    self._reviewer_stop_event.set()
+            self._stoppers.append(_stop_reviewer)
 
         self._log.info(
             "runtime_starting venues=%s paper=%s telegram=%s scanner=%s",
@@ -310,6 +323,7 @@ class _RuntimeHandle:
                 pass
 
         scanner_seen_ids: set[str] = set()
+        self._reviewer_stop_event = asyncio.Event()
 
         async with asyncio.TaskGroup() as tg:
             tg.create_task(trade_loop.run(), name="trade_loop")
@@ -327,8 +341,93 @@ class _RuntimeHandle:
                     ),
                     name="event_scanner",
                 )
+            # Phase A: daily + weekly Opus review crons. Spawn only when
+            # the Opus client is wired (i.e. scanner is up).
+            if self._opus_client is not None:
+                tg.create_task(
+                    self._run_opus_cron(),
+                    name="opus_review_cron",
+                )
 
         self._log.info("runtime_stopped_cleanly")
+
+    async def _run_opus_cron(self) -> None:
+        """Long-running cron that fires Opus daily review at UTC midnight
+        and weekly meta-audit on the configured weekday. Sleeps in short
+        intervals so request_stop drains within seconds, not hours.
+
+        Both jobs are best-effort — exceptions are logged and the loop
+        continues. A failed daily review must NOT take down the bot.
+        """
+        from thabrew.llm.reviewer import OpusReviewer
+        from thabrew.storage.db import session_scope
+
+        settings = get_settings()
+
+        async def alert(event: str, payload: dict[str, Any]) -> None:
+            if self._bot is None:
+                return
+            from thabrew.monitoring.alerts import AlertLevel
+            text = f"{event}:\n{payload.get('summary', '')}".strip()
+            try:
+                await self._bot.alerts.notify(
+                    text, level=AlertLevel.INFO, key=event,
+                )
+            except Exception as exc:
+                self._log.warning("opus_cron_alert_failed err=%s", exc)
+
+        reviewer = OpusReviewer(
+            client=self._opus_client,
+            session_factory=session_scope,
+            alert=alert,
+        )
+
+        last_daily_run_date: date | None = None
+        last_weekly_run_date: date | None = None
+        weekly_dow = settings.llm_weekly_meta_audit_dow
+
+        self._log.info(
+            "opus_cron_started daily=%s weekly_dow=%d",
+            settings.llm_daily_prompt_improver_enabled, weekly_dow,
+        )
+        while not self._reviewer_stop_event.is_set():  # type: ignore[union-attr]
+            now = datetime.now(UTC)
+            # Daily: fire once per UTC date, after 00:05 (5-min grace so
+            # any trades closing at midnight are reconciled first).
+            if (
+                settings.llm_daily_prompt_improver_enabled
+                and now.hour >= 0 and now.minute >= 5
+                and last_daily_run_date != now.date()
+            ):
+                last_daily_run_date = now.date()
+                try:
+                    self._log.info("opus_daily_review_starting")
+                    await reviewer.daily_review()
+                    self._log.info("opus_daily_review_complete")
+                except Exception as exc:
+                    self._log.error("opus_daily_review_failed err=%s", exc)
+            # Weekly: fire once on the configured weekday, after 00:10.
+            if (
+                now.weekday() == weekly_dow
+                and now.hour >= 0 and now.minute >= 10
+                and last_weekly_run_date != now.date()
+            ):
+                last_weekly_run_date = now.date()
+                try:
+                    self._log.info("opus_weekly_review_starting")
+                    await reviewer.weekly_review()
+                    self._log.info("opus_weekly_review_complete")
+                except Exception as exc:
+                    self._log.error("opus_weekly_review_failed err=%s", exc)
+            # Sleep in 60-second slices so request_stop drains promptly.
+            try:
+                await asyncio.wait_for(
+                    self._reviewer_stop_event.wait(),  # type: ignore[union-attr]
+                    timeout=60.0,
+                )
+            except TimeoutError:
+                continue
+        self._log.info("opus_cron_stopped")
 
     # ── Phase 7 step 6b helpers ────────────────────────────────────────────
 
@@ -351,7 +450,9 @@ class _RuntimeHandle:
         from thabrew.data.feeds.coindesk import CoinDeskRSSFeed
         from thabrew.data.hyperliquid_client import HyperliquidReadClient
         from thabrew.llm.client import LLMClient
+        from thabrew.llm.multi_angle import MultiAngleAnalyzer
         from thabrew.llm.schemas import LLMProposal
+        from thabrew.llm.verifier import OpusVerifier
         from thabrew.monitoring.approval import ApprovalManager
         from thabrew.runtime.account_state import (
             build_account_state,
@@ -393,6 +494,30 @@ class _RuntimeHandle:
             alert_threshold_pct=settings.llm_alert_threshold_pct,
             halt_threshold_multiplier=settings.llm_halt_threshold_multiplier,
             alert=llm_alert,
+        )
+
+        # Phase A — venture-grade inference stack. The verifier uses a
+        # SEPARATE LLMClient pinned to Opus (since the primary client is
+        # Sonnet); both share the same daily-budget table so the cap
+        # applies across all three roles.
+        multi_angle = MultiAngleAnalyzer(
+            client=llm_client,
+            enable=settings.llm_enable_multi_angle,
+        )
+        opus_client = LLMClient(
+            api_key=api_key,
+            session_factory=session_scope,
+            primary_model=settings.llm_verification_model,
+            fallback_model=settings.llm_verification_model,
+            daily_budget_usd=settings.anthropic_daily_budget_usd,
+            alert_threshold_pct=settings.llm_alert_threshold_pct,
+            halt_threshold_multiplier=settings.llm_halt_threshold_multiplier,
+            alert=llm_alert,
+        )
+        verifier = OpusVerifier(
+            client=opus_client,
+            threshold=settings.llm_verification_threshold,
+            enabled=True,
         )
 
         # Read client: always mainnet info per the Phase-5 architectural
@@ -473,6 +598,9 @@ class _RuntimeHandle:
             current_price_provider=current_price_provider,
             session_factory=session_scope,
             alert=llm_alert,
+            # Phase A: auto-execute floor. Default 1.01 in settings keeps
+            # legacy approve-every-trade behavior unless operator opts in.
+            auto_execute_confidence_floor=settings.live_auto_execute_confidence_floor,
         )
 
         feeds = [CoinDeskRSSFeed()]
@@ -483,7 +611,15 @@ class _RuntimeHandle:
             current_price_provider=current_price_provider,
             approval_submit=orchestrator.submit,
             session_factory=session_scope,
+            # Phase A injection: multi-angle replaces single-call LLM
+            # path; verifier filters high-conf proposals through Opus.
+            multi_angle=multi_angle,
+            verifier=verifier,
         )
+        # Surface the reviewer + auditor on the holder so the caller
+        # (run_main_loop) can spawn the cron tasks.
+        self._llm_client = llm_client
+        self._opus_client = opus_client
         return scanner
 
 
