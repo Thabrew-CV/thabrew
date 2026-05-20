@@ -221,7 +221,14 @@ class Position(Base):
 
 
 class EquitySnapshot(Base):
-    """1-min sampled equity + on every trade close."""
+    """1-min sampled equity + on every trade close.
+
+    The ``paper`` column (Phase 7.6e v2) separates simulator equity from
+    live-money equity so the dashboard can render two parallel curves.
+    Python default = True matches the current paper-only reality; the
+    live-mode runtime must explicitly pass ``paper=False`` when it
+    starts writing real-money snapshots (Phase 9).
+    """
 
     __tablename__ = "equity_snapshots"
 
@@ -231,6 +238,7 @@ class EquitySnapshot(Base):
     unrealized_pnl: Mapped[float] = mapped_column(Float)
     open_position_count: Mapped[int] = mapped_column(Integer)
     high_water_mark: Mapped[float] = mapped_column(Float)
+    paper: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
 
 class BotStatus(enum.StrEnum):
