@@ -86,6 +86,7 @@ class ApprovalOrchestrator:
         risk_config: RiskConfig | None = None,
         alert: AlertCallback | None = None,
         time_provider: Callable[[], datetime] | None = None,
+        auto_execute_confidence_floor: float = 1.01,
     ) -> None:
         self._approvals = approval_manager
         self._dispatcher = dispatcher
@@ -99,18 +100,69 @@ class ApprovalOrchestrator:
         self._cfg = risk_config or RiskConfig()
         self._alert = alert
         self._now = time_provider or (lambda: datetime.now(UTC))
+        # Phase A: auto-execute floor. When a proposal's confidence
+        # meets or exceeds this, the orchestrator BYPASSES the Telegram
+        # approval card and routes straight to _on_approved(). Operator
+        # gets a "executed" notification, not an "approve?" card. Default
+        # 1.01 = never auto-execute (preserves the pre-Phase-A behavior).
+        # Only applies in live mode; paper has always auto-executed via
+        # the existing scanner→dispatcher path even with this orchestrator.
+        if not 0.0 <= auto_execute_confidence_floor <= 1.01:
+            raise ValueError(
+                f"auto_execute_confidence_floor must be in [0, 1.01], "
+                f"got {auto_execute_confidence_floor!r}"
+            )
+        self._auto_execute_floor = auto_execute_confidence_floor
 
     # ── Public ─────────────────────────────────────────────────────────────
 
     async def submit(
         self, proposal: LLMProposal, card: str, signal_id: str,
     ) -> None:
-        """Register the proposal with the ApprovalManager.
+        """Register the proposal with the ApprovalManager — OR auto-execute
+        if confidence meets the auto-execute floor.
 
         Closes over `proposal` so the per-proposal decision callback
         has typed access to the full LLM emission, not just the dict
         round-trip through the ApprovalManager's `proposal` field.
         """
+        # Phase A: confidence-floor short-circuit. If the operator has set
+        # LIVE_AUTO_EXECUTE_CONFIDENCE_FLOOR (default 1.01 = disabled) below
+        # the proposal's confidence, we bypass the Telegram approval card
+        # and execute immediately. Risk floors all still apply via the
+        # belt-and-braces re-check inside _on_approved.
+        if proposal.confidence >= self._auto_execute_floor:
+            _log.info(
+                "auto_execute_engaged signal=%s venue=%s symbol=%s "
+                "confidence=%.3f floor=%.3f",
+                signal_id, proposal.venue, proposal.symbol_or_market,
+                proposal.confidence, self._auto_execute_floor,
+            )
+            # Best-effort Telegram notification so the operator knows
+            # something fired. Failure here MUST NOT block execution.
+            if self._alert is not None:
+                try:
+                    await self._alert(
+                        "auto_executing",
+                        {
+                            "signal_id": signal_id,
+                            "venue": proposal.venue,
+                            "symbol": proposal.symbol_or_market,
+                            "side": proposal.side,
+                            "confidence": proposal.confidence,
+                            "card": card,
+                        },
+                    )
+                except Exception as exc:
+                    _log.warning(
+                        "auto_execute_alert_failed signal=%s err=%s",
+                        signal_id, exc,
+                    )
+            # Bypass ApprovalManager.submit; go straight to the
+            # re-check + dispatch path.
+            await self._on_approved(proposal, signal_id)
+            return
+        # Otherwise fall through to the original Telegram-approval flow.
         await self._approvals.submit(
             signal_id=signal_id,
             proposal=proposal.model_dump(mode="json"),

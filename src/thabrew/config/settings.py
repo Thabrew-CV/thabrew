@@ -78,6 +78,58 @@ class Settings(BaseSettings):
         "not the whole bot — see docs/02-strategies.md Strategy 2.",
     )
 
+    # ── Phase A · venture-grade inference stack ─────────────────────────────
+    llm_verification_model: str = Field(
+        default="claude-opus-4-7",
+        description="Model used for the Opus second-opinion verifier on high-"
+        "confidence proposals AND for the daily prompt-improver / weekly meta-"
+        "audit cron jobs. Always Opus by design — these are the rare paths "
+        "where the 5x premium over Sonnet actually earns its keep.",
+    )
+    llm_enable_multi_angle: bool = Field(
+        default=True,
+        description="When True, every event surfaced to the LLM goes through "
+        "3 parallel Sonnet calls (bull thesis, bear thesis, synthesizer) "
+        "instead of one. Strongly improves calibration on hard cases. ~3x "
+        "input-token cost per event but still well inside the daily cap.",
+    )
+    llm_verification_threshold: float = Field(
+        default=0.75,
+        ge=0.0,
+        le=1.0,
+        description="Opus second-opinion verifier fires on proposals with "
+        "confidence >= this threshold. Below the threshold, verifier is "
+        "skipped (cost saving — low-conf trades aren't worth Opus money).",
+    )
+    llm_daily_prompt_improver_enabled: bool = Field(
+        default=True,
+        description="At UTC midnight each day, Opus reviews the last 24h of "
+        "(proposal, outcome) pairs and suggests prompt edits. Writes to "
+        "system_events; NEVER auto-applies (operator reviews).",
+    )
+    llm_weekly_meta_audit_dow: int = Field(
+        default=6,  # Sunday (Python weekday: Mon=0)
+        ge=0,
+        le=6,
+        description="Day-of-week (0=Mon, 6=Sun) when Opus runs the full "
+        "weekly meta-audit: per-tier calibration table, drift detection, "
+        "per-strategy P&L attribution, config recommendations. Report "
+        "posted to Telegram.",
+    )
+
+    # ── Phase A · auto-execute (live mode) ──────────────────────────────────
+    live_auto_execute_confidence_floor: float = Field(
+        default=1.01,
+        ge=0.0,
+        description="Live-mode only. When the LLM-emitted (verified) confidence "
+        ">= this floor, the order auto-executes immediately and the operator "
+        "gets a Telegram NOTIFICATION (not an approval card). Below this "
+        "floor, the existing Telegram approval card flow runs unchanged. "
+        "Default 1.01 means 'never auto-execute' — operator must lower it "
+        "consciously. Recommended once paper has 30+ trades: 0.80. "
+        "Paper mode is unaffected (paper has always auto-executed).",
+    )
+
     # ── Telegram ────────────────────────────────────────────────────────────
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
