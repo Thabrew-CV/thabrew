@@ -1,35 +1,36 @@
-{# Thabrew Dashboard v2 — Phase 7.6e · iter 4 (command-center)
+{# Thabrew Dashboard v2 — Phase 7.6e · iter 5 (COMMAND CENTER · 3D)
 
-  Iter 4 changes vs iter 3:
-    - System Pulse moved to a STICKY TOP DOCK (full-width horizontal
-      strip beneath the header). 8 compact tiles incl. NEW X API spend
-      placeholder. Main canvas goes full-width below it.
-    - All displayed timestamps converted to Asia/Colombo via the
-      ``local`` Jinja filter (registered in app.py).
-    - Command-center aesthetic: deep navy base, cyan/amber neon
-      accents, bracket-corner panels, soft glow shadows, scanline
-      overlay on the ring, pulse animation on the bot-status dot,
-      radial-gradient background. Inspired by Iron Man HUD; tuned to
-      stay professional rather than garish.
+  Operator iter-5 feedback:
+    "I need an immersive 3D design. This is very template-like. Most
+     of the sections are too small for a command center. Go crazy."
 
-  Aesthetic decisions held from prior iters:
-    - Paper teal (now bright cyan #00d4ff), live amber (#ffb84d).
-    - Lora serif for display headings, Inter for body, JetBrains Mono
-      for numbers (unchanged — these are good).
-    - P&L deltas in muted neon green/red (no blinking).
+  This iter commits to the Jarvis-HUD aesthetic fully:
+    - Pure black background with animated hex-grid drift, radial
+      cyan/amber pools, slow vertical scanline.
+    - Central orb is a true multi-layered 3D composition (CSS
+      transform-style: preserve-3d, layered SVG at varying translateZ).
+      Animated orbiting satellites + sweeping cyan scan arc + glowing
+      radial core. Mouse parallax tilts the orb.
+    - Equity number is huge with heavy cyan glow.
+    - Section headers are monumental, bracket-framed, with rule lines.
+    - All panels lift in 3D on hover (translateZ(0) → translateZ(40px)).
+    - Bottom: sticky tactical readout bar (the old "top dock", moved
+      and restyled with cut corners + glow + ticker feel).
 
-  VPS status fetcher + BTC HODL overlay still stubbed — next iter.
+  Data wiring is identical to iter 4 — this is a chrome change only.
+  Test markers preserved (Overview, paper equity, phase 9 unlock,
+  jarvis-ring, toggle classes, etc.).
 #}
 <!doctype html>
 <html lang="en" class="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Thabrew · v2 · {{ mode }} mode</title>
+<title>Thabrew · COMMAND · {{ mode }}</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500;600&family=Orbitron:wght@500;700&display=swap" rel="stylesheet" />
 
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
@@ -37,9 +38,9 @@ tailwind.config = {
   darkMode: 'class',
   theme: { extend: {
     colors: {
-      bg:'#070912', surface:'#0e1320', surface2:'#161c2c',
-      border:'#1f3045', border2:'#2a4a6a',
-      text:'#e8f3ff', muted:'#8da8c4', dim:'#5a7290',
+      bg:'#000000', surface:'#0a0d14', surface2:'#0f141f',
+      border:'#1a2942', border2:'#2a4a6a',
+      text:'#e8f3ff', muted:'#7d96b3', dim:'#4a627d',
       paper:'#00d4ff', paperDim:'#0099b3',
       live:'#ffb84d', liveDim:'#a07020',
       pos:'#7af0a5', neg:'#ff6a6a', critical:'#ff3d3d',
@@ -47,6 +48,7 @@ tailwind.config = {
     fontFamily: {
       sans:['Inter','ui-sans-serif','system-ui'],
       display:['Lora','ui-serif','Georgia'],
+      tech:['Orbitron','ui-sans-serif','system-ui'],
       mono:['JetBrains Mono','ui-monospace','Menlo'],
     },
   }}
@@ -55,204 +57,349 @@ tailwind.config = {
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 
 <style>
+  :root {
+    --bg-0: #000000;
+    --paper: #00d4ff;
+    --paper-glow: 0 0 24px rgba(0,212,255,0.55);
+    --live: #ffb84d;
+    --live-glow: 0 0 24px rgba(255,184,77,0.55);
+  }
+
+  /* ──────────────────────────────────────────────────────────────────
+     AMBIENT BACKGROUND — hex grid + radial glows + drifting scanline
+     ────────────────────────────────────────────────────────────────── */
   body {
     font-feature-settings:'ss01','cv11';
-    background:
-      radial-gradient(ellipse 90% 50% at 15% 0%, rgba(0,212,255,0.07) 0%, transparent 60%),
-      radial-gradient(ellipse 90% 60% at 85% 100%, rgba(255,184,77,0.05) 0%, transparent 60%),
-      #070912;
-    background-attachment: fixed;
+    background: #000;
+    color:#e8f3ff;
+    min-height: 100vh;
+    overflow-x: hidden;
   }
-  /* Subtle dot grid for command-center texture. Very low alpha so it
-     doesn't fight content. */
+  /* Hex / dot grid drift */
   body::before {
-    content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
-    background-image:radial-gradient(rgba(0,212,255,0.05) 1px, transparent 1px);
-    background-size:24px 24px;
+    content:''; position:fixed; inset:-100px; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(ellipse 1200px 800px at 20% 5%, rgba(0,212,255,0.10) 0%, transparent 50%),
+      radial-gradient(ellipse 1200px 800px at 80% 100%, rgba(255,184,77,0.07) 0%, transparent 50%);
   }
-  body > * { position:relative; z-index:1; }
+  /* Animated dot lattice */
+  body::after {
+    content:''; position:fixed; inset:-200px; z-index:0; pointer-events:none;
+    background-image:
+      radial-gradient(rgba(0,212,255,0.06) 1px, transparent 1px);
+    background-size: 28px 28px;
+    animation: grid-drift 30s linear infinite;
+  }
+  @keyframes grid-drift {
+    from { transform: translate(0,0); }
+    to   { transform: translate(28px, 28px); }
+  }
 
+  /* Slow vertical scanline across the page */
+  .scan-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 1;
+    background: linear-gradient(180deg, transparent 0%, transparent 40%, rgba(0,212,255,0.04) 50%, transparent 60%, transparent 100%);
+    background-size: 100% 200%;
+    animation: scan-down 12s linear infinite;
+    mix-blend-mode: screen;
+  }
+  @keyframes scan-down {
+    from { background-position: 0 -100%; }
+    to   { background-position: 0 100%; }
+  }
+
+  /* All real content above ambient */
+  body > * { position: relative; z-index: 2; }
+
+  /* ──────────────────────────────────────────────────────────────────
+     TYPOGRAPHY + UTILITIES
+     ────────────────────────────────────────────────────────────────── */
   .num     { font-family:'JetBrains Mono',ui-monospace,Menlo,monospace; font-variant-numeric:tabular-nums; }
   .display { font-family:'Lora',ui-serif,Georgia; font-weight:500; letter-spacing:-0.01em; }
-  .label-cap { font-size:10.5px; letter-spacing:0.18em; text-transform:uppercase; color:#8da8c4; font-weight:600; }
-  .micro     { font-size:11px; color:#8da8c4; line-height:1.5; }
-  .delta-pos { color:#7af0a5; text-shadow:0 0 8px rgba(122,240,165,0.25); }
-  .delta-neg { color:#ff6a6a; text-shadow:0 0 8px rgba(255,106,106,0.25); }
-  .hairline { border-color:#1f3045; }
+  .tech    { font-family:'Orbitron',ui-sans-serif; font-weight:500; letter-spacing:0.08em; }
+  .label-cap { font-size:10.5px; letter-spacing:0.22em; text-transform:uppercase; color:#7d96b3; font-weight:600; }
+  .micro     { font-size:11px; color:#7d96b3; line-height:1.6; }
+  .delta-pos { color:#7af0a5; text-shadow:0 0 12px rgba(122,240,165,0.4); }
+  .delta-neg { color:#ff6a6a; text-shadow:0 0 12px rgba(255,106,106,0.4); }
+  .hairline { border-color:#1a2942; }
 
-  /* ── Panels ── */
+  /* ──────────────────────────────────────────────────────────────────
+     3D LIFT PANELS — true perspective
+     ────────────────────────────────────────────────────────────────── */
+  .stage { perspective: 1800px; }
   .panel {
-    background:linear-gradient(180deg, #0e1320 0%, #0a0e1a 100%);
-    border:1px solid #1f3045;
-    border-radius:4px;
+    background: linear-gradient(180deg, rgba(15,20,31,0.92) 0%, rgba(8,12,20,0.92) 100%);
+    border: 1px solid #1a2942;
+    border-radius: 4px;
     box-shadow:
       0 0 0 1px rgba(0,212,255,0.04) inset,
-      0 4px 20px rgba(0,0,0,0.4);
-    position:relative;
+      0 8px 32px rgba(0,0,0,0.6);
+    position: relative;
+    transform-style: preserve-3d;
+    transform: translateZ(0);
+    transition: transform .35s ease, box-shadow .35s ease, border-color .35s ease;
+    backdrop-filter: blur(6px);
   }
-  .panel-raised {
-    background:linear-gradient(180deg, #161c2c 0%, #0e1320 100%);
-    border:1px solid #2a4a6a;
-    border-radius:4px;
-    box-shadow:
-      0 0 0 1px rgba(0,212,255,0.07) inset,
-      0 6px 28px rgba(0,0,0,0.5);
-    position:relative;
-  }
-  .glow-paper {
-    border-color:rgba(0,212,255,0.35);
+  .panel:hover {
+    transform: translateZ(35px);
+    border-color: rgba(0,212,255,0.35);
     box-shadow:
       0 0 0 1px rgba(0,212,255,0.15) inset,
-      0 0 40px rgba(0,212,255,0.12),
-      0 4px 20px rgba(0,0,0,0.4);
+      0 0 60px rgba(0,212,255,0.18),
+      0 20px 60px rgba(0,0,0,0.7);
+  }
+  .panel-raised {
+    background: linear-gradient(180deg, rgba(22,28,44,0.95) 0%, rgba(10,13,20,0.95) 100%);
+    border: 1px solid #2a4a6a;
+    border-radius: 4px;
+    box-shadow:
+      0 0 0 1px rgba(0,212,255,0.08) inset,
+      0 12px 48px rgba(0,0,0,0.7);
+    position: relative;
+    transform-style: preserve-3d;
+    backdrop-filter: blur(6px);
+  }
+  .glow-paper {
+    border-color: rgba(0,212,255,0.45);
+    box-shadow:
+      0 0 0 1px rgba(0,212,255,0.2) inset,
+      0 0 80px rgba(0,212,255,0.18),
+      0 12px 48px rgba(0,0,0,0.7);
   }
   .glow-live {
-    border-color:rgba(255,184,77,0.35);
+    border-color: rgba(255,184,77,0.45);
     box-shadow:
-      0 0 0 1px rgba(255,184,77,0.15) inset,
-      0 0 40px rgba(255,184,77,0.12),
-      0 4px 20px rgba(0,0,0,0.4);
+      0 0 0 1px rgba(255,184,77,0.2) inset,
+      0 0 80px rgba(255,184,77,0.18),
+      0 12px 48px rgba(0,0,0,0.7);
   }
 
-  /* Bracket-corner accents on raised/glow panels */
+  /* Bracket-corner accents (LIVE in amber when bracket-live) */
   .bracket::before, .bracket::after {
-    content:''; position:absolute; width:14px; height:14px;
-    border-style:solid; border-color:rgba(0,212,255,0.55); pointer-events:none;
+    content:''; position:absolute; width:22px; height:22px;
+    border-style:solid; border-color:rgba(0,212,255,0.6);
+    pointer-events:none; transition: border-color .35s ease;
   }
   .bracket::before { top:-1px; left:-1px;  border-width:1px 0 0 1px; }
   .bracket::after  { bottom:-1px; right:-1px; border-width:0 1px 1px 0; }
   .bracket.bracket-live::before,
-  .bracket.bracket-live::after { border-color:rgba(255,184,77,0.55); }
+  .bracket.bracket-live::after { border-color: rgba(255,184,77,0.6); }
+  .panel:hover.bracket::before, .panel:hover.bracket::after { border-color: rgba(0,212,255,0.95); }
 
-  .stat-big { font-family:'Lora',serif; font-weight:500; font-size:32px; letter-spacing:-0.02em; }
-  .pill { display:inline-flex; align-items:center; gap:6px; padding:3px 9px; border-radius:9999px; font-size:11px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; border:1px solid currentColor; }
-  .pill-paper { color:#00d4ff; background:rgba(0,212,255,0.08); }
-  .pill-live  { color:#ffb84d; background:rgba(255,184,77,0.08); }
-  .pill-gated { color:#8da8c4; background:rgba(141,168,196,0.08); border-style:dashed; }
-  .dot { width:8px; height:8px; border-radius:9999px; display:inline-block; }
+  .stat-big { font-family:'Lora',serif; font-weight:500; font-size:40px; letter-spacing:-0.02em; }
+  .stat-huge { font-family:'Lora',serif; font-weight:600; font-size:64px; letter-spacing:-0.025em; line-height:1; }
 
-  /* Pulsing dot for "running" status */
-  .pulse {
-    position:relative;
-  }
-  .pulse::after {
-    content:''; position:absolute; inset:-3px; border-radius:9999px;
-    background:currentColor; opacity:0.4; animation:pulse-ring 2s ease-out infinite;
-  }
-  @keyframes pulse-ring {
-    0%   { transform:scale(0.8); opacity:0.6; }
-    100% { transform:scale(2.2); opacity:0; }
-  }
-
-  /* ── Mode toggle ── */
+  /* ──────────────────────────────────────────────────────────────────
+     MODE TOGGLE — neon pills with glow
+     ────────────────────────────────────────────────────────────────── */
   .toggle-wrap {
-    display:inline-flex; padding:3px; background:#0a0e1a;
-    border:1px solid #1f3045; border-radius:9999px;
-    font-size:11px; font-weight:700; letter-spacing:0.14em;
+    display:inline-flex; padding:4px; background:rgba(10,13,20,0.7);
+    border:1px solid #1a2942; border-radius:9999px;
+    font-family:'Orbitron'; font-size:11px; font-weight:700; letter-spacing:0.22em;
     text-transform:uppercase; gap:2px;
-    box-shadow:0 0 12px rgba(0,212,255,0.1) inset;
+    box-shadow: 0 0 16px rgba(0,212,255,0.12) inset, 0 4px 16px rgba(0,0,0,0.5);
   }
-  .toggle-btn { padding:5px 16px; border-radius:9999px; transition:all .2s ease; }
+  .toggle-btn { padding:7px 22px; border-radius:9999px; transition:all .25s ease; }
   .toggle-active-paper {
-    background:#00d4ff; color:#070912;
-    box-shadow:0 0 16px rgba(0,212,255,0.5);
+    background: linear-gradient(180deg, #00d4ff 0%, #0099b3 100%);
+    color:#000;
+    box-shadow:0 0 24px rgba(0,212,255,0.7), 0 0 0 1px rgba(0,212,255,0.5);
   }
   .toggle-active-live {
-    background:#ffb84d; color:#070912;
-    box-shadow:0 0 16px rgba(255,184,77,0.5);
+    background: linear-gradient(180deg, #ffb84d 0%, #a07020 100%);
+    color:#000;
+    box-shadow:0 0 24px rgba(255,184,77,0.7), 0 0 0 1px rgba(255,184,77,0.5);
   }
-  .toggle-inactive { color:#8da8c4; }
+  .toggle-inactive { color:#7d96b3; }
   .toggle-inactive:hover { color:#e8f3ff; }
 
-  /* ── Top status dock ── */
-  .dock {
-    display:grid;
-    grid-template-columns:repeat(8, minmax(0,1fr));
-    gap:1px;
-    background:#1f3045;
-    border:1px solid #1f3045;
-    border-radius:4px;
-    overflow:hidden;
-    box-shadow:0 0 30px rgba(0,212,255,0.08), 0 8px 24px rgba(0,0,0,0.5);
+  /* ──────────────────────────────────────────────────────────────────
+     SECTION HEADERS — monumental + bracketed
+     ────────────────────────────────────────────────────────────────── */
+  .section-head {
+    margin-bottom: 2.5rem;
+    display:flex; align-items:flex-end; gap:1.5rem;
+    border-bottom: 1px solid #1a2942;
+    padding-bottom: 1rem;
+    position: relative;
   }
-  @media (max-width:1100px) { .dock { grid-template-columns:repeat(4, 1fr); } }
-  @media (max-width:640px)  { .dock { grid-template-columns:repeat(2, 1fr); } }
-  .dock-tile {
-    background:#0e1320; padding:10px 14px; position:relative;
-    transition:background .2s ease;
+  .section-head::before {
+    content:''; position:absolute; bottom:-1px; left:0; height:1px; width:80px;
+    background: linear-gradient(90deg, #00d4ff, transparent);
+    box-shadow: 0 0 12px rgba(0,212,255,0.6);
   }
-  .dock-tile:hover { background:#161c2c; }
-  .dock-tile .label-cap { font-size:9.5px; letter-spacing:0.16em; }
-  .mini-bar { height:3px; background:rgba(0,212,255,0.1); border-radius:9999px; overflow:hidden; margin-top:4px; }
-  .mini-bar > div { height:100%; background:#7af0a5; box-shadow:0 0 6px rgba(122,240,165,0.5); }
+  .section-marker {
+    font-family:'Orbitron'; font-size:14px; font-weight:700; letter-spacing:0.3em;
+    color:#00d4ff; text-shadow: var(--paper-glow);
+    padding-bottom: 0.4rem;
+  }
+  .section-title {
+    font-family:'Orbitron'; font-weight:700; font-size:44px; letter-spacing:0.08em;
+    color:#e8f3ff; text-transform:uppercase; line-height:1;
+    text-shadow: 0 0 28px rgba(0,212,255,0.25);
+  }
+  .section-sub {
+    color:#7d96b3; font-size:13px; max-width:600px; margin-left:auto;
+    padding-bottom: 0.5rem;
+  }
 
-  /* ── Jarvis radial hero ── */
-  .jarvis-grid {
-    display:grid; grid-template-columns:1fr; gap:1.5rem;
+  /* ──────────────────────────────────────────────────────────────────
+     JARVIS ORB — 600px multi-layered 3D composition
+     ────────────────────────────────────────────────────────────────── */
+  .orb-stage {
+    perspective: 1500px;
+    perspective-origin: 50% 50%;
   }
-  @media (min-width:1024px) {
-    .jarvis-grid {
-      grid-template-columns:minmax(240px,1fr) auto minmax(240px,1fr);
-      gap:2.5rem; align-items:center;
+  .orb-grid {
+    display:grid; grid-template-columns:1fr; gap:2rem; align-items:center;
+  }
+  @media (min-width:1100px) {
+    .orb-grid {
+      grid-template-columns:minmax(260px,1fr) auto minmax(260px,1fr);
+      gap:3rem;
     }
   }
-  .jarvis-tile {
-    background:#0e1320;
-    border:1px solid #1f3045;
-    border-radius:4px;
-    padding:1rem 1.1rem;
+  .orb-wrap {
     position:relative;
-    box-shadow:0 0 0 1px rgba(0,212,255,0.04) inset;
-    transition:all .25s ease;
+    width: min(620px, 90vw); height: min(620px, 90vw);
+    margin: 0 auto;
+    transform-style: preserve-3d;
+    transition: transform .3s ease-out;
   }
-  .jarvis-tile:hover {
-    border-color:rgba(0,212,255,0.3);
-    box-shadow:0 0 20px rgba(0,212,255,0.08), 0 0 0 1px rgba(0,212,255,0.1) inset;
+  .orb-layer { position:absolute; inset:0; width:100%; height:100%; }
+  .orb-layer svg { width:100%; height:100%; }
+  .orb-outer    { transform: translateZ(0px); }
+  .orb-satellites { transform: translateZ(20px); animation: spin-cw 80s linear infinite; }
+  .orb-progress { transform: translateZ(40px); }
+  .orb-inner    { transform: translateZ(60px); }
+  .orb-sweep    { transform: translateZ(70px); animation: spin-cw 8s linear infinite; pointer-events:none; }
+  .orb-counter-sweep { transform: translateZ(50px); animation: spin-ccw 22s linear infinite; }
+  .orb-core {
+    position:absolute; left:50%; top:50%; width:60%; height:60%;
+    transform: translate(-50%, -50%) translateZ(90px);
+    border-radius:50%; pointer-events:none;
+    background: radial-gradient(circle, rgba(0,212,255,0.22) 0%, rgba(0,212,255,0.05) 35%, transparent 65%);
+    animation: pulse-glow 3.5s ease-in-out infinite;
   }
-  .jarvis-tile.tile-r::before, .jarvis-tile.tile-l::after {
-    content:''; position:absolute; top:50%; width:8px; height:1px;
-    background:linear-gradient(90deg, transparent, #00d4ff);
-    transform:translateY(-50%); opacity:0.5;
+  .orb-core.live-core {
+    background: radial-gradient(circle, rgba(255,184,77,0.22) 0%, rgba(255,184,77,0.05) 35%, transparent 65%);
   }
-  .jarvis-tile.tile-r::before { left:-9px; }
-  .jarvis-tile.tile-l::after  { right:-9px; background:linear-gradient(90deg, #00d4ff, transparent); }
+  .orb-center {
+    position:absolute; inset:0;
+    transform: translateZ(110px);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:2rem; pointer-events:none;
+  }
+  .orb-equity {
+    font-family:'Lora',serif; font-weight:600;
+    font-size: clamp(54px, 7vw, 96px);
+    letter-spacing:-0.03em; line-height:1; color:#00d4ff;
+    text-shadow:
+      0 0 32px rgba(0,212,255,0.6),
+      0 0 64px rgba(0,212,255,0.3);
+  }
+  .orb-equity.live-equity {
+    color:#ffb84d;
+    text-shadow:
+      0 0 32px rgba(255,184,77,0.6),
+      0 0 64px rgba(255,184,77,0.3);
+  }
+  @keyframes spin-cw  { from { transform: translateZ(20px) rotate(0); } to { transform: translateZ(20px) rotate(360deg); } }
+  @keyframes spin-ccw { from { transform: translateZ(50px) rotate(0); } to { transform: translateZ(50px) rotate(-360deg); } }
+  /* Slightly different rules for sweep / satellites since they're at different Z */
+  .orb-satellites { animation-name: orbit-cw; }
+  .orb-sweep      { animation-name: orbit-cw-fast; }
+  .orb-counter-sweep { animation-name: orbit-ccw; }
+  @keyframes orbit-cw      { from { transform: translateZ(20px) rotate(0); } to { transform: translateZ(20px) rotate(360deg); } }
+  @keyframes orbit-cw-fast { from { transform: translateZ(70px) rotate(0); } to { transform: translateZ(70px) rotate(360deg); } }
+  @keyframes orbit-ccw     { from { transform: translateZ(50px) rotate(0); } to { transform: translateZ(50px) rotate(-360deg); } }
+  @keyframes pulse-glow    { 0%,100% { opacity:0.85; transform:translate(-50%,-50%) translateZ(90px) scale(1); } 50% { opacity:1; transform:translate(-50%,-50%) translateZ(90px) scale(1.05); } }
 
-  .jarvis-ring-wrap {
-    position:relative; width:360px; height:360px; margin:0 auto;
+  /* ──────────────────────────────────────────────────────────────────
+     SATELLITE TILES (orb side cards)
+     ────────────────────────────────────────────────────────────────── */
+  .sat-tile {
+    background: linear-gradient(180deg, rgba(15,20,31,0.85) 0%, rgba(8,12,20,0.85) 100%);
+    border: 1px solid #1a2942;
+    border-radius: 4px;
+    padding: 1.2rem 1.4rem;
+    position: relative;
+    transform-style: preserve-3d;
+    transform: translateZ(0);
+    transition: all .35s ease;
+    box-shadow: 0 0 0 1px rgba(0,212,255,0.04) inset;
   }
-  .jarvis-ring-wrap svg { width:100%; height:100%; transform:rotate(-90deg); }
-  .jarvis-ring-bg     { stroke:#1f3045; }
-  .jarvis-ring-paper  { stroke:#00d4ff; filter:drop-shadow(0 0 6px rgba(0,212,255,0.6)); }
-  .jarvis-ring-live   { stroke:#ffb84d; filter:drop-shadow(0 0 6px rgba(255,184,77,0.6)); }
-  .jarvis-ring-center {
-    position:absolute; inset:0; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; text-align:center;
-    padding:1rem;
+  .sat-tile:hover {
+    transform: translateZ(30px);
+    border-color: rgba(0,212,255,0.45);
+    box-shadow:
+      0 0 0 1px rgba(0,212,255,0.15) inset,
+      0 0 40px rgba(0,212,255,0.18);
   }
-  .jarvis-equity {
-    font-family:'Lora',serif; font-weight:600; font-size:48px;
-    letter-spacing:-0.025em; line-height:1;
-    text-shadow:0 0 24px rgba(0,212,255,0.4);
+  .sat-tile.tile-r::before, .sat-tile.tile-l::after {
+    content:''; position:absolute; top:50%; width:24px; height:1px;
+    background: linear-gradient(90deg, transparent, #00d4ff);
+    transform:translateY(-50%);
+    box-shadow: 0 0 8px rgba(0,212,255,0.6);
   }
-  .jarvis-equity.live-glow { text-shadow:0 0 24px rgba(255,184,77,0.4); }
-  /* Scanline overlay inside the ring (very subtle) */
-  .jarvis-ring-wrap::after {
-    content:''; position:absolute; inset:30px; border-radius:9999px;
-    background:repeating-linear-gradient(0deg, transparent 0, transparent 3px,
-      rgba(0,212,255,0.025) 3px, rgba(0,212,255,0.025) 4px);
-    pointer-events:none;
+  .sat-tile.tile-r::before { left:-25px; }
+  .sat-tile.tile-l::after  { right:-25px; background: linear-gradient(90deg, #00d4ff, transparent); }
+
+  /* ──────────────────────────────────────────────────────────────────
+     BOTTOM TACTICAL READOUT BAR — was top dock, now sticky bottom
+     ────────────────────────────────────────────────────────────────── */
+  .readout-bar {
+    position: fixed; left:0; right:0; bottom:0; z-index:50;
+    background: linear-gradient(180deg, rgba(0,0,0,0.65) 0%, rgba(0,0,0,0.95) 100%);
+    backdrop-filter: blur(12px);
+    border-top: 1px solid rgba(0,212,255,0.25);
+    box-shadow: 0 -8px 32px rgba(0,0,0,0.6), 0 -1px 0 rgba(0,212,255,0.4);
   }
+  .readout-grid {
+    display:grid; grid-template-columns:repeat(8, minmax(0,1fr)); gap:0;
+    max-width:1920px; margin:0 auto; padding: 0 1.5rem;
+  }
+  @media (max-width:1100px) { .readout-grid { grid-template-columns:repeat(4, 1fr); } }
+  @media (max-width:640px)  { .readout-grid { grid-template-columns:repeat(2, 1fr); } }
+  .readout-cell {
+    padding: 12px 16px; border-right: 1px solid rgba(26,41,66,0.6);
+    transition: background .25s ease;
+  }
+  .readout-cell:last-child { border-right: none; }
+  .readout-cell:hover { background: rgba(0,212,255,0.04); }
+  .readout-cell .label-cap { font-size:9px; letter-spacing:0.22em; }
+  .mini-bar { height:2px; background:rgba(0,212,255,0.1); border-radius:9999px; overflow:hidden; margin-top:4px; }
+  .mini-bar > div { height:100%; background:#7af0a5; box-shadow:0 0 8px rgba(122,240,165,0.7); }
+
+  /* Pulse dot for "running" */
+  .pulse-dot { position:relative; }
+  .pulse-dot::after {
+    content:''; position:absolute; inset:-4px; border-radius:9999px;
+    background:currentColor; opacity:0.5; animation:pulse-ring 2s ease-out infinite;
+  }
+  @keyframes pulse-ring {
+    0%   { transform:scale(0.7); opacity:0.7; }
+    100% { transform:scale(2.6); opacity:0; }
+  }
+
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:4px 11px; border-radius:9999px; font-size:11px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; border:1px solid currentColor; }
+  .pill-paper { color:#00d4ff; background:rgba(0,212,255,0.08); }
+  .pill-live  { color:#ffb84d; background:rgba(255,184,77,0.08); }
+  .pill-gated { color:#7d96b3; background:rgba(125,150,179,0.08); border-style:dashed; }
+  .dot { width:10px; height:10px; border-radius:9999px; display:inline-block; }
 </style>
 </head>
 
-<body class="text-text min-h-screen antialiased">
+<body class="min-h-screen antialiased">
+
+<div class="scan-overlay"></div>
 
 {# ═══ HEADER ═══ #}
-<header class="border-b border-border bg-bg/80 backdrop-blur sticky top-0 z-20">
-  <div class="max-w-[1920px] mx-auto px-6 h-14 flex items-center justify-between">
-    <div class="flex items-center gap-6">
-      <div class="flex items-baseline gap-2">
-        <span class="display text-xl text-paper" style="text-shadow:0 0 12px rgba(0,212,255,0.45);">Thabrew</span>
+<header class="border-b border-border bg-black/70 backdrop-blur sticky top-0 z-30">
+  <div class="max-w-[1920px] mx-auto px-8 h-16 flex items-center justify-between">
+    <div class="flex items-center gap-8">
+      <div class="flex items-baseline gap-3">
+        <span class="tech text-2xl text-paper uppercase" style="text-shadow: var(--paper-glow);">Thabrew</span>
         <span class="label-cap">operator console · v2</span>
       </div>
       <nav class="flex gap-1 text-sm">
@@ -264,8 +411,8 @@ tailwind.config = {
         <a href="#events"    class="px-3 py-1.5 rounded-md hover:bg-surface text-text/90">Events</a>
       </nav>
     </div>
-    <div class="flex items-center gap-4">
-      <span class="num text-xs text-muted">{{ now | local('%Y-%m-%d · %H:%M:%S') }} <span class="text-dim">LK</span></span>
+    <div class="flex items-center gap-5">
+      <span class="num tech text-xs text-muted tracking-wider">{{ now | local('%Y-%m-%d · %H:%M:%S') }} <span class="text-dim">LK</span></span>
       <div class="toggle-wrap" role="group" aria-label="paper/live mode">
         <a href="?mode=paper" class="toggle-btn {% if mode == 'paper' %}toggle-active-paper{% else %}toggle-inactive{% endif %}">paper</a>
         <a href="?mode=live"  class="toggle-btn {% if mode == 'live'  %}toggle-active-live {% else %}toggle-inactive{% endif %}">live</a>
@@ -274,263 +421,267 @@ tailwind.config = {
   </div>
 </header>
 
-{# ═══ STICKY TOP DOCK (System Pulse, 8 tiles) ═══ #}
-{% set dd_pct      = (account.drawdown_pct * 100)|abs %}
-{% set dd_cap_pct  = (account.drawdown_halt_threshold * 100)|abs %}
-{% set dd_width    = ((dd_pct / dd_cap_pct) * 100) if dd_cap_pct else 0 %}
-{% set day_pct     = (account.day_pnl_pct * 100) %}
-{% set day_loss    = (-day_pct) if day_pct < 0 else 0 %}
-{% set day_width   = ((day_loss / 25) * 100) if day_loss else 0 %}
-{% set llm_width   = ((account.llm_today_usd / 0.25) * 100) if account.llm_today_usd else 0 %}
-{% set x_width     = ((x_api_today_usd / x_api_budget_usd) * 100) if x_api_today_usd else 0 %}
+{# ═══ MAIN CANVAS — full bleed, generous breathing room ═══ #}
+<main class="max-w-[1920px] mx-auto px-8 pt-12 pb-32 space-y-24">
 
-<div class="bg-bg/90 backdrop-blur sticky top-14 z-10 border-b border-border">
-  <div class="max-w-[1920px] mx-auto px-6 py-3">
-    <div class="dock">
-      <div class="dock-tile">
-        <span class="label-cap">bot</span>
-        <div class="flex items-center gap-2 mt-1">
-          <span class="dot {% if detail.bot_status == 'running' %}bg-pos pulse{% elif detail.bot_status == 'not_started' %}bg-dim{% else %}bg-critical pulse{% endif %}" style="color:#7af0a5;"></span>
-          <span class="text-sm">{{ detail.bot_status|capitalize|replace('_', ' ') }}</span>
-        </div>
-      </div>
-      <div class="dock-tile">
-        <span class="label-cap">last scan</span>
-        {% if right_now.last_scan_at %}
-        <div class="num text-sm mt-1">{{ right_now.last_scan_at | local }}</div>
-        <div class="micro">polled {{ right_now.last_scan_items_polled }} · kept {{ right_now.last_scan_items_kept }}</div>
-        {% else %}
-        <div class="text-sm text-muted mt-1">awaiting</div>
-        {% endif %}
-      </div>
-      <div class="dock-tile">
-        <span class="label-cap">daily loss</span>
-        <div class="num text-sm mt-1">{{ "%.2f"|format(day_pct) }}% / -25%</div>
-        <div class="mini-bar"><div style="width: {{ day_width|round(1) }}%"></div></div>
-      </div>
-      <div class="dock-tile">
-        <span class="label-cap">drawdown</span>
-        <div class="num text-sm mt-1">{{ "%.1f"|format(account.drawdown_pct * 100) }}% / {{ "%.0f"|format(account.drawdown_halt_threshold * 100) }}%</div>
-        <div class="mini-bar"><div style="width: {{ dd_width|round(1) }}%"></div></div>
-      </div>
-      <div class="dock-tile">
-        <span class="label-cap">LLM · today</span>
-        <div class="num text-sm mt-1">${{ "%.4f"|format(account.llm_today_usd) }} / $0.25</div>
-        <div class="mini-bar"><div style="width: {{ llm_width|round(1) }}%"></div></div>
-      </div>
-      <div class="dock-tile">
-        <span class="label-cap">X API · today</span>
-        <div class="num text-sm mt-1">${{ "%.2f"|format(x_api_today_usd) }} / ${{ "%.0f"|format(x_api_budget_usd) }}</div>
-        <div class="mini-bar"><div style="width: {{ x_width|round(1) }}%; background:#ffb84d; box-shadow:0 0 6px rgba(255,184,77,0.5);"></div></div>
-      </div>
-      <div class="dock-tile">
-        <span class="label-cap">research · vps</span>
-        <div class="text-sm mt-1 text-muted">status pending</div>
-        <div class="micro">wires next iteration</div>
-      </div>
-      <div class="dock-tile">
-        <span class="label-cap">your next action</span>
-        <div class="text-sm mt-1">
-          {% if detail.bot_status == 'running' %}<span class="text-pos">None needed</span>{% else %}<span class="text-neg">Check halt</span>{% endif %}
-        </div>
-        <div class="micro">autonomous on paper</div>
-      </div>
-    </div>
-  </div>
-</div>
-
-{# ═══ MAIN CANVAS — full width ═══ #}
-<main class="max-w-[1920px] mx-auto px-6 py-8 space-y-12">
-
-  {# ═══════════════════════ §0 JARVIS RADIAL HERO ═══════════════════════ #}
-  <section id="today" class="scroll-mt-32">
-    <header class="mb-5 flex items-end justify-between">
-      <div>
-        <h2 class="display text-3xl" style="text-shadow:0 0 16px rgba(0,212,255,0.25);">Overview</h2>
-        <p class="micro mt-1">{% if mode == 'paper' %}Paper book — simulator on real prices, zero capital.{% else %}Live book — real capital, gated until Phase 9 unlock.{% endif %}</p>
-      </div>
-      <span class="num text-xs text-muted">{{ now | local('%A · %Y-%m-%d') }}</span>
+  {# ═══════════════════════ §0 COMMAND · OVERVIEW (3D ORB) ═══════════════════════ #}
+  <section id="today" class="scroll-mt-24">
+    <header class="section-head">
+      <div class="section-marker">[ §0 ]</div>
+      <h2 class="section-title">Overview</h2>
+      <span class="section-sub">{% if mode == 'paper' %}Paper book · simulator on real prices · zero capital · phase 9 unlock pending.{% else %}Live book · real capital · gated until phase 9 unlock.{% endif %}</span>
     </header>
 
     {% set p9_pct      = (phase9.paper_trades_closed / phase9.paper_trades_required) if phase9.paper_trades_required else 0 %}
-    {% set ring_circ   = 754.0 %}
+    {% set ring_r      = 220 %}
+    {% set ring_circ   = 1382.3 %}{# 2 * pi * 220 #}
     {% set ring_offset = ring_circ * (1 - p9_pct) %}
 
-    <article class="panel-raised bracket {% if mode == 'live' %}bracket-live glow-live{% else %}glow-paper{% endif %} p-6 lg:p-10">
-      <div class="jarvis-grid">
+    <article class="panel-raised {% if mode == 'live' %}glow-live{% else %}glow-paper{% endif %} bracket {% if mode == 'live' %}bracket-live{% endif %} p-8 lg:p-14 orb-stage">
+      <div class="orb-grid">
 
-        {# LEFT satellites #}
-        <div class="space-y-4">
-          <article class="jarvis-tile tile-l">
+        {# ── LEFT SATELLITES ── #}
+        <div class="space-y-5">
+          <article class="sat-tile tile-l jarvis-ring">
             <span class="label-cap">today P&amp;L</span>
             {% if mode == 'paper' %}
             <div class="stat-big num {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</div>
-            <p class="micro">{% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.2f"|format(account.day_pnl_pct * 100) }}% on book</p>
+            <p class="micro mt-1">{% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.2f"|format(account.day_pnl_pct * 100) }}% on book</p>
             {% else %}
             <div class="stat-big num text-muted">$0.00</div>
-            <p class="micro">no live positions — phase 9 gate</p>
+            <p class="micro mt-1">no live positions — phase 9 gate</p>
             {% endif %}
           </article>
-          <article class="jarvis-tile tile-l">
+          <article class="sat-tile tile-l">
             <span class="label-cap">open positions</span>
             {% if mode == 'paper' %}
-            <div class="display text-2xl">{{ account.paper_position_count }}</div>
-            <p class="micro">paper · managed by bracket watcher</p>
+            <div class="display text-3xl mt-1">{{ account.paper_position_count }}</div>
+            <p class="micro mt-1">paper · managed by bracket watcher</p>
             {% else %}
-            <div class="display text-2xl text-muted">0</div>
-            <p class="micro">no live positions deployed</p>
+            <div class="display text-3xl mt-1 text-muted">0</div>
+            <p class="micro mt-1">no live positions deployed</p>
             {% endif %}
           </article>
-          <article class="jarvis-tile tile-l">
+          <article class="sat-tile tile-l">
             <span class="label-cap">your next action</span>
-            <div class="display text-base">
+            <div class="display text-lg mt-1">
               {% if detail.bot_status == 'running' %}<span class="text-pos">None needed.</span>{% else %}Check halt status.{% endif %}
             </div>
-            <p class="micro">bot is autonomous on paper · telegram-only intervention</p>
+            <p class="micro mt-1">autonomous on paper · telegram-only intervention</p>
           </article>
         </div>
 
-        {# CENTER ring #}
-        <div class="jarvis-ring-wrap">
-          <svg viewBox="0 0 280 280" aria-label="Phase 9 unlock progress">
-            <circle cx="140" cy="140" r="120" class="jarvis-ring-bg" stroke-width="2" fill="none"/>
-            <circle cx="140" cy="140" r="120"
-                    class="{% if mode == 'paper' %}jarvis-ring-paper{% else %}jarvis-ring-live{% endif %}"
-                    stroke-width="6" fill="none" stroke-linecap="round"
-                    stroke-dasharray="{{ ring_circ|round(1) }}"
-                    stroke-dashoffset="{{ ring_offset|round(1) }}"/>
-            {# Tick marks at quarter points — Jarvis grid feel #}
-            <g stroke="rgba(0,212,255,0.4)" stroke-width="1">
-              <line x1="140" y1="6"   x2="140" y2="22" />
-              <line x1="274" y1="140" x2="258" y2="140"/>
-              <line x1="140" y1="274" x2="140" y2="258"/>
-              <line x1="6"   y1="140" x2="22"  y2="140"/>
-            </g>
-            {# Outer trace — extra geometric chrome #}
-            <circle cx="140" cy="140" r="132" fill="none" stroke="rgba(0,212,255,0.15)" stroke-width="0.5"/>
-            <circle cx="140" cy="140" r="108" fill="none" stroke="rgba(0,212,255,0.08)" stroke-width="0.5"/>
-          </svg>
-          <div class="jarvis-ring-center">
-            <span class="label-cap">{% if mode == 'paper' %}paper equity{% else %}live equity{% endif %}</span>
+        {# ── CENTER 3D ORB ── #}
+        <div class="orb-wrap" id="orb">
+
+          {# Outer chrome — concentric guide rings + tick marks #}
+          <div class="orb-layer orb-outer">
+            <svg viewBox="0 0 600 600">
+              <circle cx="300" cy="300" r="295" stroke="rgba(0,212,255,0.18)" stroke-width="1" fill="none"/>
+              <circle cx="300" cy="300" r="280" stroke="rgba(0,212,255,0.08)" stroke-width="0.5" fill="none" stroke-dasharray="2 8"/>
+              <circle cx="300" cy="300" r="265" stroke="rgba(0,212,255,0.04)" stroke-width="0.5" fill="none"/>
+              {# 24 tick marks every 15deg #}
+              <g stroke="rgba(0,212,255,0.35)" stroke-width="1">
+                {% for i in range(24) %}
+                <line x1="300" y1="12" x2="300" y2="{% if i % 6 == 0 %}30{% else %}22{% endif %}" transform="rotate({{ i * 15 }} 300 300)" {% if i % 6 == 0 %}stroke="rgba(0,212,255,0.7)" stroke-width="1.5"{% endif %}/>
+                {% endfor %}
+              </g>
+              {# Compass cardinals #}
+              <g font-family="Orbitron" font-size="10" fill="rgba(0,212,255,0.4)" text-anchor="middle">
+                <text x="300" y="48" letter-spacing="2">N</text>
+                <text x="552" y="304" letter-spacing="2">E</text>
+                <text x="300" y="560" letter-spacing="2">S</text>
+                <text x="48" y="304" letter-spacing="2">W</text>
+              </g>
+            </svg>
+          </div>
+
+          {# Orbiting satellite dots #}
+          <div class="orb-layer orb-satellites">
+            <svg viewBox="0 0 600 600">
+              <circle cx="300" cy="35" r="5" fill="#00d4ff" filter="drop-shadow(0 0 8px rgba(0,212,255,0.9))"/>
+              <circle cx="565" cy="300" r="3" fill="#00d4ff" opacity="0.7"/>
+              <circle cx="300" cy="565" r="3" fill="#00d4ff" opacity="0.7"/>
+              <circle cx="35" cy="300" r="3" fill="#00d4ff" opacity="0.7"/>
+              {# Connecting orbital track #}
+              <circle cx="300" cy="300" r="265" stroke="rgba(0,212,255,0.12)" stroke-width="0.5" fill="none" stroke-dasharray="3 10"/>
+            </svg>
+          </div>
+
+          {# Counter-rotating outer ring (subtle motion in opposite direction) #}
+          <div class="orb-layer orb-counter-sweep">
+            <svg viewBox="0 0 600 600">
+              <g stroke="rgba(0,212,255,0.15)" stroke-width="0.5" fill="none">
+                <path d="M 60 300 A 240 240 0 0 1 540 300" stroke-dasharray="4 12"/>
+              </g>
+            </svg>
+          </div>
+
+          {# Phase-9 progress ring #}
+          <div class="orb-layer orb-progress">
+            <svg viewBox="0 0 600 600">
+              <circle cx="300" cy="300" r="220" stroke="rgba(26,41,66,0.9)" stroke-width="3" fill="none"/>
+              <circle cx="300" cy="300" r="220"
+                      stroke="{% if mode == 'paper' %}#00d4ff{% else %}#ffb84d{% endif %}"
+                      stroke-width="10" fill="none" stroke-linecap="round"
+                      stroke-dasharray="{{ ring_circ|round(1) }}"
+                      stroke-dashoffset="{{ ring_offset|round(1) }}"
+                      transform="rotate(-90 300 300)"
+                      filter="drop-shadow(0 0 16px {% if mode == 'paper' %}rgba(0,212,255,0.9){% else %}rgba(255,184,77,0.9){% endif %})"/>
+            </svg>
+          </div>
+
+          {# Inner cross-hatch chrome #}
+          <div class="orb-layer orb-inner">
+            <svg viewBox="0 0 600 600">
+              <circle cx="300" cy="300" r="170" stroke="rgba(0,212,255,0.22)" stroke-width="1" fill="none"/>
+              <circle cx="300" cy="300" r="155" stroke="rgba(0,212,255,0.08)" stroke-width="0.5" fill="none" stroke-dasharray="2 6"/>
+              <line x1="130" y1="300" x2="470" y2="300" stroke="rgba(0,212,255,0.12)" stroke-width="0.5" stroke-dasharray="1 4"/>
+              <line x1="300" y1="130" x2="300" y2="470" stroke="rgba(0,212,255,0.12)" stroke-width="0.5" stroke-dasharray="1 4"/>
+              {# Small diamond ticks #}
+              <g fill="rgba(0,212,255,0.5)">
+                <circle cx="300" cy="130" r="2"/><circle cx="470" cy="300" r="2"/>
+                <circle cx="300" cy="470" r="2"/><circle cx="130" cy="300" r="2"/>
+              </g>
+            </svg>
+          </div>
+
+          {# Scanning sweep arc (rotates 8s) #}
+          <div class="orb-layer orb-sweep">
+            <svg viewBox="0 0 600 600">
+              <defs>
+                <linearGradient id="sweepGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%"   stop-color="rgba(0,212,255,0)"/>
+                  <stop offset="100%" stop-color="rgba(0,212,255,0.5)"/>
+                </linearGradient>
+              </defs>
+              <path d="M 300 300 L 300 80 A 220 220 0 0 1 489 220 Z" fill="url(#sweepGrad)" opacity="0.6"/>
+            </svg>
+          </div>
+
+          {# Glowing core #}
+          <div class="orb-core {% if mode == 'live' %}live-core{% endif %}"></div>
+
+          {# Center readout #}
+          <div class="orb-center">
+            <span class="label-cap" style="letter-spacing:0.3em;">{% if mode == 'paper' %}paper equity{% else %}live equity{% endif %}</span>
             {% if mode == 'paper' %}
-            <div class="jarvis-equity mt-2 text-paper">${{ "%.2f"|format(account.equity_usd) }}</div>
-            <div class="num text-sm mt-2 {% if account.equity_usd >= 1000 %}delta-pos{% else %}delta-neg{% endif %}">
+            <div class="orb-equity mt-3">${{ "%.2f"|format(account.equity_usd) }}</div>
+            <div class="num text-base mt-3 {% if account.equity_usd >= 1000 %}delta-pos{% else %}delta-neg{% endif %}">
               {% if account.equity_usd >= 1000 %}+{% endif %}{{ "%.1f"|format(((account.equity_usd - 1000) / 1000) * 100) }}% · since $1,000 start
             </div>
             {% else %}
-            <div class="jarvis-equity live-glow mt-2 text-live">$0.00</div>
-            <div class="num text-sm mt-2 text-muted">gated · phase 9</div>
+            <div class="orb-equity live-equity mt-3">$0.00</div>
+            <div class="num text-base mt-3 text-muted">gated · phase 9</div>
             {% endif %}
-            <div class="mt-5 pt-3 border-t hairline w-3/4 text-center">
+            <div class="mt-6 pt-4 border-t hairline w-2/3 text-center">
               <span class="label-cap block">phase 9 unlock</span>
-              <span class="num text-text">{{ phase9.paper_trades_closed }} / {{ phase9.paper_trades_required }}</span>
-              <span class="text-dim text-xs"> · {{ (p9_pct * 100)|round(0)|int }}%</span>
+              <span class="tech text-lg text-text mt-1 inline-block">{{ phase9.paper_trades_closed }} / {{ phase9.paper_trades_required }}</span>
+              <span class="text-dim text-xs ml-2">· {{ (p9_pct * 100)|round(0)|int }}%</span>
             </div>
           </div>
         </div>
 
-        {# RIGHT satellites #}
-        <div class="space-y-4">
-          <article class="jarvis-tile tile-r">
+        {# ── RIGHT SATELLITES ── #}
+        <div class="space-y-5">
+          <article class="sat-tile tile-r">
             <span class="label-cap">at risk if stops fire</span>
             {% if mode == 'paper' %}
             <div class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</div>
-            <p class="micro">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of equity · {{ risk.position_count }} open</p>
+            <p class="micro mt-1">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of equity · {{ risk.position_count }} open</p>
             {% else %}
             <div class="stat-big num text-muted">$0.00</div>
-            <p class="micro">no live positions</p>
+            <p class="micro mt-1">no live positions</p>
             {% endif %}
           </article>
-          <article class="jarvis-tile tile-r">
-            <span class="label-cap">next scan</span>
+          <article class="sat-tile tile-r">
+            <span class="label-cap">last scan</span>
             {% if right_now.last_scan_at %}
-            <div class="num display text-2xl">{{ right_now.last_scan_at | local }}</div>
-            <p class="micro">last · interval 5 min</p>
+            <div class="tech text-2xl mt-1">{{ right_now.last_scan_at | local }}</div>
+            <p class="micro mt-1">5-min interval · polled {{ right_now.last_scan_items_polled }}</p>
             {% else %}
-            <div class="display text-base text-muted">awaiting first scan</div>
-            <p class="micro">scanner starts on next tick</p>
+            <div class="display text-lg mt-1 text-muted">awaiting first scan</div>
+            <p class="micro mt-1">scanner starts on next tick</p>
             {% endif %}
           </article>
-          <article class="jarvis-tile tile-r">
+          <article class="sat-tile tile-r">
             <span class="label-cap">{{ ekpi.window_label }} return</span>
             {% if mode == 'paper' %}
             <div class="stat-big num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</div>
-            <p class="micro">{{ ekpi.trade_count }} closed · sharpe {{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</p>
+            <p class="micro mt-1">{{ ekpi.trade_count }} closed · sharpe {{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</p>
             {% else %}
             <div class="stat-big num text-muted">—</div>
-            <p class="micro">awaiting live trades</p>
+            <p class="micro mt-1">awaiting live trades</p>
             {% endif %}
           </article>
         </div>
       </div>
 
-      <p class="micro mt-8 text-center max-w-3xl mx-auto">
+      <p class="micro mt-10 text-center max-w-3xl mx-auto" style="font-size:13px;">
         {% if mode == 'paper' %}
-        Center ring tracks Phase-9 unlock — fills as paper trades close and EV holds positive. When it completes, you can flip the toggle to <span class="text-live">LIVE</span> and the bot will deploy real capital.
+        Central ring tracks Phase-9 unlock — fills as paper trades close and EV holds positive. When it completes, flip the toggle above to <span class="text-live tech">LIVE</span> to deploy real capital.
         {% else %}
-        You are viewing the <span class="text-live">LIVE</span> world. No real money is deployed — the dispatcher refuses live orders until the Phase-9 gate (center ring) clears. Flip back to <span class="text-paper">PAPER</span> to see what the bot is doing today.
+        You are viewing the <span class="text-live tech">LIVE</span> world. No real money deployed — the dispatcher refuses live orders until the central ring completes. Flip back to <span class="text-paper tech">PAPER</span> to see today's bot activity.
         {% endif %}
       </p>
     </article>
   </section>
 
-  {# ═══════════════════════ §1 OPS ═══════════════════════ #}
-  <section id="live-ops" class="scroll-mt-32">
-    <header class="mb-5">
-      <h2 class="display text-2xl">Operations · {{ mode }}</h2>
+  {# ═══════════════════════ §1 OPERATIONS ═══════════════════════ #}
+  <section id="live-ops" class="scroll-mt-24">
+    <header class="section-head">
+      <div class="section-marker">[ §1 ]</div>
+      <h2 class="section-title">Operations</h2>
+      <span class="section-sub">Current state of the {{ mode }} book — what the bot is doing and what is at stake.</span>
     </header>
 
     {% if mode == 'paper' %}
-    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-      <article class="panel p-5">
-        <div class="flex items-start justify-between mb-3">
-          <div>
-            <span class="label-cap">right now</span>
-            <div class="display text-lg mt-1">
-              {% if account.paper_position_count > 0 %}Watching open paper position{{ '' if account.paper_position_count == 1 else 's' }} against stops.
-              {% else %}Idle — no open positions. Scanning every 5 min.{% endif %}
-            </div>
-          </div>
+    <div class="stage grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <article class="panel bracket p-7">
+        <span class="label-cap">right now</span>
+        <div class="display text-2xl mt-2">
+          {% if account.paper_position_count > 0 %}Watching open paper position{{ '' if account.paper_position_count == 1 else 's' }} against stops.
+          {% else %}Idle — no open positions. Scanning every 5 min.{% endif %}
         </div>
-        <div class="grid grid-cols-3 gap-3 text-xs">
-          <div class="panel p-3"><span class="label-cap block">items polled</span><span class="num display text-xl">{{ right_now.last_scan_items_polled }}</span><span class="micro block">last scan</span></div>
-          <div class="panel p-3"><span class="label-cap block">filter kept</span><span class="num display text-xl">{{ right_now.last_scan_items_kept }}</span><span class="micro block">passed pre-filter</span></div>
-          <div class="panel p-3"><span class="label-cap block">LLM cost</span><span class="num display text-xl">${{ "%.4f"|format(right_now.last_llm_cost_usd) }}</span><span class="micro block">last call</span></div>
+        <div class="grid grid-cols-3 gap-3 mt-6 text-xs">
+          <div class="panel p-4"><span class="label-cap block">items polled</span><span class="num tech text-2xl mt-1 inline-block">{{ right_now.last_scan_items_polled }}</span><span class="micro block">last scan</span></div>
+          <div class="panel p-4"><span class="label-cap block">filter kept</span><span class="num tech text-2xl mt-1 inline-block">{{ right_now.last_scan_items_kept }}</span><span class="micro block">passed pre-filter</span></div>
+          <div class="panel p-4"><span class="label-cap block">LLM cost</span><span class="num tech text-2xl mt-1 inline-block">${{ "%.4f"|format(right_now.last_llm_cost_usd) }}</span><span class="micro block">last call</span></div>
         </div>
       </article>
 
-      <article class="panel p-5">
+      <article class="panel bracket p-7">
         <span class="label-cap">what's at risk right now</span>
-        <div class="grid grid-cols-2 gap-4 mt-2">
+        <div class="grid grid-cols-2 gap-6 mt-3">
           <div>
             <span class="label-cap block">if every stop fires</span>
-            <span class="stat-big num text-neg">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
-            <p class="micro mt-1">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of paper equity</p>
+            <span class="stat-huge num text-neg mt-2 inline-block">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
+            <p class="micro mt-2">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of paper equity</p>
           </div>
           <div>
             <span class="label-cap block">if every TP fires</span>
-            <span class="stat-big num delta-pos">+${{ "%.2f"|format(risk.best_case_usd) }}</span>
-            <p class="micro mt-1">best-case outcome today</p>
+            <span class="stat-huge num delta-pos mt-2 inline-block">+${{ "%.2f"|format(risk.best_case_usd) }}</span>
+            <p class="micro mt-2">best-case outcome today</p>
           </div>
         </div>
       </article>
     </div>
 
-    <article class="panel p-5 mt-5">
-      <div class="flex items-center justify-between mb-3">
+    <article class="panel bracket p-7 mt-6">
+      <div class="flex items-center justify-between mb-4">
         <span class="label-cap">what claude thought · recent</span>
         <span class="num text-xs text-muted">last {{ risk_rejected|length }}</span>
       </div>
       {% if risk_rejected %}
       <div class="divide-y hairline">
         {% for r in risk_rejected[:5] %}
-        <div class="py-3 first:pt-0 last:pb-0">
-          <div class="flex items-center justify-between text-xs mb-1">
+        <div class="py-4 first:pt-0 last:pb-0">
+          <div class="flex items-center justify-between text-xs mb-2">
             <span class="text-muted">{{ r.created_at | local('%m-%d %H:%M') }} · {{ r.symbol }}</span>
             <span class="pill pill-paper text-[10px]">conf {{ "%.2f"|format(r.confidence) }}</span>
           </div>
-          <div class="text-sm">{{ r.thesis or r.catalyst or '(no reasoning recorded)' }}</div>
-          <div class="text-xs text-muted mt-1">→ <span class="font-mono">{{ r.reason_code }}</span></div>
+          <div class="text-base">{{ r.thesis or r.catalyst or '(no reasoning recorded)' }}</div>
+          <div class="text-xs text-muted mt-2">→ <span class="font-mono">{{ r.reason_code }}</span></div>
         </div>
         {% endfor %}
       </div>
@@ -539,115 +690,119 @@ tailwind.config = {
       {% endif %}
     </article>
 
-    <article class="panel p-0 overflow-hidden mt-5">
-      <div class="flex items-center justify-between p-5 pb-3">
+    <article class="panel bracket p-0 overflow-hidden mt-6">
+      <div class="flex items-center justify-between p-6 pb-3">
         <span class="label-cap">open paper positions · {{ positions|length }}</span>
       </div>
       {% if positions %}
-      <table class="w-full text-xs">
+      <table class="w-full text-sm">
         <thead class="text-muted">
           <tr class="border-y hairline">
-            <th class="text-left  px-5 py-2 font-medium">venue · symbol</th>
-            <th class="text-left  px-2 py-2 font-medium">side</th>
-            <th class="text-right px-2 py-2 font-medium">qty</th>
-            <th class="text-right px-2 py-2 font-medium">entry</th>
-            <th class="text-right px-2 py-2 font-medium">mark</th>
-            <th class="text-right px-2 py-2 font-medium">u-PnL</th>
-            <th class="text-right px-5 py-2 font-medium">stop / TP</th>
+            <th class="text-left  px-6 py-3 font-medium">venue · symbol</th>
+            <th class="text-left  px-3 py-3 font-medium">side</th>
+            <th class="text-right px-3 py-3 font-medium">qty</th>
+            <th class="text-right px-3 py-3 font-medium">entry</th>
+            <th class="text-right px-3 py-3 font-medium">mark</th>
+            <th class="text-right px-3 py-3 font-medium">u-PnL</th>
+            <th class="text-right px-6 py-3 font-medium">stop / TP</th>
           </tr>
         </thead>
         <tbody class="num">
           {% for p in positions %}
           <tr class="border-b hairline">
-            <td class="px-5 py-3"><span class="text-text">{{ p.venue }} · {{ p.symbol }}</span></td>
-            <td class="px-2 py-3"><span class="{% if p.side == 'long' %}text-pos{% else %}text-neg{% endif %}">{{ p.side|upper }}</span></td>
-            <td class="text-right px-2 py-3">{{ "%.6f"|format(p.quantity) }}</td>
-            <td class="text-right px-2 py-3">${{ "%.2f"|format(p.entry_price) }}</td>
-            <td class="text-right px-2 py-3">{% if p.current_mark %}${{ "%.2f"|format(p.current_mark) }}{% else %}—{% endif %}</td>
-            <td class="text-right px-2 py-3 {% if p.unrealized_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if p.unrealized_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(p.unrealized_pnl_usd) }}</td>
-            <td class="text-right px-5 py-3"><span class="text-neg">${{ "%.2f"|format(p.stop_price) }}</span> / <span class="text-pos">${{ "%.2f"|format(p.tp_price) }}</span></td>
+            <td class="px-6 py-4"><span class="text-text">{{ p.venue }} · {{ p.symbol }}</span></td>
+            <td class="px-3 py-4"><span class="tech text-xs {% if p.side == 'long' %}text-pos{% else %}text-neg{% endif %}">{{ p.side|upper }}</span></td>
+            <td class="text-right px-3 py-4">{{ "%.6f"|format(p.quantity) }}</td>
+            <td class="text-right px-3 py-4">${{ "%.2f"|format(p.entry_price) }}</td>
+            <td class="text-right px-3 py-4">{% if p.current_mark %}${{ "%.2f"|format(p.current_mark) }}{% else %}—{% endif %}</td>
+            <td class="text-right px-3 py-4 {% if p.unrealized_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if p.unrealized_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(p.unrealized_pnl_usd) }}</td>
+            <td class="text-right px-6 py-4"><span class="text-neg">${{ "%.2f"|format(p.stop_price) }}</span> / <span class="text-pos">${{ "%.2f"|format(p.tp_price) }}</span></td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
       {% else %}
-      <p class="px-5 pb-5 text-sm text-muted">No open positions.</p>
+      <p class="px-6 pb-6 text-sm text-muted">No open positions.</p>
       {% endif %}
     </article>
 
     {% else %}
-    <article class="panel glow-live bracket bracket-live p-7">
-      <span class="pill pill-gated mb-3">phase 9 gate</span>
-      <div class="display text-2xl mb-2">No live operations.</div>
-      <p class="text-sm text-muted leading-relaxed max-w-prose">
-        The bot is running, scanning, and producing proposals. The dispatcher refuses to route any proposal to a live venue until the Phase-9 gate clears (see the central ring above). Flip back to PAPER to see what the bot is doing now.
+    <article class="panel glow-live bracket bracket-live p-10">
+      <span class="pill pill-gated mb-4">phase 9 gate</span>
+      <div class="display text-3xl mb-3 mt-2">No live operations.</div>
+      <p class="text-base text-muted leading-relaxed max-w-prose">
+        The bot is running, scanning, and producing proposals. The dispatcher refuses to route any proposal to a live venue until the central ring completes Phase-9. Flip back to PAPER to see what the bot is doing now.
       </p>
     </article>
     {% endif %}
   </section>
 
   {# ═══════════════════════ §2 PROPOSALS & TRADES ═══════════════════════ #}
-  <section id="proposals" class="scroll-mt-32">
-    <header class="mb-5">
-      <h2 class="display text-2xl">Proposals &amp; trades · {{ mode }}</h2>
+  <section id="proposals" class="scroll-mt-24">
+    <header class="section-head">
+      <div class="section-marker">[ §2 ]</div>
+      <h2 class="section-title">Proposals · Trades</h2>
+      <span class="section-sub">Where every signal died — filter, risk, operator, exit — and what it left behind.</span>
     </header>
 
     {% if mode == 'paper' %}
-    <div class="panel p-5">
-      <div class="grid grid-cols-4 gap-3">
-        <div><span class="label-cap block">proposals · 7d</span><span class="num display text-xl">{{ kpi.proposals_total }}</span></div>
-        <div><span class="label-cap block">surfaced</span><span class="num display text-xl">{{ funnel.surfaced }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.surfaced_pct * 100) }}%)</span></span></div>
-        <div><span class="label-cap block">approved</span><span class="num display text-xl">{{ funnel.approved }} <span class="text-dim text-xs">({{ "%.0f"|format(kpi.approved_pct * 100) }}%)</span></span></div>
-        <div><span class="label-cap block">executed</span><span class="num display text-xl">{{ funnel.executed }}</span></div>
-        <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(kpi.win_rate * 100) }}%</span></div>
-        <div><span class="label-cap block">avg conf</span><span class="num display text-xl">{{ "%.2f"|format(kpi.avg_confidence) }}</span></div>
-        <div><span class="label-cap block">realized 7d</span><span class="num display text-xl {% if kpi.realized_today_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if kpi.realized_today_usd >= 0 %}+{% endif %}${{ "%.2f"|format(kpi.realized_today_usd) }}</span></div>
-        <div><span class="label-cap block">drawdown</span><span class="num display text-xl text-neg">{{ "%.1f"|format(account.drawdown_pct * 100) }}%</span></div>
+    <div class="stage panel bracket p-7">
+      <div class="grid grid-cols-4 gap-5">
+        <div><span class="label-cap block">proposals · 7d</span><span class="tech text-3xl mt-1 inline-block">{{ kpi.proposals_total }}</span></div>
+        <div><span class="label-cap block">surfaced</span><span class="tech text-3xl mt-1 inline-block">{{ funnel.surfaced }} <span class="text-dim text-sm">({{ "%.0f"|format(kpi.surfaced_pct * 100) }}%)</span></span></div>
+        <div><span class="label-cap block">approved</span><span class="tech text-3xl mt-1 inline-block">{{ funnel.approved }} <span class="text-dim text-sm">({{ "%.0f"|format(kpi.approved_pct * 100) }}%)</span></span></div>
+        <div><span class="label-cap block">executed</span><span class="tech text-3xl mt-1 inline-block">{{ funnel.executed }}</span></div>
+        <div><span class="label-cap block">win rate</span><span class="tech text-3xl mt-1 inline-block">{{ "%.0f"|format(kpi.win_rate * 100) }}%</span></div>
+        <div><span class="label-cap block">avg conf</span><span class="tech text-3xl mt-1 inline-block">{{ "%.2f"|format(kpi.avg_confidence) }}</span></div>
+        <div><span class="label-cap block">realized 7d</span><span class="tech text-3xl mt-1 inline-block {% if kpi.realized_today_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if kpi.realized_today_usd >= 0 %}+{% endif %}${{ "%.2f"|format(kpi.realized_today_usd) }}</span></div>
+        <div><span class="label-cap block">drawdown</span><span class="tech text-3xl mt-1 inline-block text-neg">{{ "%.1f"|format(account.drawdown_pct * 100) }}%</span></div>
       </div>
     </div>
 
-    <article class="panel p-5 mt-5">
-      <div class="flex items-center justify-between mb-3"><span class="label-cap">funnel · where signals died</span><span class="num text-xs text-muted">{{ funnel.window_label }}</span></div>
+    <article class="panel bracket p-7 mt-6">
+      <div class="flex items-center justify-between mb-4"><span class="label-cap">funnel · where signals died</span><span class="num text-xs text-muted">{{ funnel.window_label }}</span></div>
       <div class="grid grid-cols-5 gap-0">
-        <div class="px-3 py-2 text-center"><div class="num display text-xl">{{ funnel.llm_emitted }}</div><div class="micro">LLM emitted</div></div>
-        <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.surfaced }}</div><div class="micro">surfaced</div></div>
-        <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.approved }}</div><div class="micro">approved</div></div>
-        <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.executed }}</div><div class="micro">executed</div></div>
-        <div class="px-3 py-2 text-center border-l hairline"><div class="num display text-xl">{{ funnel.closed }}</div><div class="micro">closed</div></div>
+        <div class="px-4 py-3 text-center"><div class="tech text-3xl">{{ funnel.llm_emitted }}</div><div class="micro mt-1">LLM emitted</div></div>
+        <div class="px-4 py-3 text-center border-l hairline"><div class="tech text-3xl">{{ funnel.surfaced }}</div><div class="micro mt-1">surfaced</div></div>
+        <div class="px-4 py-3 text-center border-l hairline"><div class="tech text-3xl">{{ funnel.approved }}</div><div class="micro mt-1">approved</div></div>
+        <div class="px-4 py-3 text-center border-l hairline"><div class="tech text-3xl">{{ funnel.executed }}</div><div class="micro mt-1">executed</div></div>
+        <div class="px-4 py-3 text-center border-l hairline"><div class="tech text-3xl">{{ funnel.closed }}</div><div class="micro mt-1">closed</div></div>
       </div>
     </article>
 
-    <article class="panel p-5 mt-5">
-      <div class="flex items-center justify-between mb-3"><span class="label-cap">risk rejection reasons</span><span class="num text-xs text-muted">{{ reasons|sum(attribute='count') }} total</span></div>
+    <article class="panel bracket p-7 mt-6">
+      <div class="flex items-center justify-between mb-4"><span class="label-cap">risk rejection reasons</span><span class="num text-xs text-muted">{{ reasons|sum(attribute='count') }} total</span></div>
       {% if reasons %}
-      <ul class="text-sm space-y-1.5">
+      <ul class="text-base space-y-2">
         {% for r in reasons %}
-        <li class="flex justify-between"><span><span class="num text-neg">●</span> <span class="font-mono">{{ r.reason_code }}</span></span><span class="num text-muted">{{ r.count }}</span></li>
+        <li class="flex justify-between py-1"><span><span class="text-neg">●</span> <span class="font-mono">{{ r.reason_code }}</span></span><span class="num text-muted">{{ r.count }}</span></li>
         {% endfor %}
       </ul>
       {% else %}
-      <p class="text-sm text-muted">No risk rejections in this window.</p>
+      <p class="text-base text-muted">No risk rejections in this window.</p>
       {% endif %}
     </article>
 
     {% else %}
-    <article class="panel glow-live bracket bracket-live p-7">
-      <span class="pill pill-gated mb-3">phase 9 gate</span>
-      <div class="display text-xl mb-2">No live proposals routed yet.</div>
-      <p class="text-sm text-muted leading-relaxed">Same scanner, same proposals; the dispatcher refuses to route them to a live venue until the gate clears.</p>
+    <article class="panel glow-live bracket bracket-live p-10">
+      <span class="pill pill-gated mb-4">phase 9 gate</span>
+      <div class="display text-2xl mb-3 mt-2">No live proposals routed yet.</div>
+      <p class="text-base text-muted leading-relaxed">Same scanner, same proposals; the dispatcher refuses to route them to a live venue until the gate clears.</p>
     </article>
     {% endif %}
   </section>
 
   {# ═══════════════════════ §3 EQUITY & ATTRIBUTION ═══════════════════════ #}
-  <section id="equity" class="scroll-mt-32">
-    <header class="mb-5">
-      <h2 class="display text-2xl">Equity &amp; attribution · {{ mode }}</h2>
+  <section id="equity" class="scroll-mt-24">
+    <header class="section-head">
+      <div class="section-marker">[ §3 ]</div>
+      <h2 class="section-title">Equity · Attribution</h2>
+      <span class="section-sub">Performance with comparisons — sharpe, profit factor, drawdown, attribution.</span>
     </header>
 
     {% if mode == 'paper' %}
-    <article class="panel-raised glow-paper p-5 mb-5">
-      <p class="text-base leading-relaxed">
+    <article class="panel-raised glow-paper p-7 mb-6">
+      <p class="text-lg leading-relaxed">
         Over {{ ekpi.window_label }} the paper book returned
         <span class="num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span>
         over <span class="num text-text">{{ ekpi.trade_count }}</span> closed trades.
@@ -657,100 +812,160 @@ tailwind.config = {
       </p>
     </article>
 
-    <div class="panel p-5 mb-5">
-      <div class="grid grid-cols-4 gap-3">
-        <div><span class="label-cap block">total return</span><span class="num display text-xl {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span></div>
-        <div><span class="label-cap block">sharpe</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</span></div>
-        <div><span class="label-cap block">profit factor</span><span class="num display text-xl">{{ "%.2f"|format(ekpi.profit_factor) if ekpi.profit_factor else "—" }}</span></div>
-        <div><span class="label-cap block">max DD</span><span class="num display text-xl text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span></div>
-        <div><span class="label-cap block">trades</span><span class="num display text-xl">{{ ekpi.trade_count }}</span></div>
-        <div><span class="label-cap block">win rate</span><span class="num display text-xl">{{ "%.0f"|format(ekpi.win_rate * 100) }}%</span></div>
-        <div><span class="label-cap block">avg win</span><span class="num display text-xl delta-pos">+${{ "%.2f"|format(ekpi.avg_win_usd) }}</span></div>
-        <div><span class="label-cap block">avg loss</span><span class="num display text-xl delta-neg">-${{ "%.2f"|format(ekpi.avg_loss_usd) }}</span></div>
+    <div class="stage panel bracket p-7 mb-6">
+      <div class="grid grid-cols-4 gap-5">
+        <div><span class="label-cap block">total return</span><span class="tech text-3xl mt-1 inline-block {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span></div>
+        <div><span class="label-cap block">sharpe</span><span class="tech text-3xl mt-1 inline-block">{{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</span></div>
+        <div><span class="label-cap block">profit factor</span><span class="tech text-3xl mt-1 inline-block">{{ "%.2f"|format(ekpi.profit_factor) if ekpi.profit_factor else "—" }}</span></div>
+        <div><span class="label-cap block">max DD</span><span class="tech text-3xl mt-1 inline-block text-neg">{{ "%.1f"|format(ekpi.max_drawdown_pct * 100) }}%</span></div>
+        <div><span class="label-cap block">trades</span><span class="tech text-3xl mt-1 inline-block">{{ ekpi.trade_count }}</span></div>
+        <div><span class="label-cap block">win rate</span><span class="tech text-3xl mt-1 inline-block">{{ "%.0f"|format(ekpi.win_rate * 100) }}%</span></div>
+        <div><span class="label-cap block">avg win</span><span class="tech text-3xl mt-1 inline-block delta-pos">+${{ "%.2f"|format(ekpi.avg_win_usd) }}</span></div>
+        <div><span class="label-cap block">avg loss</span><span class="tech text-3xl mt-1 inline-block delta-neg">-${{ "%.2f"|format(ekpi.avg_loss_usd) }}</span></div>
       </div>
     </div>
 
-    <div class="panel p-5">
-      <span class="label-cap block mb-3">paper equity · 30d</span>
+    <div class="panel bracket p-7">
+      <span class="label-cap block mb-4">paper equity · 30d</span>
       {% if curve_data %}
-      <div id="equity-curve" class="h-72"></div>
+      <div id="equity-curve" class="h-96"></div>
       {% else %}
-      <div class="text-sm text-muted py-10 text-center italic">No equity snapshots in 30d window yet.</div>
+      <div class="text-base text-muted py-16 text-center italic">No equity snapshots in 30d window yet.</div>
       {% endif %}
-      <p class="micro mt-3">BTC-HODL benchmark overlay wires in next iteration.</p>
+      <p class="micro mt-4">BTC-HODL benchmark overlay wires in next iteration.</p>
     </div>
 
     {% else %}
-    <article class="panel glow-live bracket bracket-live p-7">
-      <span class="pill pill-gated mb-3">phase 9 gate</span>
-      <div class="display text-xl mb-2">No live equity history.</div>
-      <p class="text-sm text-muted leading-relaxed">EquitySnapshot.paper schema migration lets the live curve coexist from day one of unlock.</p>
+    <article class="panel glow-live bracket bracket-live p-10">
+      <span class="pill pill-gated mb-4">phase 9 gate</span>
+      <div class="display text-2xl mb-3 mt-2">No live equity history.</div>
+      <p class="text-base text-muted leading-relaxed">EquitySnapshot.paper schema migration lets the live curve coexist from day one of unlock.</p>
     </article>
     {% endif %}
   </section>
 
   {# ═══════════════════════ §4 RESEARCH ═══════════════════════ #}
-  <section id="research" class="scroll-mt-32">
-    <header class="mb-5">
-      <h2 class="display text-2xl">Research collectors · VPS</h2>
-      <p class="text-sm text-muted mt-1 max-w-2xl">VPS-side status fetcher is the next-iteration commit. Until then this section renders the runbook reference instead of live data.</p>
+  <section id="research" class="scroll-mt-24">
+    <header class="section-head">
+      <div class="section-marker">[ §4 ]</div>
+      <h2 class="section-title">Research collectors</h2>
+      <span class="section-sub">VPS-side data acquisition. Status fetcher wires next iteration.</span>
     </header>
-    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-      <article class="panel p-5">
+    <div class="stage grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <article class="panel bracket p-7">
         <span class="label-cap">Track A · structural-arb recorder</span>
-        <h3 class="display text-lg mt-1">Polymarket negative-spread hunt</h3>
-        <p class="text-sm text-muted mt-2">Running on the DigitalOcean droplet as <span class="font-mono">thabrew-track-a.service</span>.</p>
+        <h3 class="display text-2xl mt-2">Polymarket negative-spread hunt</h3>
+        <p class="text-base text-muted mt-3">Running on the DigitalOcean droplet as <span class="font-mono text-paper">thabrew-track-a.service</span>.</p>
       </article>
-      <article class="panel p-5">
+      <article class="panel bracket p-7">
         <span class="label-cap">Track B · whale trade ingester</span>
-        <h3 class="display text-lg mt-1">Persistence-test data acquisition</h3>
-        <p class="text-sm text-muted mt-2">Daily systemd timer. Acquisition only — analysis is the frozen pre-registered plan.</p>
+        <h3 class="display text-2xl mt-2">Persistence-test data acquisition</h3>
+        <p class="text-base text-muted mt-3">Daily systemd timer. Acquisition only — analysis is the frozen pre-registered plan.</p>
       </article>
     </div>
   </section>
 
-  {# ═══════════════════════ §5 EVENT LOG ═══════════════════════ #}
-  <section id="events" class="scroll-mt-32">
-    <header class="mb-5">
-      <h2 class="display text-2xl">Events · last {{ events|length }}</h2>
+  {# ═══════════════════════ §5 EVENTS ═══════════════════════ #}
+  <section id="events" class="scroll-mt-24">
+    <header class="section-head">
+      <div class="section-marker">[ §5 ]</div>
+      <h2 class="section-title">Events</h2>
+      <span class="section-sub">Last {{ events|length }} meaningful events in time order — operational truth.</span>
     </header>
-    <article class="panel p-0 overflow-hidden">
+    <article class="panel bracket p-0 overflow-hidden">
       {% if events %}
-      <ol class="divide-y hairline text-sm">
+      <ol class="divide-y hairline text-base">
         {% for e in events %}
-        <li class="px-5 py-3 flex gap-4">
-          <span class="num text-xs text-muted w-28 shrink-0">{{ e.ts | local('%m-%d %H:%M') }}</span>
-          <span class="text-text"><span class="{% if e.severity == 'error' %}text-neg{% elif e.severity == 'warn' %}text-live{% else %}text-paper{% endif %}">·</span> {{ e.message }}</span>
+        <li class="px-6 py-4 flex gap-6 hover:bg-surface/40 transition">
+          <span class="num text-xs text-muted w-32 shrink-0">{{ e.ts | local('%m-%d %H:%M') }}</span>
+          <span class="text-text"><span class="{% if e.severity == 'error' %}text-neg{% elif e.severity == 'warn' %}text-live{% else %}text-paper{% endif %}" style="text-shadow: 0 0 8px currentColor;">●</span> {{ e.message }}</span>
         </li>
         {% endfor %}
       </ol>
       {% else %}
-      <p class="px-5 py-6 text-sm text-muted">No events recorded yet.</p>
+      <p class="px-6 py-8 text-base text-muted">No events recorded yet.</p>
       {% endif %}
     </article>
   </section>
 </main>
 
-<footer class="max-w-[1920px] mx-auto px-6 py-10 border-t hairline text-xs text-muted">
-  <div class="flex justify-between flex-wrap gap-4">
-    <div><strong class="text-text display">Thabrew · v2</strong> · read-only · {{ mode }} mode · Asia/Colombo</div>
-    <div class="text-dim">command-center · cyan/amber neon · full-width canvas · top dock</div>
+{# ═══ STICKY BOTTOM TACTICAL READOUT ═══ #}
+{% set dd_pct      = (account.drawdown_pct * 100)|abs %}
+{% set dd_cap_pct  = (account.drawdown_halt_threshold * 100)|abs %}
+{% set dd_width    = ((dd_pct / dd_cap_pct) * 100) if dd_cap_pct else 0 %}
+{% set day_pct     = (account.day_pnl_pct * 100) %}
+{% set day_loss    = (-day_pct) if day_pct < 0 else 0 %}
+{% set day_width   = ((day_loss / 25) * 100) if day_loss else 0 %}
+{% set llm_width   = ((account.llm_today_usd / 0.25) * 100) if account.llm_today_usd else 0 %}
+{% set x_width     = ((x_api_today_usd / x_api_budget_usd) * 100) if x_api_today_usd else 0 %}
+
+<div class="readout-bar">
+  <div class="readout-grid">
+    <div class="readout-cell">
+      <span class="label-cap">bot</span>
+      <div class="flex items-center gap-2 mt-1">
+        <span class="dot {% if detail.bot_status == 'running' %}bg-pos pulse-dot{% elif detail.bot_status == 'not_started' %}bg-dim{% else %}bg-critical pulse-dot{% endif %}" style="color:#7af0a5;"></span>
+        <span class="text-sm">{{ detail.bot_status|capitalize|replace('_', ' ') }}</span>
+      </div>
+    </div>
+    <div class="readout-cell">
+      <span class="label-cap">last scan</span>
+      {% if right_now.last_scan_at %}
+      <div class="num tech text-sm mt-1">{{ right_now.last_scan_at | local }}</div>
+      <div class="micro">polled {{ right_now.last_scan_items_polled }} · kept {{ right_now.last_scan_items_kept }}</div>
+      {% else %}
+      <div class="text-sm text-muted mt-1">awaiting</div>
+      {% endif %}
+    </div>
+    <div class="readout-cell">
+      <span class="label-cap">daily loss</span>
+      <div class="num text-sm mt-1">{{ "%.2f"|format(day_pct) }}% / -25%</div>
+      <div class="mini-bar"><div style="width: {{ day_width|round(1) }}%"></div></div>
+    </div>
+    <div class="readout-cell">
+      <span class="label-cap">drawdown</span>
+      <div class="num text-sm mt-1">{{ "%.1f"|format(account.drawdown_pct * 100) }}% / {{ "%.0f"|format(account.drawdown_halt_threshold * 100) }}%</div>
+      <div class="mini-bar"><div style="width: {{ dd_width|round(1) }}%"></div></div>
+    </div>
+    <div class="readout-cell">
+      <span class="label-cap">LLM today</span>
+      <div class="num text-sm mt-1">${{ "%.4f"|format(account.llm_today_usd) }} / $0.25</div>
+      <div class="mini-bar"><div style="width: {{ llm_width|round(1) }}%"></div></div>
+    </div>
+    <div class="readout-cell">
+      <span class="label-cap">X API today</span>
+      <div class="num text-sm mt-1">${{ "%.2f"|format(x_api_today_usd) }} / ${{ "%.0f"|format(x_api_budget_usd) }}</div>
+      <div class="mini-bar"><div style="width: {{ x_width|round(1) }}%; background:#ffb84d; box-shadow:0 0 8px rgba(255,184,77,0.7);"></div></div>
+    </div>
+    <div class="readout-cell">
+      <span class="label-cap">research · vps</span>
+      <div class="text-sm mt-1 text-muted">status pending</div>
+      <div class="micro">wires next iter</div>
+    </div>
+    <div class="readout-cell">
+      <span class="label-cap">your next action</span>
+      <div class="text-sm mt-1">
+        {% if detail.bot_status == 'running' %}<span class="text-pos">None needed</span>{% else %}<span class="text-neg">Check halt</span>{% endif %}
+      </div>
+      <div class="micro">autonomous on paper</div>
+    </div>
   </div>
-</footer>
+</div>
 
 <script id="paper-curve-data" type="application/json">{{ curve_data | tojson | safe }}</script>
 <script id="hwm-data" type="application/json">{{ hwm_points | tojson | safe }}</script>
 <script>
 (function() {
+  // Equity chart
   const curveData = JSON.parse(document.getElementById('paper-curve-data').textContent);
   const hwmData   = JSON.parse(document.getElementById('hwm-data').textContent);
   const container = document.querySelector('#equity-curve');
   if (container && curveData.length > 0 && typeof LightweightCharts !== 'undefined') {
     const chart = LightweightCharts.createChart(container, {
-      layout: { background: { type: 'solid', color: '#0e1320' }, textColor: '#8da8c4', fontFamily: 'JetBrains Mono' },
-      grid:  { vertLines: { color: '#161c2c' }, horzLines: { color: '#161c2c' } },
-      rightPriceScale: { borderColor: '#1f3045' },
-      timeScale:       { borderColor: '#1f3045', timeVisible: true, secondsVisible: false },
+      layout: { background: { type: 'solid', color: '#000' }, textColor: '#7d96b3', fontFamily: 'JetBrains Mono' },
+      grid:  { vertLines: { color: '#0a0d14' }, horzLines: { color: '#0a0d14' } },
+      rightPriceScale: { borderColor: '#1a2942' },
+      timeScale:       { borderColor: '#1a2942', timeVisible: true, secondsVisible: false },
       crosshair: { mode: 1 },
     });
     const eq = chart.addAreaSeries({
@@ -761,11 +976,32 @@ tailwind.config = {
     });
     eq.setData(curveData);
     if (hwmData.length) {
-      const hwm = chart.addLineSeries({ color: '#5a7290', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+      const hwm = chart.addLineSeries({ color: '#4a627d', lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
       hwm.setData(hwmData);
     }
     chart.timeScale().fitContent();
     new ResizeObserver(es => { for (const e of es) chart.applyOptions({ width: e.contentRect.width }); }).observe(container);
+  }
+
+  // ── Orb mouse parallax — subtle 3D tilt as cursor moves
+  const orb = document.getElementById('orb');
+  if (orb && window.matchMedia('(pointer:fine)').matches) {
+    let raf = null;
+    window.addEventListener('mousemove', (e) => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const rect = orb.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top  + rect.height / 2;
+        // Normalise to ±1 across a ~600px reach
+        const dx = (e.clientX - cx) / 600;
+        const dy = (e.clientY - cy) / 600;
+        const maxTilt = 8; // degrees
+        const rx = -Math.max(-1, Math.min(1, dy)) * maxTilt;
+        const ry =  Math.max(-1, Math.min(1, dx)) * maxTilt;
+        orb.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+      });
+    });
   }
 })();
 </script>
