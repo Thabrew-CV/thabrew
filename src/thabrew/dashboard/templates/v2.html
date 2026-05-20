@@ -1391,8 +1391,12 @@ tailwind.config = {
     <div class="flex items-center gap-5">
       <span class="num text-sm text-muted">{{ now | local('%Y-%m-%d · %H:%M:%S') }} <span class="text-dim">LK</span></span>
       <div class="toggle-wrap" role="group" aria-label="paper/live mode">
-        <a href="?mode=paper" data-mode-link class="toggle-btn {% if mode == 'paper' %}toggle-active-paper{% else %}toggle-inactive{% endif %}">paper</a>
-        <a href="?mode=live"  data-mode-link class="toggle-btn {% if mode == 'live'  %}toggle-active-live {% else %}toggle-inactive{% endif %}">live</a>
+        {# Each dashboard is locked to its DB; toggle navigates cross-port.
+           Paper dashboard lives on 8081, live on 8080. When viewed off
+           those ports (eg behind a reverse proxy) the toggle falls back
+           to ?mode= on the current port and only changes styling. #}
+        <a href="http://127.0.0.1:8081/v2" data-mode-link class="toggle-btn {% if mode == 'paper' %}toggle-active-paper{% else %}toggle-inactive{% endif %}">paper</a>
+        <a href="http://127.0.0.1:8080/v2" data-mode-link class="toggle-btn {% if mode == 'live'  %}toggle-active-live {% else %}toggle-inactive{% endif %}">live</a>
       </div>
     </div>
   </div>
