@@ -83,14 +83,13 @@ New-Item -ItemType Directory -Force -Path .\logs\live, .\logs\paper, .\data | Ou
 Write-Host "`n=================================================================" -ForegroundColor Cyan
 Write-Host "  Reset complete. Open 4 fresh PowerShell windows and run:" -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host "    Window 1: .\tools\start-live.ps1" -ForegroundColor White
-Write-Host "    Window 2: .\tools\start-paper.ps1" -ForegroundColor White
-Write-Host "    Window 3: .\tools\start-dashboard-live.ps1" -ForegroundColor White
-Write-Host "    Window 4: .\tools\start-dashboard-paper.ps1" -ForegroundColor White
+Write-Host "    Window 1: .\tools\start-live.cmd" -ForegroundColor White
+Write-Host "    Window 2: .\tools\start-paper.cmd" -ForegroundColor White
+Write-Host "    Window 3: .\tools\start-dashboard-live.cmd" -ForegroundColor White
+Write-Host "    Window 4: .\tools\start-dashboard-paper.cmd" -ForegroundColor White
 Write-Host ""
-Write-Host "  If a window complains 'running scripts is disabled', paste this" -ForegroundColor Gray
-Write-Host "  in that window first, then re-run the start script:" -ForegroundColor Gray
-Write-Host "    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass" -ForegroundColor White
+Write-Host "  The .cmd shortcuts bypass execution-policy automatically." -ForegroundColor Gray
+Write-Host "  (.ps1 versions also exist if you prefer them.)" -ForegroundColor Gray
 Write-Host ""
 Write-Host "  Then open Chrome at:" -ForegroundColor White
 Write-Host "    http://127.0.0.1:8080/v2  (live)" -ForegroundColor White
