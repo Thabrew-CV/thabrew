@@ -38,6 +38,13 @@ from thabrew.dashboard.queries import (
     reason_code_frequencies,
     risk_filtered_proposals,
 )
+from thabrew.dashboard.queries_v2 import (
+    event_log,
+    paper_equity_sparkline,
+    phase9_progress,
+    right_now,
+    whats_at_risk,
+)
 
 _HERE = Path(__file__).parent
 _TEMPLATES_DIR = _HERE / "templates"
@@ -290,6 +297,56 @@ def create_app(
                 "curve_data": curve_data,
                 "hwm_points": hwm_points,
                 "hx_request": _is_hx_request(request),
+            },
+        )
+
+    # ── v2: single-page analyst console ───────────────────────────────────
+    # Phase 7.6e v2. Standalone route; v1 (/live, /proposals, /equity) is
+    # untouched and remains the default at / until operator sign-off
+    # swaps it. The page is one Jinja template; section nav is anchor-only.
+
+    @app.get("/v2", response_class=HTMLResponse)
+    async def v2(request: Request) -> Any:
+        account   = await account_summary(session_factory)
+        positions = await open_positions(session_factory, mid_provider=mid_provider)
+        detail    = await bot_status_detail(session_factory)
+        ekpi_30d  = await equity_kpis(session_factory, window_hours=720)
+        breakdowns = await equity_breakdowns(session_factory, window_hours=720)
+        funnel    = await proposal_funnel(session_factory, window_hours=168)
+        kpi       = await proposal_kpi_band(session_factory, window_hours=168)
+        reasons   = await reason_code_frequencies(session_factory, window_hours=168)
+        risk_rej  = await risk_filtered_proposals(session_factory, window_hours=168)
+        # v2-specific.
+        p9        = await phase9_progress(session_factory)
+        events    = await event_log(session_factory)
+        rn        = await right_now(session_factory)
+        risk      = whats_at_risk(positions)
+        curve     = await paper_equity_sparkline(session_factory, window_hours=720)
+        curve_data = [
+            {"time": int(p.ts.timestamp()), "value": p.equity} for p in curve
+        ]
+        hwm_points = _running_hwm(curve)
+        return templates.TemplateResponse(
+            request, "v2.html",
+            {
+                "active_view": "v2",
+                "now": datetime.now(UTC),
+                "account": account,
+                "positions": positions,
+                "detail": detail,
+                "ekpi": ekpi_30d,
+                "breakdowns": breakdowns,
+                "funnel": funnel,
+                "kpi": kpi,
+                "reasons": reasons,
+                "risk_rejected": risk_rej,
+                "phase9": p9,
+                "events": events,
+                "right_now": rn,
+                "risk": risk,
+                "curve_data": curve_data,
+                "hwm_points": hwm_points,
+                "hx_request": False,
             },
         )
 
