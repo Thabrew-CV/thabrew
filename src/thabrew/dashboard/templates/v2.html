@@ -154,10 +154,12 @@ tailwind.config = {
     --neg:        #ff2c5a;
     --neg-rgb:    255, 44, 90;
 
-    /* ── UNIFIED GLASS TOKEN — one language across every surface ── */
-    --glass-bg:           rgba(10, 18, 48, 0.38);
-    --glass-bg-strong:    rgba(14, 24, 66, 0.55);
-    --glass-bg-subtle:    rgba(10, 18, 48, 0.18);
+    /* ── UNIFIED GLASS TOKEN — one language across every surface ──
+       iter 14: opacities pulled DOWN so the starfield + nebula bleed
+       through every section below the hero. Space feels continuous. */
+    --glass-bg:           rgba(10, 18, 48, 0.22);
+    --glass-bg-strong:    rgba(14, 24, 66, 0.32);
+    --glass-bg-subtle:    rgba(10, 18, 48, 0.10);
     --glass-blur:         blur(24px) saturate(160%);
     --glass-blur-strong:  blur(32px) saturate(180%);
     --glass-blur-subtle:  blur(20px) saturate(140%);
@@ -239,21 +241,45 @@ tailwind.config = {
   @keyframes drift-far  { from { transform: translate(0,0); } to { transform: translate(-520px,-220px); } }
   @keyframes drift-near { from { transform: translate(0,0); } to { transform: translate(-280px,-440px); } }
 
-  /* ── NEBULA · soft cosmic dust, very subtle, easy on the eye ── */
+  /* ── NEBULA · cosmic dust, visible enough to read as ambient
+     atmosphere behind every section but never harsh. ── */
   .nebula {
     position: fixed; inset: -25vh; z-index: 0; pointer-events: none;
     background:
-      radial-gradient(ellipse 1000px 700px at 22% 30%, rgba(var(--accent-rgb), 0.045) 0%, transparent 60%),
-      radial-gradient(ellipse 900px  600px at 78% 70%, rgba(120, 90, 200, 0.035) 0%, transparent 60%);
-    filter: blur(60px);
-    animation: nebula-rot 200s linear infinite;
+      radial-gradient(ellipse 1100px 800px at 18% 25%, rgba(var(--accent-rgb), 0.10) 0%, transparent 62%),
+      radial-gradient(ellipse 1000px 700px at 82% 55%, rgba(120, 90, 220, 0.075) 0%, transparent 62%),
+      radial-gradient(ellipse 900px  650px at 50% 90%, rgba(var(--accent-rgb), 0.05) 0%, transparent 62%);
+    filter: blur(70px);
+    animation: nebula-rot 180s linear infinite;
     will-change: transform;
   }
   @keyframes nebula-rot {
     from { transform: rotate(0deg)   scale(1.0); }
-    50%  { transform: rotate(180deg) scale(1.08); }
+    50%  { transform: rotate(180deg) scale(1.10); }
     to   { transform: rotate(360deg) scale(1.0); }
   }
+
+  /* ── WARP LINES · vertical streaks that intensify with scroll velocity.
+     JS sets --warp on documentElement based on scroll velocity; CSS uses
+     it for opacity. When still: invisible. When scrolling fast: subtle
+     starfield streaks make the operator feel they're moving through
+     space. ── */
+  .warp-lines {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    opacity: 0;
+    transition: opacity .35s ease;
+    background:
+      repeating-linear-gradient(
+        180deg,
+        transparent 0px, transparent 60px,
+        rgba(255, 255, 255, 0.42) 60px, rgba(255, 255, 255, 0.42) 62px,
+        transparent 62px, transparent 220px
+      );
+    mask-image: radial-gradient(ellipse at center, transparent 12%, #000 70%);
+    -webkit-mask-image: radial-gradient(ellipse at center, transparent 12%, #000 70%);
+    mix-blend-mode: screen;
+  }
+  .warp-lines.is-active { opacity: var(--warp, 0); }
 
   /* ── SHOOTING STAR · rare, subtle, white not neon ── */
   .shooter {
@@ -825,7 +851,7 @@ tailwind.config = {
     }
     .star, .star-layer, .star-layer-2 { animation: none !important; }
     .sat-tile, .pulse-dot::after { animation: none !important; }
-    .nebula, .shooter { animation: none !important; }
+    .nebula, .shooter, .warp-lines { animation: none !important; opacity: 0 !important; }
     .glass-pane, .surface-1, .surface-2 { animation: none !important; }
     .glass-pane::before, .glass-pane::after,
     .surface-1::before, .surface-1::after,
@@ -1331,6 +1357,7 @@ tailwind.config = {
 
 <div id="starfield"></div>
 <div class="nebula" aria-hidden="true"></div>
+<div class="warp-lines" id="warp-lines" aria-hidden="true"></div>
 <div class="shooter" aria-hidden="true"></div>
 <div class="shooter s2" aria-hidden="true"></div>
 <div class="shooter s3" aria-hidden="true"></div>
@@ -1950,6 +1977,46 @@ tailwind.config = {
   });
 })();
 
+// ─── WARP-LINES · vertical streaks intensify with scroll velocity
+// Creates the "moving through space" sensation: the faster you scroll
+// the more the white-streaks overlay fades in. Decays smoothly when
+// scroll stops, so the field is calm at rest.
+(function() {
+  const el = document.getElementById('warp-lines');
+  if (!el) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  let lastY = 0;
+  let warp = 0;       // current intensity 0..0.6
+  let lastT = performance.now();
+
+  function loop(now) {
+    const y = (window.__lenis && typeof window.__lenis.scroll === 'number')
+      ? window.__lenis.scroll
+      : (window.scrollY || document.documentElement.scrollTop || 0);
+    const dt = Math.max(now - lastT, 1);
+    // px per ms of scroll movement
+    const v = Math.abs(y - lastY) / dt;
+    lastY = y; lastT = now;
+
+    // Target intensity: map velocity 0..4 px/ms to opacity 0..0.55
+    const target = Math.min(v / 4, 1) * 0.55;
+    // Smooth toward target (faster up, slower down for nice feel)
+    const k = target > warp ? 0.35 : 0.08;
+    warp += (target - warp) * k;
+
+    if (warp > 0.003) {
+      el.classList.add('is-active');
+      el.style.setProperty('--warp', warp.toFixed(3));
+    } else {
+      el.classList.remove('is-active');
+      el.style.setProperty('--warp', '0');
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+
 // ─── SCROLL-TO-TOP · show after one viewport, smooth scroll on click
 (function() {
   const btn = document.getElementById('scroll-top');
@@ -2016,10 +2083,12 @@ tailwind.config = {
     }
     sf.appendChild(layer);
   }
-  // Three parallax layers — total ~80 stars (perf-tuned)
-  makeLayer(36, { lgChance: 0.10, amberChance: 0.06, fast: false }, 'parallax-slow');
-  makeLayer(28, { lgChance: 0.18, amberChance: 0.08, fast: false }, 'parallax-medium');
-  makeLayer(18, { lgChance: 0.22, amberChance: 0.04, fast: true  }, 'parallax-fast');
+  // Three parallax layers — bumped to ~140 stars (iter 14) so the
+  // field reads as dense space throughout the page even with the more
+  // transparent cards letting more starfield show through.
+  makeLayer(60, { lgChance: 0.10, amberChance: 0.06, fast: false }, 'parallax-slow');
+  makeLayer(50, { lgChance: 0.18, amberChance: 0.08, fast: false }, 'parallax-medium');
+  makeLayer(30, { lgChance: 0.22, amberChance: 0.04, fast: true  }, 'parallax-fast');
 })();
 
 // ─── SCROLL-PARALLAX · per-frame rAF poll (Lenis-safe)
