@@ -22,7 +22,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -558,6 +558,20 @@ def create_app(
         return templates.TemplateResponse(request, template, ctx)
 
     # ── Control center (docs/09) — operator learning instrument ──────────
+    @app.get("/cc/equity.json")
+    async def cc_equity_json(request: Request) -> Any:
+        """Time-ranged equity curve + trade markers for the Overview chart.
+        The browser hits this when the operator taps a range filter
+        (1D/1W/1M/3M/All). Registered before /cc/{tab} so the literal path
+        wins over the tab catch-all."""
+        from thabrew.dashboard.cc_queries import equity_series
+        _mode, paper, start_equity = _cc_resolve_mode_start(request)
+        rng = (request.query_params.get("range") or "all").lower()
+        series = await equity_series(
+            session_factory, paper=paper, start=start_equity, range_key=rng,
+        )
+        return JSONResponse(series.to_dict())
+
     @app.get("/cc", response_class=HTMLResponse)
     @app.get("/cc/{tab}", response_class=HTMLResponse)
     async def control_center(request: Request, tab: str = "overview") -> Any:
@@ -601,6 +615,7 @@ def create_app(
             build_safety_rails,
             calibration_board,
             confidence_ladder,
+            equity_series,
             llm_cost_breakdown,
             polymarket_overview,
             scan_funnel,
@@ -616,6 +631,14 @@ def create_app(
 
         account = await account_summary(session_factory)
         total_return = round(account.equity_usd - start_equity, 2)
+        # Overview equity chart: full-history series as the initial payload
+        # (default "All"); range taps re-query /cc/equity.json.
+        equity_initial = (
+            await equity_series(
+                session_factory, paper=paper, start=start_equity,
+                range_key="all",
+            )
+        ).to_dict()
         total_return_pct = (
             (total_return / start_equity) if start_equity else 0.0
         )
@@ -712,6 +735,7 @@ def create_app(
             "strategies_cc": strategies_cc,
             "llm_budget": llm_budget,
             "cost": cost,
+            "equity_initial": equity_initial,
             "total_return": total_return,
             "total_return_pct": total_return_pct,
         }

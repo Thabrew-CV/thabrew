@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Thabrew · Control Center</title>
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root{
       --bg:#05060c; --panel:rgba(20,24,38,.72); --panel-edge:rgba(120,140,200,.14);
@@ -259,6 +260,32 @@
         <div class="kpi"><div class="k">If all targets hit</div><div class="v good">+${{ '%.2f'|format(book_kpi.potential) }}</div></div>
         <div class="kpi"><div class="k">Peak</div><div class="v">${{ '%.2f'|format(account.high_water_mark_usd) }}</div></div>
       </div>
+      {% if equity_initial.has_data %}
+      <div class="cc-eq-wrap" id="cc-eq-wrap-m" style="margin-top:14px">
+        <div style="display:flex;gap:6px;justify-content:space-between;align-items:center">
+          <div id="eq-ranges-m" style="display:flex;gap:5px">
+            <button class="eqr" data-range="1d">1D</button>
+            <button class="eqr" data-range="1w">1W</button>
+            <button class="eqr" data-range="1m">1M</button>
+            <button class="eqr" data-range="3m">3M</button>
+            <button class="eqr on" data-range="all">All</button>
+          </div>
+          <button class="eqr eqr-expand" id="cc-eq-expand-m">Full</button>
+        </div>
+        <div id="cc-eq-chart-m" data-cc-equity
+             data-mode="{{ mode }}" data-start="{{ start_equity }}"
+             data-acc="#ff8a00" data-acc-rgb="255, 138, 0"
+             data-json="cc-eq-data-m" data-readout="cc-eq-readout-m"
+             data-range-btns="#eq-ranges-m .eqr"
+             data-wrap="#cc-eq-wrap-m" data-expand-btn="#cc-eq-expand-m"
+             style="width:100%;height:200px;margin-top:8px"></div>
+        <div id="cc-eq-readout-m" style="height:14px;font-size:11px;color:var(--ink-dim);margin-top:6px;text-align:right"></div>
+        <div style="font-size:10px;color:var(--ink-faint);margin-top:3px;line-height:1.5">
+          ↑↓ a bet opened · ● a bet closed (green win / red loss) · dashed = your ${{ '%.0f'|format(start_equity) }} start. Pinch to zoom, drag to pan.
+        </div>
+      </div>
+      <script type="application/json" id="cc-eq-data-m">{{ equity_initial | tojson }}</script>
+      {% endif %}
       {% endif %}
 
     {% elif active_tab == "trades" %}
@@ -540,5 +567,6 @@
     });
   })();
   </script>
+  <script src="/static/cc_equity_chart.js"></script>
 </body>
 </html>

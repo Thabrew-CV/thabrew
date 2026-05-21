@@ -221,14 +221,51 @@ def test_started_capital_is_71_and_total_return(seeded_factory):
     assert "$3.65" in body            # 67.35 vs 71 -> -$3.65
 
 
-def test_no_equity_graph(seeded_factory):
-    """The interactive equity graph was removed."""
-    client = TestClient(create_app(seeded_factory))
+def _seed_history(sf, values=(71.0, 69.5, 68.0)):
+    """Add live equity snapshots so the Overview chart has >= 2 points."""
+    import asyncio
+    from datetime import timedelta
+
+    from thabrew.storage.models import EquitySnapshot
+
+    async def _seed():
+        async with sf() as s:
+            for i, eq in enumerate(values):
+                s.add(EquitySnapshot(
+                    timestamp=datetime(2026, 5, 20, tzinfo=UTC) + timedelta(hours=i),
+                    equity=eq, available_balance=eq, unrealized_pnl=0.0,
+                    open_position_count=1, high_water_mark=71.0, paper=False,
+                ))
+            await s.commit()
+    asyncio.get_event_loop().run_until_complete(_seed())
+
+
+def test_equity_chart_in_overview(seeded_factory):
+    """The interactive equity graph lives in Overview (below the KPIs)."""
+    sf = seeded_factory
+    _seed_history(sf)
+    client = TestClient(create_app(sf))
     body = client.get("/cc?mode=live&view=desktop").text
-    assert "data-cc-equity" not in body
-    assert "lightweight-charts" not in body
-    assert "cc_equity_chart.js" not in body
-    assert "Your money right now" in body            # the section stays
+    assert "data-cc-equity" in body                  # chart mount
+    assert "lightweight-charts" in body              # the lib
+    assert "/static/cc_equity_chart.js" in body      # init script
+    assert 'data-range="1d"' in body and 'data-range="all"' in body
+    assert 'id="cc-eq-data"' in body                 # embedded series
+    assert '"has_data": true' in body
+    assert "Your money right now" in body            # hero still present
+
+
+def test_equity_json_endpoint_serves_series(seeded_factory):
+    sf = seeded_factory
+    _seed_history(sf)
+    client = TestClient(create_app(sf))
+    r = client.get("/cc/equity.json?mode=live&range=all")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/json")
+    data = r.json()
+    assert data["has_data"] is True
+    assert data["start"] == 71.0
+    assert len(data["points"]) >= 2
 
 
 def test_venue_toggle_present_both_views(seeded_factory):

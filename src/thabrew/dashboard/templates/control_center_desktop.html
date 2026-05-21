@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 tailwind.config = { darkMode:'class', theme:{ extend:{
   colors:{ bg:'#040820', surface:'#0a1230', text:'#eaf5ff', text2:'#b9cfe5', muted:'#7d96b8' },
@@ -224,6 +225,38 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       <div class="glass kpi"><div class="k">If all targets hit</div><div class="v num up">+${{ '%.2f'|format(book_kpi.potential) }}</div></div>
       <div class="glass kpi"><div class="k">Peak (high-water)</div><div class="v num">${{ '%.2f'|format(account.high_water_mark_usd) }}</div></div>
     </div>
+
+    <!-- Equity over time -->
+    {% if equity_initial.has_data %}
+    <div class="glass strong cc-eq-wrap" id="cc-eq-wrap" style="padding:24px 28px;margin-top:24px">
+      <div class="flex cc-eq-toolbar" style="align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+        <div class="k" style="margin:0">Equity over time</div>
+        <div class="flex" style="gap:6px;align-items:center">
+          <div class="flex" id="eq-ranges-d" style="gap:6px">
+            <button class="eqr" data-range="1d">1D</button>
+            <button class="eqr" data-range="1w">1W</button>
+            <button class="eqr" data-range="1m">1M</button>
+            <button class="eqr" data-range="3m">3M</button>
+            <button class="eqr on" data-range="all">All</button>
+          </div>
+          <button class="eqr eqr-expand" id="cc-eq-expand" style="margin-left:8px">Full screen</button>
+        </div>
+      </div>
+      <div id="cc-eq-chart" data-cc-equity
+           data-mode="{{ mode }}" data-start="{{ start_equity }}"
+           data-acc="#00ffff" data-acc-rgb="0, 255, 255"
+           data-json="cc-eq-data" data-readout="cc-eq-readout"
+           data-range-btns="#eq-ranges-d .eqr"
+           data-wrap="#cc-eq-wrap" data-expand-btn="#cc-eq-expand"
+           style="width:100%;height:clamp(340px,42vh,520px)"></div>
+      <div id="cc-eq-readout" class="num" style="height:18px;font-size:13px;color:#9fb6d0;margin-top:10px;text-align:right"></div>
+      <div class="flex" style="justify-content:space-between;font-size:12px;color:#7d96b8;margin-top:2px;flex-wrap:wrap;gap:8px">
+        <span>↑↓ a bet opened (arrow = direction) · ● a bet closed (green win / red loss)</span>
+        <span>dashed line = your ${{ '%.0f'|format(start_equity) }} start · drag to pan, scroll to zoom</span>
+      </div>
+      <script type="application/json" id="cc-eq-data">{{ equity_initial | tojson }}</script>
+    </div>
+    {% endif %}
   {% endif %}
   </section>
 
@@ -597,5 +630,6 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     });
   })();
 </script>
+<script src="/static/cc_equity_chart.js"></script>
 </body>
 </html>
