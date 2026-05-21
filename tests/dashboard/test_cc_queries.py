@@ -8,6 +8,7 @@ from thabrew.dashboard.cc_queries import (
     build_safety_rails,
     confidence_ladder,
     plain_reason,
+    shape_calibration_board,
     shape_equity_series,
 )
 
@@ -133,3 +134,57 @@ class TestPlainReason:
 
     def test_empty(self):
         assert plain_reason(None) == ""
+
+
+class TestCalibrationBoard:
+    """The 'is the AI's confidence honest?' scoreboard core."""
+
+    def test_empty_is_not_ready_with_four_idle_tiers(self):
+        b = shape_calibration_board([], min_for_signal=15)
+        assert b.total_closed == 0
+        assert b.ready is False
+        assert b.trades_to_signal == 15
+        assert len(b.rows) == 4
+        assert all(r.sample == 0 and r.tone == "idle" for r in b.rows)
+        assert "No bets have closed yet" in b.headline
+
+    def test_aggregates_win_rate_and_ev_per_tier(self):
+        recs = [
+            {"tier": "tier_5", "won": True, "pnl": 4.0},
+            {"tier": "tier_5", "won": False, "pnl": -2.0},
+            {"tier": "tier_5", "won": True, "pnl": 3.0},
+        ]
+        b = shape_calibration_board(recs, min_for_signal=15)
+        assert b.total_closed == 3
+        t5 = next(r for r in b.rows if r.tier == "tier_5")
+        assert t5.sample == 3 and t5.wins == 2
+        assert t5.realized_pct == round(2 / 3 * 100)        # 67%
+        assert t5.ev_usd == round((4 - 2 + 3) / 3, 2)       # +1.67
+        assert t5.tone == "idle"                            # < 5 trades = building
+
+    def test_overconfident_tier_flagged_bad(self):
+        # tier_5 expects ~62%; 1 win in 6 (17%) -> overconfident
+        recs = [
+            {"tier": "tier_5", "won": (i == 0),
+             "pnl": (5.0 if i == 0 else -2.0)}
+            for i in range(6)
+        ]
+        t5 = next(r for r in shape_calibration_board(recs).rows
+                  if r.tier == "tier_5")
+        assert t5.sample == 6 and t5.tone == "bad"
+        assert "overconfident" in t5.verdict.lower()
+
+    def test_beating_forecast_flagged_good(self):
+        recs = [{"tier": "tier_5", "won": True, "pnl": 3.0} for _ in range(6)]
+        t5 = next(r for r in shape_calibration_board(recs).rows
+                  if r.tier == "tier_5")
+        assert t5.tone == "good"
+        assert "size up" in t5.verdict.lower()
+
+    def test_ready_headline_once_enough_samples(self):
+        recs = [{"tier": "tier_5", "won": True, "pnl": 2.0} for _ in range(15)]
+        b = shape_calibration_board(recs, min_for_signal=15)
+        assert b.ready is True
+        assert b.overall_win_pct == 100
+        assert b.total_pnl_usd == 30.0
+        assert "average per bet" in b.headline

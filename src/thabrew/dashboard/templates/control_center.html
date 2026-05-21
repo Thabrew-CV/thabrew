@@ -48,6 +48,24 @@
     .cc-eq-wrap.fs{position:fixed;inset:0;z-index:9999;background:var(--bg);
       padding:16px 14px;display:flex;flex-direction:column;margin:0}
     .cc-eq-wrap.fs #cc-eq-chart-m{flex:1 1 auto;height:auto!important;min-height:0}
+    /* calibration scoreboard */
+    .calib{background:var(--panel);border:1px solid var(--panel-edge);border-radius:var(--radius);
+      padding:15px 16px;margin-bottom:16px}
+    .calib-h{font-weight:800;font-size:15px}
+    .calib-sub{color:var(--ink-dim);font-size:12px;margin-top:6px;line-height:1.5}
+    .calib-bar{height:7px;border-radius:999px;background:rgba(255,255,255,.07);margin-top:12px;overflow:hidden}
+    .calib-bar>div{height:100%;background:var(--accent);border-radius:999px}
+    .calib-prog{font-size:10px;color:var(--ink-faint);margin-top:5px}
+    .calib-row{border-top:1px solid var(--panel-edge);padding:10px 0}
+    .cr-top{display:flex;justify-content:space-between;align-items:baseline}
+    .cr-label{font-weight:700;font-size:13px}
+    .cr-band{font-size:11px;color:var(--ink-faint)}
+    .cr-stats{display:flex;gap:14px;font-size:12px;color:var(--ink-dim);margin-top:4px}
+    .cr-verdict{font-size:11px;margin-top:4px;font-weight:600}
+    .cal-good{color:var(--up)}
+    .cal-bad{color:var(--down)}
+    .cal-warn{color:#ffb020}
+    .cal-idle{color:var(--ink-faint)}
 
     /* Tab content */
     .lead{font-size:13px;color:var(--ink-dim);margin:2px 2px 14px;line-height:1.5}
@@ -391,6 +409,29 @@
 
     {% elif active_tab == "learn" %}
       <div class="lead">Your trading journal — every closed trade as a short story with its lesson. The more it trades, the more you learn.</div>
+
+      <!-- Calibration scoreboard: is the AI's confidence honest? -->
+      <div class="calib">
+        <div class="calib-h">Is the AI's confidence honest?</div>
+        <div class="calib-sub">{{ calib.headline }}</div>
+        {% if not calib.ready %}
+        <div class="calib-bar"><div style="width:{{ ((calib.total_closed / calib.min_for_signal) * 100)|round if calib.min_for_signal else 0 }}%"></div></div>
+        <div class="calib-prog">{{ calib.total_closed }} of {{ calib.min_for_signal }} closed bets graded</div>
+        {% endif %}
+        {% for r in calib.rows %}
+        <div class="calib-row">
+          <div class="cr-top"><span class="cr-label">{{ r.label }}</span><span class="cr-band">{{ r.band }}</span></div>
+          <div class="cr-stats">
+            <span>AI: ~{{ r.expected_pct }}%</span>
+            <span>Real: {% if r.sample %}{{ r.realized_pct }}%{% else %}—{% endif %}</span>
+            <span>{{ r.sample }} closed</span>
+            {% if r.sample %}<span class="{{ 'up' if r.ev_usd >= 0 else 'down' }}">{{ '+' if r.ev_usd >= 0 else '-' }}${{ '%.2f'|format(r.ev_usd|abs) }}/bet</span>{% endif %}
+          </div>
+          <div class="cr-verdict cal-{{ r.tone }}">{{ r.verdict }}</div>
+        </div>
+        {% endfor %}
+      </div>
+
       {% if closed_stories %}
         <div class="chips" data-target="#m-learn" data-attr="result">
           <button class="chip on" data-val="all">All {{ closed_stories|length }}</button>

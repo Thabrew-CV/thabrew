@@ -39,6 +39,14 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   /* full-screen chart */
   .cc-eq-wrap.fs{position:fixed;inset:0;z-index:9999;border-radius:0;margin:0;padding:20px 28px;display:flex;flex-direction:column;background:#040820}
   .cc-eq-wrap.fs #cc-eq-chart{flex:1 1 auto;height:auto!important;min-height:0}
+  /* calibration scoreboard verdict tones */
+  .cal-good{color:#10ff7d;font-weight:600}
+  .cal-bad{color:#ff2c5a;font-weight:600}
+  .cal-warn{color:#ffb020;font-weight:600}
+  .cal-idle{color:#7d96b8}
+  .caltbl{width:100%;border-collapse:collapse;font-size:13px}
+  .caltbl th{padding:8px 10px;font-weight:600;color:#7d96b8;text-align:left;white-space:nowrap}
+  .caltbl td{padding:11px 10px;border-top:1px solid rgba(255,255,255,.06);vertical-align:middle}
   html,body{background:#040820;color:#eaf5ff;min-height:100vh}
   body{font-family:'Inter',ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
   body::before{content:'';position:fixed;inset:-300px;z-index:0;pointer-events:none;
@@ -384,6 +392,42 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       <h2 class="section-title">Your journal.</h2>
       <span class="section-sub">Every closed trade as a short story with its lesson. The more it trades, the more you learn.</span>
     </header>
+
+    <!-- Calibration scoreboard: is the AI's confidence honest? -->
+    <div class="glass strong" style="padding:24px 28px;margin-bottom:24px">
+      <div class="flex" style="align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div class="k" style="margin:0">Is the AI's confidence honest?</div>
+        <div style="font-size:12px;color:#7d96b8">{{ calib.total_closed }} / {{ calib.min_for_signal }} closed bets graded</div>
+      </div>
+      <div style="color:#b9cfe5;font-size:14px;margin-top:8px;line-height:1.55">{{ calib.headline }}</div>
+      {% if not calib.ready %}
+      <div style="height:8px;border-radius:999px;background:rgba(255,255,255,.07);margin-top:14px;overflow:hidden">
+        <div style="height:100%;width:{{ ((calib.total_closed / calib.min_for_signal) * 100)|round if calib.min_for_signal else 0 }}%;background:var(--accent);border-radius:999px"></div>
+      </div>
+      {% endif %}
+      <div style="margin-top:18px;overflow-x:auto">
+        <table class="caltbl">
+          <thead><tr>
+            <th>Bet size (how sure)</th><th>AI says it wins</th><th>Actually won</th>
+            <th>Closed</th><th>Avg / bet</th><th>The read</th>
+          </tr></thead>
+          <tbody>
+          {% for r in calib.rows %}
+            <tr>
+              <td>{{ r.label }} <span style="color:#7d96b8">· {{ r.band }}</span></td>
+              <td>~{{ r.expected_pct }}%</td>
+              <td class="num">{% if r.sample %}{{ r.realized_pct }}%{% else %}—{% endif %}</td>
+              <td class="num">{{ r.sample }}</td>
+              <td class="num {{ 'up' if r.ev_usd >= 0 else 'down' }}">{% if r.sample %}{{ '+' if r.ev_usd >= 0 else '-' }}${{ '%.2f'|format(r.ev_usd|abs) }}{% else %}—{% endif %}</td>
+              <td><span class="cal-{{ r.tone }}">{{ r.verdict }}</span></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div style="font-size:11px;color:#7d96b8;margin-top:14px;line-height:1.5">When a tier shows {{ calib.min_for_signal }}+ closed bets landing on (or above) its forecast, that's the green light to size that tier up. Below forecast = the AI's overconfident there, so we hold or trim. This is the evidence behind any decision to bet bigger.</div>
+    </div>
+
     {% if closed_stories %}
     <div class="chips" data-target="#learn-cards" data-attr="result">
       <button class="chip on" data-val="all">All {{ closed_stories|length }}</button>

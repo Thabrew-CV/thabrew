@@ -130,6 +130,24 @@ def test_learn_tab_empty_state(empty_factory):
     assert "No trades have closed yet" in r.text
 
 
+def test_learn_tab_shows_calibration_scoreboard(empty_factory):
+    """The Learn tab leads with the 'is the AI honest?' scoreboard, even
+    before any trade closes — it shows the framework + how many to go."""
+    client = TestClient(create_app(empty_factory))
+    body = client.get("/cc/learn?view=mobile").text
+    assert "Is the AI's confidence honest?" in body
+    assert "No bets have closed yet" in body          # empty-state headline
+    assert "Small bets" in body and "60-70% sure" in body  # tier rows render
+
+
+def test_desktop_calibration_scoreboard_present(seeded_factory):
+    """Desktop renders the calibration scoreboard in the Learn panel."""
+    client = TestClient(create_app(seeded_factory))
+    body = client.get("/cc?mode=live&view=desktop").text
+    assert "Is the AI's confidence honest?" in body
+    assert "AI says it wins" in body                  # the table header
+
+
 def test_unknown_tab_falls_back_to_book(empty_factory):
     client = TestClient(create_app(empty_factory))
     r = client.get("/cc/garbage?view=mobile")

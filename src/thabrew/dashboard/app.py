@@ -608,6 +608,7 @@ def create_app(
         from thabrew.dashboard.cc_queries import (
             brain_overview,
             build_safety_rails,
+            calibration_board,
             confidence_ladder,
             equity_series,
             llm_cost_breakdown,
@@ -667,6 +668,7 @@ def create_app(
             session_factory, llm_budget=llm_budget, paper=paper,
         )
         cost = await llm_cost_breakdown(session_factory, budget=llm_budget)
+        calib = await calibration_board(session_factory, paper=paper)
         ladder = confidence_ladder()
         strategies_cc: list[dict[str, Any]] = []
         if _s is not None:
@@ -711,6 +713,7 @@ def create_app(
             "safety_rails": safety_rails,
             "brain": brain,
             "ladder": ladder,
+            "calib": calib,
             "strategies_cc": strategies_cc,
             "llm_budget": llm_budget,
             "cost": cost,

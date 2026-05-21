@@ -19,6 +19,7 @@ from thabrew.storage.models import (
     LLMCall,
     Position,
     Signal,
+    SystemEvent,
     Trade,
 )
 
@@ -616,9 +617,188 @@ async def equity_series(
     )
 
 
+# ────────────────────────────────────────────────────────────────────────────
+# Calibration scoreboard — "is the AI's confidence honest?"
+#
+# The CalibrationAuditor writes one system_events row (kind='calibration')
+# per closed trade: {tier, confidence, won, realized_pnl_usd, paper}. This
+# turns that ground truth into a per-tier predicted-vs-actual scoreboard so
+# the operator can see whether a 0.60-confidence bet really wins ~60% — the
+# evidence that earns the right to size up (foundation §4, capital follows
+# proven edge). Pure shaper + thin async reader, like the equity chart.
+# ────────────────────────────────────────────────────────────────────────────
+
+# Tier -> (human band, expected win rate). Mirrors docs/03 + llm/calibration.
+_CALIB_TIERS: list[tuple[str, str, float]] = [
+    ("tier_5", "60-70% sure", 0.62),
+    ("tier_10", "70-80% sure", 0.72),
+    ("tier_15", "80-90% sure", 0.82),
+    ("tier_25", "90%+ sure", 0.88),
+]
+_TIER_HUMAN: dict[str, str] = {
+    "tier_5": "Small bets · 5% of pot",
+    "tier_10": "Medium bets · 10%",
+    "tier_15": "Big bets · 15%",
+    "tier_25": "Max bets · 25%",
+}
+# Closed trades in a tier before its read is trustworthy.
+_CALIB_MIN_PER_TIER = 5
+
+
+@dataclass(frozen=True)
+class CalibrationTierRow:
+    tier: str
+    band: str
+    label: str
+    expected_pct: int       # what the AI's confidence implies, e.g. 62
+    realized_pct: int       # what actually happened
+    sample: int             # closed bets in this tier
+    wins: int
+    avg_win_usd: float
+    avg_loss_usd: float
+    ev_usd: float           # realized average $ per bet in this tier
+    rr: float               # realized reward:risk (avg_win / |avg_loss|)
+    drift_pp: int           # realized - expected, in percentage points
+    verdict: str
+    tone: str               # "good" | "bad" | "warn" | "idle"
+    enough: bool
+
+
+@dataclass(frozen=True)
+class CalibrationBoard:
+    total_closed: int
+    overall_win_pct: int
+    overall_ev_usd: float
+    total_pnl_usd: float
+    min_for_signal: int
+    trades_to_signal: int
+    ready: bool
+    headline: str
+    rows: list[CalibrationTierRow] = field(default_factory=list)
+
+
+def shape_calibration_board(
+    records: list[dict],
+    *,
+    min_for_signal: int = 15,
+) -> CalibrationBoard:
+    """Aggregate closed-trade calibration records into the scoreboard.
+    Pure + sync → fixture-testable. ``records`` are dicts with keys
+    ``tier`` (str), ``won`` (bool), ``pnl`` (float). Empty-safe."""
+    by_tier: dict[str, list[dict]] = {t: [] for t, _, _ in _CALIB_TIERS}
+    for r in records:
+        t = r.get("tier")
+        if t in by_tier:
+            by_tier[t].append(r)
+
+    rows: list[CalibrationTierRow] = []
+    for tier, band, exp in _CALIB_TIERS:
+        recs = by_tier[tier]
+        n = len(recs)
+        wins = sum(1 for r in recs if r.get("won"))
+        pnls = [float(r.get("pnl") or 0.0) for r in recs]
+        win_pnls = [p for p in pnls if p > 0]
+        loss_pnls = [p for p in pnls if p <= 0]
+        realized = (wins / n) if n else 0.0
+        avg_win = (sum(win_pnls) / len(win_pnls)) if win_pnls else 0.0
+        avg_loss = (sum(loss_pnls) / len(loss_pnls)) if loss_pnls else 0.0
+        ev = (sum(pnls) / n) if n else 0.0
+        rr = (avg_win / abs(avg_loss)) if avg_loss < 0 else 0.0
+        exp_pct = round(exp * 100)
+        real_pct = round(realized * 100)
+        drift = real_pct - exp_pct
+        enough = n >= _CALIB_MIN_PER_TIER
+        if n == 0:
+            verdict, tone = "No closed bets yet", "idle"
+        elif not enough:
+            verdict, tone = f"Building — {_CALIB_MIN_PER_TIER - n} more to grade", "idle"
+        elif drift >= 10:
+            verdict, tone = "Beating its forecast — room to size up", "good"
+        elif drift <= -10:
+            verdict, tone = "Below forecast — overconfident here", "bad"
+        else:
+            verdict, tone = "On forecast — honest", "good"
+        rows.append(CalibrationTierRow(
+            tier=tier, band=band, label=_TIER_HUMAN[tier],
+            expected_pct=exp_pct, realized_pct=real_pct, sample=n, wins=wins,
+            avg_win_usd=round(avg_win, 2), avg_loss_usd=round(avg_loss, 2),
+            ev_usd=round(ev, 2), rr=round(rr, 2), drift_pp=drift,
+            verdict=verdict, tone=tone, enough=enough,
+        ))
+
+    total = len(records)
+    all_pnls = [float(r.get("pnl") or 0.0) for r in records]
+    total_wins = sum(1 for r in records if r.get("won"))
+    overall_win = round((total_wins / total) * 100) if total else 0
+    overall_ev = round(sum(all_pnls) / total, 2) if total else 0.0
+    total_pnl = round(sum(all_pnls), 2)
+    ready = total >= min_for_signal
+    to_go = max(0, min_for_signal - total)
+    if total == 0:
+        headline = (
+            "No bets have closed yet. This scoreboard switches on the moment "
+            "trades start finishing — then it grades whether the AI's "
+            "confidence is honest enough to bet bigger on."
+        )
+    elif not ready:
+        headline = (
+            f"Gathering evidence: {total} of {min_for_signal} closed bets. "
+            "Keep sizing steady until the sample is big enough to trust."
+        )
+    else:
+        tail = (
+            "worth sizing up on" if overall_ev > 0
+            else "not proven yet — hold or ease back"
+        )
+        headline = (
+            f"{total} closed bets · the AI wins {overall_win}% · "
+            f"${overall_ev:.2f} average per bet · {tail}."
+        )
+
+    return CalibrationBoard(
+        total_closed=total, overall_win_pct=overall_win,
+        overall_ev_usd=overall_ev, total_pnl_usd=total_pnl,
+        min_for_signal=min_for_signal, trades_to_signal=to_go,
+        ready=ready, headline=headline, rows=rows,
+    )
+
+
+async def calibration_board(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    paper: bool,
+    min_for_signal: int = 15,
+) -> CalibrationBoard:
+    """Read the auditor's per-closed-trade calibration rows and shape them
+    into the scoreboard for the active mode. Read-only."""
+    async with session_factory() as session:
+        payloads = (
+            await session.execute(
+                select(SystemEvent.payload).where(
+                    SystemEvent.kind == "calibration"
+                )
+            )
+        ).scalars().all()
+
+    records: list[dict] = []
+    for p in payloads:
+        if not isinstance(p, dict):
+            continue
+        if bool(p.get("paper", False)) != bool(paper):
+            continue
+        records.append({
+            "tier": p.get("tier", ""),
+            "won": bool(p.get("won", False)),
+            "pnl": float(p.get("realized_pnl_usd") or 0.0),
+        })
+    return shape_calibration_board(records, min_for_signal=min_for_signal)
+
+
 __all__ = [
     "BrainDecision",
     "BrainOverview",
+    "CalibrationBoard",
+    "CalibrationTierRow",
     "CostBreakdown",
     "CostDay",
     "CostRow",
@@ -627,9 +807,11 @@ __all__ = [
     "SizeTier",
     "brain_overview",
     "build_safety_rails",
+    "calibration_board",
     "confidence_ladder",
     "equity_series",
     "llm_cost_breakdown",
     "plain_reason",
+    "shape_calibration_board",
     "shape_equity_series",
 ]
