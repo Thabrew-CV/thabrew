@@ -90,17 +90,44 @@ def test_book_empty_state(empty_factory):
     assert "No open trades right now" in r.text
 
 
-def test_other_tabs_render_coming_soon(empty_factory):
+def test_safety_tab_renders_rails(seeded_factory):
+    client = TestClient(create_app(seeded_factory))
+    r = client.get("/cc/safety?mode=live")
+    assert r.status_code == 200
+    body = r.text
+    for marker in ("Drawdown", "Open trades",
+                   "Stop-loss on every trade", "Isolated margin only",
+                   "halt at -60%"):
+        assert marker in body, f"missing safety marker: {marker!r}"
+
+
+def test_brain_tab_renders(empty_factory):
     client = TestClient(create_app(empty_factory))
-    for tab, marker in (
-        ("brain", "The Brain"),
-        ("playbook", "The Playbook"),
-        ("safety", "The Safety Net"),
-        ("learn", "Learn"),
-    ):
-        r = client.get(f"/cc/{tab}")
-        assert r.status_code == 200
-        assert marker in r.text
+    r = client.get("/cc/brain")
+    assert r.status_code == 200
+    body = r.text
+    assert "Proposals today" in body
+    assert "Recent decisions" in body
+    assert "Skipped" in body  # KPI label / explanation
+
+
+def test_playbook_tab_renders(empty_factory):
+    client = TestClient(create_app(empty_factory))
+    r = client.get("/cc/playbook")
+    assert r.status_code == 200
+    body = r.text
+    assert "Strategies running" in body
+    assert "How it sizes each bet" in body
+    assert "Confidence 60-70%" in body          # the sizing ladder
+    assert "5% of equity" in body
+
+
+def test_learn_tab_empty_state(empty_factory):
+    client = TestClient(create_app(empty_factory))
+    r = client.get("/cc/learn")
+    assert r.status_code == 200
+    assert "trading journal" in r.text
+    assert "No trades have closed yet" in r.text
 
 
 def test_unknown_tab_falls_back_to_book(empty_factory):

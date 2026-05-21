@@ -605,6 +605,72 @@ def create_app(
             "potential": round(sum(s.win_usd for s in open_stories), 2),
         }
 
+        # ── Per-tab extras ──────────────────────────────────────────────
+        safety_rails: list[Any] = []
+        brain: Any = None
+        ladder: list[Any] = []
+        strategies_cc: list[dict[str, Any]] = []
+        llm_budget = 5.0
+        try:
+            from thabrew.config.settings import get_settings
+            _s = get_settings()
+            llm_budget = float(_s.anthropic_daily_budget_usd)
+        except Exception:
+            _s = None
+
+        if tab == "safety":
+            from thabrew.dashboard.cc_queries import build_safety_rails
+            from thabrew.risk.manager import RiskConfig
+            open_n = (
+                account.paper_position_count if paper
+                else account.live_position_count
+            )
+            safety_rails = build_safety_rails(
+                equity=account.equity_usd,
+                high_water_mark=account.high_water_mark_usd,
+                day_pnl_pct=account.day_pnl_pct,
+                open_positions=open_n,
+                cfg=RiskConfig(),
+            )
+        elif tab == "brain":
+            from thabrew.dashboard.cc_queries import brain_overview
+            brain = await brain_overview(
+                session_factory, llm_budget=llm_budget, paper=paper,
+            )
+        elif tab == "playbook":
+            from thabrew.dashboard.cc_queries import confidence_ladder
+            ladder = confidence_ladder()
+            if _s is not None:
+                strategies_cc = [
+                    {
+                        "name": "News event router",
+                        "on": True,
+                        "detail": (
+                            f"scans the news every {int(_s.scanner_interval_seconds)}s; "
+                            + (
+                                "every setup waits for your approval"
+                                if _s.live_auto_execute_confidence_floor >= 1.0
+                                else f"auto-takes setups it's ≥{_s.live_auto_execute_confidence_floor*100:.0f}% sure of"
+                            )
+                        ),
+                    },
+                    {
+                        "name": "Proactive market sweep",
+                        "on": bool(_s.market_sweep_enabled),
+                        "detail": (
+                            f"checks {_s.market_sweep_symbols} every "
+                            f"{int(_s.market_sweep_interval_seconds)}s"
+                            if _s.market_sweep_enabled
+                            else "off — switch on in config when ready"
+                        ),
+                    },
+                    {
+                        "name": "Polymarket arbitrage",
+                        "on": False,
+                        "detail": "built; switches on once you fund Polymarket",
+                    },
+                ]
+
         ctx: dict[str, Any] = {
             "mode": mode,
             "active_tab": tab,
@@ -613,6 +679,11 @@ def create_app(
             "closed_stories": closed_stories,
             "start_equity": start_equity,
             "book_kpi": book_kpi,
+            "safety_rails": safety_rails,
+            "brain": brain,
+            "ladder": ladder,
+            "strategies_cc": strategies_cc,
+            "llm_budget": llm_budget,
         }
         return templates.TemplateResponse(request, "control_center.html", ctx)
 
