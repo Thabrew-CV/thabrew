@@ -147,6 +147,11 @@ def create_app(
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
     # v2 iter 4: timezone filter for all displayed timestamps.
     templates.env.filters["local"] = _local_time
+    # Phase 09 control center: plain-money / adaptive-price formatters.
+    from thabrew.dashboard.story import money as _money_fmt
+    from thabrew.dashboard.story import price as _price_fmt
+    templates.env.filters["money"] = _money_fmt
+    templates.env.filters["price"] = _price_fmt
     app = FastAPI(
         title="Thabrew operator console",
         description="Phase 7.6 — read-only dashboard.",
@@ -587,6 +592,19 @@ def create_app(
                 session_factory, paper=paper,
             )
 
+        # Glanceable Book KPI band — sums across the open stories.
+        book_kpi = {
+            "count": len(open_stories),
+            "pnl_now": round(sum(
+                (s.current_pnl_usd or 0.0) for s in open_stories
+            ), 2),
+            "pnl_known": any(
+                s.current_pnl_usd is not None for s in open_stories
+            ),
+            "at_risk": round(sum(s.max_loss_usd for s in open_stories), 2),
+            "potential": round(sum(s.win_usd for s in open_stories), 2),
+        }
+
         ctx: dict[str, Any] = {
             "mode": mode,
             "active_tab": tab,
@@ -594,6 +612,7 @@ def create_app(
             "open_stories": open_stories,
             "closed_stories": closed_stories,
             "start_equity": start_equity,
+            "book_kpi": book_kpi,
         }
         return templates.TemplateResponse(request, "control_center.html", ctx)
 

@@ -67,6 +67,46 @@
     .outcome{margin-top:12px;padding:11px 12px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid var(--panel-edge)}
     .outcome .lesson{font-size:12.5px;color:var(--accent);margin-top:6px;font-weight:600}
 
+    /* Glance KPI band */
+    .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:6px}
+    .kpi{background:var(--panel);border:1px solid var(--panel-edge);border-radius:14px;padding:12px 12px;backdrop-filter:blur(10px)}
+    .kpi .k{font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:var(--ink-faint);line-height:1.3}
+    .kpi .v{font-size:21px;font-weight:800;margin-top:5px;letter-spacing:-.3px}
+    .kpi .v.up{color:var(--up)} .kpi .v.down{color:var(--down)} .kpi .v.warn{color:var(--down)} .kpi .v.good{color:var(--up)}
+
+    /* Big P&L in card head */
+    .pnlbig{margin-left:auto;text-align:right}
+    .pnlbig .v{font-size:22px;font-weight:800;letter-spacing:-.3px}
+    .pnlbig .v.up{color:var(--up)} .pnlbig .v.down{color:var(--down)}
+    .pnlbig .k{font-size:10px;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.5px}
+
+    /* Stop -> TP gauge */
+    .gauge{margin:14px 0 4px}
+    .gauge .track{position:relative;height:10px;border-radius:6px;
+      background:linear-gradient(90deg, rgba(255,107,129,.55), rgba(150,150,170,.25) 45%, rgba(39,211,154,.55));overflow:visible}
+    .gauge .mark{position:absolute;top:-4px;width:4px;height:18px;border-radius:3px;background:#fff;
+      box-shadow:0 0 8px rgba(255,255,255,.6);transform:translateX(-2px)}
+    .gauge .ends{display:flex;justify-content:space-between;margin-top:7px;font-size:11px}
+    .gauge .ends .lo{color:var(--down)} .gauge .ends .hi{color:var(--up)}
+    .gauge .ends b{font-weight:700}
+
+    /* compact stat row */
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+    .stat{background:rgba(255,255,255,.03);border:1px solid var(--panel-edge);border-radius:12px;padding:9px 10px}
+    .stat .k{font-size:9.5px;letter-spacing:.4px;text-transform:uppercase;color:var(--ink-faint)}
+    .stat .v{font-size:15px;font-weight:800;margin-top:3px}
+    .stat .v.up{color:var(--up)} .stat .v.down{color:var(--down)}
+
+    /* progressive disclosure */
+    details.more{margin-top:12px;border-top:1px solid var(--panel-edge);padding-top:10px}
+    details.more>summary{list-style:none;cursor:pointer;color:var(--accent2);font-size:12.5px;font-weight:700;
+      display:flex;align-items:center;gap:6px}
+    details.more>summary::-webkit-details-marker{display:none}
+    details.more>summary::after{content:"▾";font-size:11px;transition:transform .2s}
+    details.more[open]>summary::after{transform:rotate(180deg)}
+    details.more .body{font-size:13.5px;line-height:1.6;color:var(--ink-dim);margin-top:9px}
+    details.more .body .why{color:var(--ink)}
+
     .section-h{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ink-faint);margin:22px 2px 10px}
     .empty{background:var(--panel);border:1px dashed var(--panel-edge);border-radius:var(--radius);
       padding:26px 18px;text-align:center;color:var(--ink-dim);font-size:14px;line-height:1.6}
@@ -108,7 +148,19 @@
     </div>
 
     {% if active_tab == "book" %}
-      <div class="lead">Every trade, told as a <b>story</b>: why we took it, what you stand to win, the most you can lose, and where it stands right now.</div>
+      {% if open_stories %}
+      <div class="kpis">
+        <div class="kpi"><div class="k">P&amp;L now</div>
+          {% if book_kpi.pnl_known %}
+          <div class="v {{ 'up' if book_kpi.pnl_now >= 0 else 'down' }}">{{ '+' if book_kpi.pnl_now >= 0 else '-' }}${{ '%.2f'|format(book_kpi.pnl_now|abs) }}</div>
+          {% else %}<div class="v">—</div>{% endif %}
+        </div>
+        <div class="kpi"><div class="k">If all stops fire</div>
+          <div class="v warn">${{ '%.2f'|format(book_kpi.at_risk) }}</div></div>
+        <div class="kpi"><div class="k">If all targets hit</div>
+          <div class="v good">+${{ '%.2f'|format(book_kpi.potential) }}</div></div>
+      </div>
+      {% endif %}
 
       {% if open_stories %}
         <div class="section-h">Open right now — {{ open_stories|length }}</div>
@@ -116,29 +168,33 @@
         <div class="story">
           <div class="head">
             <span class="sym">{{ s.symbol }}</span>
-            <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'BETTING UP' if s.direction == 'long' else 'BETTING DOWN' }}</span>
-            <span class="tag">{{ s.strategy_label or '—' }}{% if s.confidence is not none %}<br>{{ '%.0f'|format(s.confidence*100) }}% confident{% endif %}</span>
+            <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'UP' if s.direction == 'long' else 'DOWN' }}</span>
+            <div class="pnlbig">
+              {% if s.current_pnl_usd is not none %}
+              <div class="v {{ 'up' if s.current_pnl_usd >= 0 else 'down' }}">{{ '+' if s.current_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(s.current_pnl_usd|abs) }}</div>
+              <div class="k">P&amp;L now</div>
+              {% else %}<div class="v">—</div><div class="k">no live price</div>{% endif %}
+            </div>
           </div>
-          <div class="beat why">{{ s.beat_why }}</div>
-          <div class="rr">
-            <div class="cell win"><div class="k">If it wins</div><div class="v">+${{ '%.2f'|format(s.win_usd) }}</div></div>
-            <div class="cell loss"><div class="k">Most you can lose</div><div class="v">${{ '%.2f'|format(s.max_loss_usd) }}</div></div>
+          {% if s.progress_to_tp is not none %}
+          <div class="gauge">
+            <div class="track"><div class="mark" style="left:{{ '%.1f'|format(s.progress_to_tp*100) }}%"></div></div>
+            <div class="ends"><span class="lo">stop <b>{{ s.stop_price|price }}</b></span><span class="hi"><b>{{ s.tp_price|price }}</b> target</span></div>
           </div>
-          <div class="prices">
-            <span><b>Entry</b> ${{ '%.4f'|format(s.entry_price) if s.entry_price < 1 else ('%.2f'|format(s.entry_price) if s.entry_price < 1000 else '{:,.0f}'.format(s.entry_price)) }}</span>
-            <span><b>Take-profit</b> ${{ '%.4f'|format(s.tp_price) if s.tp_price < 1 else ('%.2f'|format(s.tp_price) if s.tp_price < 1000 else '{:,.0f}'.format(s.tp_price)) }}</span>
-            <span><b>Stop</b> ${{ '%.4f'|format(s.stop_price) if s.stop_price < 1 else ('%.2f'|format(s.stop_price) if s.stop_price < 1000 else '{:,.0f}'.format(s.stop_price)) }}</span>
-          </div>
-          {% if s.current_pnl_usd is not none %}
-          <div class="now">Right now you're
-            <b class="{{ 'up' if s.current_pnl_usd >= 0 else 'down' }}">{{ 'up' if s.current_pnl_usd >= 0 else 'down' }} ${{ '%.2f'|format(s.current_pnl_usd|abs) }}</b>.</div>
-          {% else %}
-          <div class="now">Live price isn't available this moment.</div>
           {% endif %}
+          <div class="stats">
+            <div class="stat"><div class="k">If it wins</div><div class="v up">+${{ '%.2f'|format(s.win_usd) }}</div></div>
+            <div class="stat"><div class="k">Max loss</div><div class="v down">${{ '%.2f'|format(s.max_loss_usd) }}</div></div>
+            <div class="stat"><div class="k">Confidence</div><div class="v">{{ '%.0f'|format(s.confidence*100) if s.confidence is not none else '—' }}%</div></div>
+          </div>
+          <details class="more">
+            <summary>Why we took this</summary>
+            <div class="body"><div class="why">{{ s.beat_why }}</div></div>
+          </details>
         </div>
         {% endfor %}
       {% else %}
-        <div class="empty"><span class="em">🕊️</span>No open trades right now. When the AI takes one, its full story shows up here — what it bet, why, and what's at stake.</div>
+        <div class="empty"><span class="em">🕊️</span>No open trades right now. When the AI takes one, you'll see the numbers here at a glance — and can tap for the full story.</div>
       {% endif %}
 
       {% if closed_stories %}
@@ -147,14 +203,16 @@
         <div class="story">
           <div class="head">
             <span class="sym">{{ s.symbol }}</span>
-            <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'WAS UP-BET' if s.direction == 'long' else 'WAS DOWN-BET' }}</span>
-            <span class="tag">{{ s.strategy_label or '—' }}</span>
+            <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'UP-BET' if s.direction == 'long' else 'DOWN-BET' }}</span>
+            <div class="pnlbig">
+              <div class="v {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}">{{ '+' if (s.current_pnl_usd or 0) >= 0 else '-' }}${{ '%.2f'|format((s.current_pnl_usd or 0)|abs) }}</div>
+              <div class="k">result</div>
+            </div>
           </div>
-          <div class="beat why">{{ s.beat_why }}</div>
-          <div class="outcome">
-            <div class="beat">{{ s.beat_outcome }}</div>
-            <div class="lesson">{{ s.beat_takeaway }}</div>
-          </div>
+          <details class="more">
+            <summary>What happened &amp; why</summary>
+            <div class="body"><div class="why">{{ s.beat_why }}</div><div style="margin-top:8px">{{ s.beat_outcome }}</div><div class="lesson" style="margin-top:8px;color:var(--accent);font-weight:600;font-size:12.5px">{{ s.beat_takeaway }}</div></div>
+          </details>
         </div>
         {% endfor %}
       {% endif %}

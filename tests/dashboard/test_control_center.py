@@ -68,13 +68,17 @@ def test_book_renders_position_as_story(seeded_factory):
     # The 5-tab shell.
     for tab in ("Book", "Brain", "Playbook", "Safety", "Learn"):
         assert f">{tab}</a>" in body
-    # The story: symbol, plain-English direction, the bet math, the why.
+    # Glance-first: KPI band + big stats + gauge, story behind a tap.
     assert "SOL" in body
-    assert "BETTING UP" in body
-    assert "If it wins" in body
-    assert "Most you can lose" in body
-    assert "momentum continuation on a volume breakout" in body  # the AI thesis
-    assert "72% confident" in body
+    assert ">UP</span>" in body                 # direction badge
+    assert "If all stops fire" in body          # KPI band
+    assert "If it wins" in body                 # stat
+    assert "Max loss" in body                   # stat
+    assert "Confidence" in body and "72%" in body
+    assert "target" in body                     # the stop->TP gauge
+    assert "Why we took this" in body           # progressive-disclosure summary
+    # The AI thesis is present (inside the expandable), not at the glance.
+    assert "momentum continuation on a volume breakout" in body
     # Equity headline from the snapshot.
     assert "$67.35" in body
 

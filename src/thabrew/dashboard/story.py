@@ -77,6 +77,23 @@ def win_and_loss(
     return round(win, 2), round(loss, 2)
 
 
+def progress_to_tp(
+    side: str, stop: float, tp: float, mark: float | None,
+) -> float | None:
+    """Where the live price sits on the stop->TP track, as 0..1.
+    0.0 = sitting on the stop (danger), 1.0 = at the take-profit (win).
+    Drives the glanceable gauge bar. None when no live mark."""
+    if mark is None:
+        return None
+    if side == "long":
+        denom = tp - stop
+        p = (mark - stop) / denom if denom else 0.0
+    else:
+        denom = stop - tp
+        p = (stop - mark) / denom if denom else 0.0
+    return max(0.0, min(1.0, round(p, 4)))
+
+
 # ────────────────────────────────────────────────────────────────────────────
 # Story object
 # ────────────────────────────────────────────────────────────────────────────
@@ -106,6 +123,8 @@ class TradeStory:
     beat_outcome: str | None     # closed only
     beat_takeaway: str | None    # closed only
     when: datetime | None = None
+    # Glanceable gauge: 0..1 along the stop->TP track (open positions).
+    progress_to_tp: float | None = None
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -224,6 +243,9 @@ def open_story_from_row(
         ),
         beat_outcome=None,
         beat_takeaway=None,
+        progress_to_tp=progress_to_tp(
+            row.side, row.stop_price, row.tp_price, row.current_mark,
+        ),
     )
 
 
@@ -390,5 +412,6 @@ __all__ = [
     "open_story_from_row",
     "open_trade_stories",
     "price",
+    "progress_to_tp",
     "win_and_loss",
 ]
