@@ -462,6 +462,27 @@ def create_app(
                 ),
             }
 
+        # ── Risk rails — distance to each code-locked halt (task #56) ──
+        day_open_eq = account.equity_usd - account.day_pnl_usd
+        hwm = account.high_water_mark_usd or account.equity_usd
+        # Daily-loss halt: -25% of day-start equity.
+        dl_used_pct = max(0.0, -account.day_pnl_pct * 100.0)
+        dl_room_pct = max(0.0, 25.0 - dl_used_pct)
+        # Drawdown halt: -60% from high-water mark.
+        dd_used_pct = max(0.0, -account.drawdown_pct * 100.0)
+        risk_rails = {
+            "daily_loss": {
+                "used_pct": dl_used_pct, "limit_pct": 25.0,
+                "fill_pct": min(100.0, (dl_used_pct / 25.0) * 100.0),
+                "room_usd": (dl_room_pct / 100.0) * day_open_eq,
+            },
+            "drawdown": {
+                "used_pct": dd_used_pct, "limit_pct": 60.0,
+                "fill_pct": min(100.0, (dd_used_pct / 60.0) * 100.0),
+                "room_usd": max(0.0, account.equity_usd - 0.40 * hwm),
+            },
+        }
+
         return templates.TemplateResponse(
             request, "v2.html",
             {
@@ -492,6 +513,7 @@ def create_app(
                 "health": health,
                 "strategies_config": strategies_config,
                 "strategy_stats": strat,
+                "risk_rails": risk_rails,
                 "hx_request": False,
             },
         )

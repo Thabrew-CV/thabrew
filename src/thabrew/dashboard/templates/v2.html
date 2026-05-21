@@ -1466,12 +1466,12 @@ tailwind.config = {
         {# LEFT SATELLITES · FRAMELESS #}
         <div class="space-y-10">
           <article class="sat-tile jarvis-ring">
-            <span class="sat-label">today P&amp;L</span>
+            <span class="sat-label" title="Profit or loss from trades CLOSED today. Deposits and withdrawals are not counted here — see the Capital flows panel under Performance.">today P&amp;L</span>
             <div class="stat-glow {% if account.day_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %} mt-3">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</div>
             <p class="sat-sub">{% if account.day_pnl_pct >= 0 %}+{% endif %}{{ "%.2f"|format(account.day_pnl_pct * 100) }}% on book</p>
           </article>
           <article class="sat-tile">
-            <span class="sat-label">open positions</span>
+            <span class="sat-label" title="Trades currently live on the exchange. Each one has a stop-loss attached at entry, so your downside per trade is capped.">open positions</span>
             {% if mode == 'paper' %}
             <div class="stat-glow mt-3" style="color:#eaf5ff;">{{ account.paper_position_count }}</div>
             <p class="sat-sub">paper · bracket-watcher managed</p>
@@ -1511,7 +1511,7 @@ tailwind.config = {
         {# RIGHT SATELLITES · FRAMELESS #}
         <div class="space-y-10">
           <article class="sat-tile">
-            <span class="sat-label">at risk if stops fire</span>
+            <span class="sat-label" title="Total dollars you would lose if every open position hit its stop-loss at once. Your worst-case for the current book.">at risk if stops fire</span>
             <div class="stat-glow {% if risk.worst_case_usd|abs > 0 %}delta-neg{% else %}text-muted{% endif %} mt-3">${{ "%.2f"|format(risk.worst_case_usd) }}</div>
             <p class="sat-sub">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of equity · {{ risk.position_count }} open</p>
           </article>
@@ -1670,6 +1670,33 @@ tailwind.config = {
         </div>
       </article>
     </div>
+    {% endif %}
+
+    {# ── Risk rails · how close to each automatic halt (task #56) ── #}
+    {% if risk_rails is defined %}
+    <article class="surface-1 p-9 mt-8">
+      <span class="label-cap block mb-2">safety rails · how much room before the bot stops itself</span>
+      <p class="text-sm text-muted mb-7">These are hard, code-locked floors. When a bar fills, the bot halts automatically and stops opening new trades.</p>
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-8">
+        <div title="If your losses today reach 25% of the day's starting balance, the bot halts until the next UTC midnight.">
+          <div class="flex items-end justify-between mb-2">
+            <span class="label-cap">daily-loss halt</span>
+            <span class="num text-sm text-muted">{{ "%.1f"|format(risk_rails.daily_loss.used_pct) }}% of -{{ "%.0f"|format(risk_rails.daily_loss.limit_pct) }}% used</span>
+          </div>
+          <div class="mini-bar" style="height:8px;"><div style="width: {{ risk_rails.daily_loss.fill_pct|round(1) }}%; background: {% if risk_rails.daily_loss.fill_pct > 70 %}var(--neg){% else %}var(--pos){% endif %};"></div></div>
+          <p class="text-sm text-muted mt-3">Room before halt: <span class="num delta-pos">${{ "%.2f"|format(risk_rails.daily_loss.room_usd) }}</span></p>
+        </div>
+        <div title="If your balance falls 60% below its all-time high (high-water mark), the bot fully halts and needs a manual restart.">
+          <div class="flex items-end justify-between mb-2">
+            <span class="label-cap">drawdown halt</span>
+            <span class="num text-sm text-muted">{{ "%.1f"|format(risk_rails.drawdown.used_pct) }}% of -{{ "%.0f"|format(risk_rails.drawdown.limit_pct) }}% used</span>
+          </div>
+          <div class="mini-bar" style="height:8px;"><div style="width: {{ risk_rails.drawdown.fill_pct|round(1) }}%; background: {% if risk_rails.drawdown.fill_pct > 70 %}var(--neg){% else %}var(--pos){% endif %};"></div></div>
+          <p class="text-sm text-muted mt-3">Room before halt: <span class="num delta-pos">${{ "%.2f"|format(risk_rails.drawdown.room_usd) }}</span></p>
+        </div>
+      </div>
+      <p class="micro mt-6">Also active: max 40% equity per position · max 5 concurrent positions · isolated margin · every trade has a stop attached at entry.</p>
+    </article>
     {% endif %}
 
     {# ── Trade-activity feed · mirrors the Telegram notifications ── #}
