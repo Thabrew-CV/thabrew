@@ -5,7 +5,8 @@
  * lightweight-charts: an equity area curve, a dashed "your $X start"
  * baseline that scales with the data, trade markers (↑/↓ = bets opened by
  * direction, ● = bets closed, green win / red loss), a crosshair readout,
- * and 1D/1W/1M/3M/All range filters that re-query /cc/equity.json.
+ * 1D/1W/1M/3M/All range filters that re-query /cc/equity.json, and a
+ * full-screen toggle so it can be watched large.
  *
  * Themeing comes from data-* attributes so the cyan desktop and amber
  * mobile control centers share this one file. Canvas can't read CSS vars,
@@ -40,7 +41,7 @@
       : null;
 
     var chart = LightweightCharts.createChart(el, {
-      autoSize: false,
+      autoSize: true,            // fills the container (width AND height)
       layout: {
         background: { type: "solid", color: "rgba(0,0,0,0)" },
         textColor: "#9fb6d0",
@@ -134,11 +135,36 @@
       });
     }
 
-    new ResizeObserver(function (entries) {
-      for (var i = 0; i < entries.length; i++) {
-        chart.applyOptions({ width: entries[i].contentRect.width });
-      }
-    }).observe(el);
+    // Full-screen toggle: blow the chart wrapper up to fill the viewport so
+    // it can be watched large. Esc (or the button) collapses it. autoSize
+    // makes the chart fill whatever the wrapper resizes to.
+    var wrap = el.dataset.wrap ? document.querySelector(el.dataset.wrap) : null;
+    var expandBtn = el.dataset.expandBtn
+      ? document.querySelector(el.dataset.expandBtn) : null;
+    if (wrap && expandBtn) {
+      var refit = function () {
+        setTimeout(function () { chart.timeScale().fitContent(); }, 80);
+      };
+      var label = function () {
+        expandBtn.textContent = wrap.classList.contains("fs")
+          ? "Exit full screen" : "Full screen";
+      };
+      expandBtn.addEventListener("click", function () {
+        var on = wrap.classList.toggle("fs");
+        document.body.style.overflow = on ? "hidden" : "";
+        label();
+        refit();
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && wrap.classList.contains("fs")) {
+          wrap.classList.remove("fs");
+          document.body.style.overflow = "";
+          label();
+          refit();
+        }
+      });
+      label();
+    }
   }
 
   function boot() {

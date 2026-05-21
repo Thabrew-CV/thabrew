@@ -34,6 +34,11 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   .eqr{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:#9fb6d0;font:600 11px/1 'Space Grotesk',ui-sans-serif,sans-serif;padding:7px 12px;border-radius:999px;cursor:pointer;letter-spacing:.5px;transition:all .15s var(--ease)}
   .eqr:hover{color:#eaf5ff;border-color:var(--accent)}
   .eqr.on{background:var(--accent);color:#02121a;border-color:var(--accent);box-shadow:0 0 14px rgba(var(--accent-rgb),.35)}
+  .eqr-expand{color:var(--accent);border-color:rgba(var(--accent-rgb),.4)}
+  .eqr-expand:hover{background:rgba(var(--accent-rgb),.12);color:#eaf5ff}
+  /* full-screen chart */
+  .cc-eq-wrap.fs{position:fixed;inset:0;z-index:9999;border-radius:0;margin:0;padding:20px 28px;display:flex;flex-direction:column;background:#040820}
+  .cc-eq-wrap.fs #cc-eq-chart{flex:1 1 auto;height:auto!important;min-height:0}
   html,body{background:#040820;color:#eaf5ff;min-height:100vh}
   body{font-family:'Inter',ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
   body::before{content:'';position:fixed;inset:-300px;z-index:0;pointer-events:none;
@@ -143,43 +148,53 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
 
 <main class="max-w-[1500px] mx-auto px-8 lg:px-14 pt-2 pb-32 space-y-24">
 
-  <!-- Equity hero -->
+  <!-- Money centerpiece -->
   <section>
-    <div class="glass strong" style="padding:30px 36px">
-      <div class="flex" style="align-items:flex-end;gap:32px;flex-wrap:wrap">
-        <div style="flex:0 0 auto">
-          <div class="k">Your money right now</div>
-          <div class="num" style="font-size:clamp(48px,6vw,84px);font-weight:800;letter-spacing:-1px;color:#eaf5ff;line-height:1">${{ '%.2f'|format(account.equity_usd) }}</div>
-          <div style="color:#7d96b8;margin-top:8px;font-size:15px">started ${{ '%.0f'|format(start_equity) }} ·
-            <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
-        </div>
-        <div style="flex:1;min-width:340px">
-          {% if equity_initial.has_data %}
-          <div class="flex" id="eq-ranges-d" style="gap:6px;justify-content:flex-end;margin-bottom:10px">
+    <div class="glass strong" style="padding:40px 36px;text-align:center">
+      <div class="k" style="justify-content:center">Your money right now</div>
+      <div class="num" style="font-size:clamp(64px,9vw,128px);font-weight:800;letter-spacing:-2px;color:#eaf5ff;line-height:1;margin-top:6px">${{ '%.2f'|format(account.equity_usd) }}</div>
+      <div style="color:#7d96b8;margin-top:12px;font-size:16px">started ${{ '%.0f'|format(start_equity) }} ·
+        <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
+    </div>
+  </section>
+
+  <!-- Equity chart — its own full-width centerpiece -->
+  <section>
+    {% if equity_initial.has_data %}
+    <div class="glass strong cc-eq-wrap" id="cc-eq-wrap" style="padding:24px 28px">
+      <div class="flex cc-eq-toolbar" style="align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+        <div class="k" style="margin:0">Equity over time</div>
+        <div class="flex" style="gap:6px;align-items:center">
+          <div class="flex" id="eq-ranges-d" style="gap:6px">
             <button class="eqr" data-range="1d">1D</button>
             <button class="eqr" data-range="1w">1W</button>
             <button class="eqr" data-range="1m">1M</button>
             <button class="eqr" data-range="3m">3M</button>
             <button class="eqr on" data-range="all">All</button>
           </div>
-          <div id="cc-eq-chart" data-cc-equity
-               data-mode="{{ mode }}" data-start="{{ start_equity }}"
-               data-acc="#00ffff" data-acc-rgb="0, 255, 255"
-               data-json="cc-eq-data" data-readout="cc-eq-readout"
-               data-range-btns="#eq-ranges-d .eqr"
-               style="width:100%;height:230px"></div>
-          <div id="cc-eq-readout" class="num" style="height:16px;font-size:12px;color:#9fb6d0;margin-top:8px;text-align:right"></div>
-          <div class="flex" style="justify-content:space-between;font-size:11px;color:#7d96b8;margin-top:2px">
-            <span>↑↓ a bet opened (arrow = direction) · ● a bet closed (green win / red loss)</span>
-            <span>dashed line = your ${{ '%.0f'|format(start_equity) }} start · drag to pan, scroll to zoom</span>
-          </div>
-          <script type="application/json" id="cc-eq-data">{{ equity_initial | tojson }}</script>
-          {% else %}
-          <div class="mini" style="color:#7d96b8">📈 Your equity chart fills in as snapshots accumulate (one a minute) — check back soon.</div>
-          {% endif %}
+          <button class="eqr eqr-expand" id="cc-eq-expand" style="margin-left:8px">Full screen</button>
         </div>
       </div>
+      <div id="cc-eq-chart" data-cc-equity
+           data-mode="{{ mode }}" data-start="{{ start_equity }}"
+           data-acc="#00ffff" data-acc-rgb="0, 255, 255"
+           data-json="cc-eq-data" data-readout="cc-eq-readout"
+           data-range-btns="#eq-ranges-d .eqr"
+           data-wrap="#cc-eq-wrap" data-expand-btn="#cc-eq-expand"
+           style="width:100%;height:clamp(360px,46vh,540px)"></div>
+      <div id="cc-eq-readout" class="num" style="height:18px;font-size:13px;color:#9fb6d0;margin-top:10px;text-align:right"></div>
+      <div class="flex" style="justify-content:space-between;font-size:12px;color:#7d96b8;margin-top:2px;flex-wrap:wrap;gap:8px">
+        <span>↑↓ a bet opened (arrow = direction) · ● a bet closed (green win / red loss)</span>
+        <span>dashed line = your ${{ '%.0f'|format(start_equity) }} start · drag to pan, scroll to zoom</span>
+      </div>
+      <script type="application/json" id="cc-eq-data">{{ equity_initial | tojson }}</script>
     </div>
+    {% else %}
+    <div class="glass strong" style="padding:24px 28px">
+      <div class="k">Equity over time</div>
+      <div class="mini" style="color:#7d96b8;margin-top:8px">📈 Your equity chart fills in as snapshots accumulate (one a minute) — check back soon.</div>
+    </div>
+    {% endif %}
   </section>
 
   <!-- § 01 THE BOOK -->
