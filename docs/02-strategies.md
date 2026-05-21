@@ -487,6 +487,14 @@ Confidence-graded per `docs/03-risk-rules.md`. Tiers:
 **Automation:** Fully automated. No human approval required (these are deterministic math trades).
 **Frequency:** Every 60 seconds.
 
+> **Status (2026-05-21, Phase 7.5):** BUILT (entry-path) —
+> `src/thabrew/strategies/polymarket_arb_scanner.py` reuses the frozen
+> Track A edge math, emits YES+NO hedge legs through
+> `evaluate_polymarket_order` + `PolymarketExecutor`, with a
+> 2-concurrent-arb cap and per-position/depth sizing. Credential-gated
+> in `main.py`. Exit-path (mark-monitoring + on-chain redemption)
+> pending. See `docs/STATE.md → §1 Phase 7.5`.
+
 ### What this strategy does
 
 Hunts for purely structural mispricings on Polymarket where the math says profit is guaranteed (or near-guaranteed) regardless of opinion on the underlying outcome. No LLM involved.

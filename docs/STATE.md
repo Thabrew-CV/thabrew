@@ -168,13 +168,62 @@ exchange-native stops attached at entry, isolated margin, and
 
 **Next gate:** monitor the live book — watch the first positions close
 (stop/TP fire, reconciliation stays matched, CalibrationAuditor logs
-realized vs predicted). Then: trading-DB off-box backups → Polymarket
-"private markets" research → Phase 7.5 (Polymarket integration) → keep
+realized vs predicted). Then: trading-DB off-box backups → keep
 accumulating live-trade history toward the foundation's paper-tournament
 / falsification-bar evaluation. The paper-dry-run gate is **superseded**:
 the system went straight to tiny-live under the Phase-9 unlock
 (`--phase-9-unlock-ack`) on the operator's directive, with real-money
 risk bounded by the $71 tranche + all hard floors.
+
+### Phase 7.5 — Polymarket integration (IN PROGRESS, 2026-05-21)
+
+Operator confirmed Polymarket access from their jurisdiction (wallet
+connected), clearing the `docs/08` geo-gate. The **entry-path is built,
+tested, and credential-gated** — with no `POLYMARKET_*` keys in
+`.env.live`, the live HL bot is byte-for-byte unaffected.
+
+Built + committed (full suite **789 passing**, ruff clean):
+
+- **Risk** — `evaluate_polymarket_order()` (`risk/manager.py`): all 14
+  Part-B rules (per-position $100/$200 cap, 40%/50% exposure, duplicate
+  + self-hedge guards, $50k 24h volume, 1h–180d resolution, CLOB book
+  depth, $0.05–$0.95 price, ≥5 shares) + code-locked hard caps. 32 tests.
+- **Persistence** — `polymarket_positions` + `polymarket_trades` tables
+  + Alembic migration `b1d4f7a2c9e8` (no model drift; up/down verified).
+- **Trading client** — `PolymarketTradingClient` (`execution/
+  polymarket_client.py`): GTC limit buy, price reads, redemption hook;
+  `py-clob-client` isolated behind an adapter (runs without the SDK
+  installed; archived upstream → adapter eases the v2 swap). Optional
+  `polymarket` extra (py-clob-client, web3). 17 tests.
+- **Arb scanner** — Strategy 3 (`strategies/polymarket_arb_scanner.py`):
+  reuses the FROZEN Track A edge math; detects negative-spread pairs,
+  builds YES+NO hedge legs, deterministic edge→confidence. 13 tests.
+- **Executor + wiring** — `PolymarketExecutor` (risk → place → persist;
+  paper mode = immediate-fill simulator), orchestrator routes
+  polymarket proposals to it, `main.py` composes it + the arb scanner
+  (TaskGroup) when creds present. `polymarket_compose` helpers (account-
+  state provider building blocks, arb sizing + 2-concurrent cap). 29
+  tests across executor + compose.
+
+**Remaining (Phase 7.5 exit-path — NOT yet built):**
+
+- **Reconciliation / mark-monitoring loop** (5-min mark-price refresh of
+  open positions) + **behavioral stop** (sell back if MTM down >50% and
+  >24h to resolution). Needs a **sell path** on the client (currently
+  buy-only).
+- **On-chain redemption** (daily): redeem resolved winning shares via
+  the Polygon ConditionalTokens (CTF) contract → move to
+  `polymarket_trades`. The client exposes `redeem_resolved` delegating
+  to an injectable redeemer; the **web3 CTF call needs live Polygon
+  validation** (contract ABI/args + signing) before it can be relied on.
+- These can't be exercised until there's a funded open Polymarket
+  position, so they're best done as a focused next pass after
+  `POLYMARKET_*` creds + USDC.e funding + a paper run.
+
+**To activate (operator):** populate `POLYMARKET_PRIVATE_KEY`,
+`POLYMARKET_PROXY_ADDRESS` (+ API key/secret/passphrase, `POLYGON_RPC_URL`)
+in `.env.live`, `pip install -e ".[polymarket]"`, run a paper pass first
+(`paper=True` is automatic in `--mode paper`).
 
 ---
 
@@ -184,7 +233,7 @@ risk bounded by the $71 tranche + all hard floors.
 |---|---|---|
 | **Strategy 1 (trend bot)** | KILLED (2026-05) | No edge over BTC buy-and-hold on a clean 4-yr window across every variant (EMA20-breakout, Donchian+chandelier, tuned / no-trailing / Variant C / D). Implementation is correct; the signal has no edge. Full write-up: `docs/02-strategies.md → Strategy 1`. |
 | **Bybit** | DEFERRED (geofenced) | Derivatives blocked from the operator's jurisdiction (Sri Lanka): retCode 10024 + KYC prompt on every derivative order. Code is complete + unit-tested but dormant. Auto-activates when `BYBIT_API_KEY` is populated (entity/jurisdiction change). `docs/05-api-integrations.md → Bybit`. |
-| **Polymarket** | Queued for Phase 7.5 | Third venue. Router already emits Polymarket proposals; the dispatcher rejects the venue with a "Phase 7.5 required" error until that phase lands. |
+| **Polymarket** | Phase 7.5 IN PROGRESS (entry-path built, gated) | Third venue. Risk + persistence + trading client + arb scanner + executor + main.py wiring built & tested (789 passing), credential-gated so the live HL bot is unaffected. Exit-path (mark-monitoring + behavioral-stop sell + on-chain CTF redemption) still pending — see §1 Phase 7.5 block. |
 | **Strategy 4 (memecoin sniper)** | OPTIONAL, off by default | `STRATEGIES_MEMECOIN_ENABLED=false`. Not enabled before Phase 9/10. |
 | **Phase 5b (calendar paper trial)** | DEFERRED INDEFINITELY | Replaced by Phase 8 (trade-count-driven) — an event-driven book can't be validated on a fixed calendar window. |
 | **Phase 6 (conservative tiny-live)** | DEFERRED INDEFINITELY | Superseded by Phase 9 (tiny-live under venture sizing). The conservative-sizing scope no longer matches the book. |
