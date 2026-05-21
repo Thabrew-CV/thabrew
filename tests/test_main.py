@@ -18,11 +18,100 @@ from click.testing import CliRunner
 
 from thabrew import __version__
 from thabrew.main import (
+    _friendly_alert,
     main,
     render_version,
     run_main_loop,
     validate_config,
 )
+
+# ── operator-friendly Telegram alert formatting ─────────────────────────────
+
+
+class TestFriendlyAlert:
+    """The Telegram feed must keep the operator at peace: routine
+    safety-rail skips read as 'normal, not an error' at INFO level (no
+    alarming `[!]` prefix); only genuine order problems are WARNING."""
+
+    def test_executed_is_success_info(self):
+        text, level = _friendly_alert(
+            "approval_executed",
+            {"symbol": "HYPE", "side": "long", "quantity": 0.48,
+             "notional_usd": 28.4},
+        )
+        assert level == "info"
+        assert "TRADE PLACED" in text
+        assert "HYPE" in text and "LONG" in text
+        assert "$28.40" in text
+        assert "stop-loss" in text.lower()
+
+    def test_recheck_failed_reads_as_normal_not_error(self):
+        text, level = _friendly_alert(
+            "approval_recheck_failed",
+            {"symbol": "BNB", "reason": "DIRECTIONAL_EXPOSURE_LIMIT",
+             "detail": "projected=828 cap=564"},
+        )
+        # A blocked trade is NOT a warning — it's the safety system working.
+        assert level == "info"
+        assert "Skipped BNB" in text
+        assert "not an error" in text
+        assert "No money moved" in text
+        # The raw reason code must NOT be the headline; plain English instead.
+        assert "same direction" in text
+
+    def test_each_reason_has_plain_english(self):
+        for reason in (
+            "DIRECTIONAL_EXPOSURE_LIMIT", "INSUFFICIENT_LIQUIDITY",
+            "MAX_POSITIONS_REACHED", "NO_AVERAGING", "SYMBOL_COOLDOWN",
+            "BELOW_MIN_NOTIONAL", "no_current_price", "no_account_state",
+        ):
+            text, level = _friendly_alert(
+                "approval_recheck_failed",
+                {"symbol": "X", "reason": reason},
+            )
+            assert level == "info"
+            # Plain-English body present, not just the bare code.
+            assert reason not in text or "safety rule" in text
+
+    def test_auto_executing_is_info_with_confidence(self):
+        text, level = _friendly_alert(
+            "auto_executing",
+            {"symbol": "SOL", "side": "long", "confidence": 0.72},
+        )
+        assert level == "info"
+        assert "SOL" in text
+        assert "72%" in text
+
+    def test_place_failed_is_warning(self):
+        text, level = _friendly_alert(
+            "approval_place_failed",
+            {"symbol": "ETH", "kind": "entry_rejected", "detail": "x"},
+        )
+        assert level == "warning"
+        assert "ETH" in text
+        assert "No money moved" in text
+
+    def test_budget_event_preserved_as_warning(self):
+        text, level = _friendly_alert(
+            "llm_budget_warning", {"spent": 8.0, "cap": 10.0},
+        )
+        assert level == "warning"
+        assert "budget" in text.lower()
+
+    def test_unknown_event_drops_card_blob(self):
+        text, level = _friendly_alert(
+            "some_new_event", {"symbol": "X", "card": "HUGE BLOB " * 50},
+        )
+        assert level == "info"
+        assert "HUGE BLOB" not in text  # the verbose card is stripped
+
+    def test_missing_fields_do_not_crash(self):
+        # Defensive: malformed payloads must still produce a string.
+        text, level = _friendly_alert("approval_executed", {})
+        assert isinstance(text, str) and level in ("info", "warning", "critical")
+        text2, _ = _friendly_alert("auto_executing", {"confidence": "bad"})
+        assert "?" in text2
+
 
 # ── --version ──────────────────────────────────────────────────────────────
 

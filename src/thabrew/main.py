@@ -59,6 +59,112 @@ _PHASE_6_DOC = _PHASE_9_DOC
 _LLM_BUDGET_HARD_CEILING_USD = 100.0
 
 
+# Plain-English names for each risk-rail rejection reason, so an
+# operator reading Telegram understands a "skipped" trade is the safety
+# system working — not a malfunction. Keyed by the RejectedOrder.reason
+# code emitted by `thabrew.risk.manager.evaluate_perp_order`.
+_REASON_HUMAN: dict[str, str] = {
+    "DIRECTIONAL_EXPOSURE_LIMIT": (
+        "too many bets already open in the same direction — skipped to "
+        "avoid putting all eggs in one basket"
+    ),
+    "INSUFFICIENT_LIQUIDITY": (
+        "that market trades too little daily volume to enter and exit safely"
+    ),
+    "MAX_POSITIONS_REACHED": "already holding the maximum number of open trades",
+    "NO_AVERAGING": "already hold this exact position — won't double down on it",
+    "SYMBOL_COOLDOWN": "cooling down after a recent trade on this market",
+    "BELOW_MIN_NOTIONAL": "the position size is below the exchange minimum",
+    "no_current_price": "couldn't confirm a fresh live price in time",
+    "no_account_state": "couldn't read live account data in time",
+}
+
+
+def _friendly_alert(event: str, payload: dict) -> tuple[str, str]:
+    """Translate an internal alert event + payload into a calm,
+    plain-English Telegram message and a severity level value.
+
+    Returns ``(text, level_value)`` where ``level_value`` is one of
+    ``"info" | "warning" | "critical"``. Routine, healthy events
+    (a setup firing, a trade placed, a safety-rail skip) are INFO so
+    they don't carry the alarming ``[!]`` warning prefix; only genuine
+    order problems are WARNING. The caller preserves ``key=event`` so
+    dashboard / ``system_events`` classification is unchanged.
+    """
+    sym = payload.get("symbol") or payload.get("symbol_or_market") or "?"
+    side = str(payload.get("side") or "").upper()
+
+    if event == "auto_executing":
+        conf = payload.get("confidence")
+        try:
+            conf_s = f"{float(conf):.0%}" if conf is not None else "?"
+        except (TypeError, ValueError):
+            conf_s = "?"
+        return (
+            f"🔎 New setup found: {sym} {side} (confidence {conf_s}).\n"
+            "Placing the trade automatically and running final safety checks…",
+            "info",
+        )
+
+    if event == "approval_executed":
+        qty = payload.get("quantity")
+        notional = payload.get("notional_usd")
+        try:
+            qty_s = f"{float(qty):g}" if qty is not None else "?"
+        except (TypeError, ValueError):
+            qty_s = "?"
+        try:
+            notional_s = f"${float(notional):,.2f}" if notional is not None else "?"
+        except (TypeError, ValueError):
+            notional_s = "?"
+        return (
+            f"✅ TRADE PLACED: {sym} {side}\n"
+            f"Size: {qty_s} (~{notional_s} position) · stop-loss attached at entry.\n"
+            "This one is live on the exchange.",
+            "info",
+        )
+
+    if event == "approval_recheck_failed":
+        reason = str(payload.get("reason", ""))
+        human = _REASON_HUMAN.get(reason, f"a safety rule ({reason})")
+        return (
+            f"🛡️ Skipped {sym}: {human}.\n"
+            "This is normal — the safety system doing its job, not an error. "
+            "No money moved.",
+            "info",
+        )
+
+    if event == "approval_place_failed":
+        kind = payload.get("kind", "unknown")
+        return (
+            f"⚠️ Couldn't place {sym} ({kind}). No money moved — the bot will "
+            "try again on the next signal.",
+            "warning",
+        )
+
+    if event == "approval_routed_to_deferred_venue":
+        venue = payload.get("venue", "that venue")
+        return (
+            f"🔵 {sym}: {venue} trades aren't switched on yet (coming in a "
+            "later phase). Nothing to do.",
+            "info",
+        )
+
+    if event in ("approval_no_dispatcher", "approval_unknown_venue"):
+        return (
+            f"⚠️ Internal routing issue for {sym}. No money moved; logged for review.",
+            "warning",
+        )
+
+    if event.startswith("llm_budget"):
+        details = ", ".join(f"{k}={v}" for k, v in payload.items())
+        return (f"💰 LLM budget update — {details}", "warning")
+
+    # Fallback: compact, unalarming. Drop the giant proposal `card` blob.
+    details = ", ".join(f"{k}={v}" for k, v in payload.items() if k != "card")
+    return (f"🔵 {event}: {details}", "info")
+
+
 def _guard_llm_budget_ceiling(settings, log) -> None:
     """Refuse to start when the LLM daily-budget setting exceeds the
     operator-safety ceiling. Also surface the active cap + spend
@@ -564,15 +670,18 @@ class _RuntimeHandle:
         # the bot's alerts channel.
         async def llm_alert(event: str, payload: dict) -> None:
             from thabrew.monitoring.alerts import AlertLevel
-            text = f"{event}: " + ", ".join(
-                f"{k}={v}" for k, v in payload.items()
-            )
+            # Translate the internal event into a calm, plain-English
+            # message so the operator's Telegram feed reads clearly
+            # (routine safety skips as INFO, not alarming `[!]` warnings).
+            # `key=event` is preserved so the `llm_budget*` prefix still
+            # drives the `kind="budget"` system_events row (Phase 7.6d)
+            # and the dashboard timeline classification is unchanged.
+            text, level_value = _friendly_alert(event, payload)
+            level = AlertLevel(level_value)
             try:
                 # AlertRouter API is `notify(message, *, level, key)`.
-                # The `llm_budget*` key prefix triggers a `kind="budget"`
-                # row in `system_events` (Phase 7.6d).
                 await self._bot.alerts.notify(  # type: ignore[union-attr]
-                    text, level=AlertLevel.WARNING, key=event,
+                    text, level=level, key=event,
                 )
             except RuntimeError:
                 # Bot not yet started; log + drop.
