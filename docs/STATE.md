@@ -34,10 +34,16 @@ exchange-native stops attached at entry, isolated margin, and
   cadence, multi-angle Sonnet → Opus verifier) **and** the Phase-A
   proactive market sweep (8 symbols hourly, single Sonnet each,
   `max_proposals_per_tick=2` correlation cap).
-- **Auto-execute floor: 0.70** (raised from 0.60 on 2026-05-21 — only
-  the 10%-tier-and-up setups auto-fire; 0.60–0.70 proposals now require
-  manual Telegram approval). `ANTHROPIC_DAILY_BUDGET_USD=10.0`,
+- **Auto-execute floor: 0.60** (operator directive 2026-05-21 — FULLY
+  automatic from the 0.60 confidence minimum upward; no manual Telegram
+  approval step. Every proposal at/above 0.60 that clears the risk rails
+  auto-executes). `ANTHROPIC_DAILY_BUDGET_USD=10.0`,
   `LLM_VERIFICATION_THRESHOLD=0.65`, `HYPERLIQUID_TESTNET=false`.
+  Note: 0.60 is the auto-execute floor, NOT a guarantee of execution —
+  the risk rails (directional-exposure 8× equity, ≥$10M liquidity, max
+  5 concurrent, no-averaging) still filter qualifying proposals; a
+  blocked proposal logs `approval_recheck_failed` / `risk_rejected`,
+  which is the rail working, not an execution error.
 - **Two live-mode bugs fixed 2026-05-21 to reach the maiden trade:**
   1. *Liquidity blindness* — `account_state_provider` read 24h volume
      from the empty `universe_snapshots` table (only the paper TradeLoop
