@@ -180,6 +180,17 @@ def test_desktop_shows_live_price_and_move(seeded_factory):
     assert "nowline" in body
 
 
+def test_desktop_has_bottom_nav_and_panels(seeded_factory):
+    """Desktop is tabbed (bottom nav), not a long scroll — each pillar is
+    a switchable panel."""
+    client = TestClient(create_app(seeded_factory))
+    body = client.get("/cc?mode=live&view=desktop").text
+    assert 'class="dnav"' in body
+    for tab in ("book", "safety", "brain", "playbook", "learn"):
+        assert f'data-tab="{tab}"' in body
+        assert f'data-panel="{tab}"' in body
+
+
 def test_desktop_cost_breakdown_present(seeded_factory):
     client = TestClient(create_app(seeded_factory))
     r = client.get("/cc?mode=live&view=desktop")

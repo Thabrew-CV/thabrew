@@ -108,6 +108,18 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   .daybars .d .col{width:60%;min-height:3px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--accent),var(--accent-deep,#00b8d4))}
   .daybars .d .cap{font-size:10px;color:#7d96b8;white-space:nowrap}
   .filt-empty{display:none;color:#7d96b8;font-size:13px;padding:18px 2px}
+  /* desktop bottom navigation — one pillar at a time, no long scroll */
+  .dnav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;justify-content:center;gap:8px;
+    padding:11px 12px calc(11px + env(safe-area-inset-bottom));
+    background:rgba(4,8,18,.82);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);
+    border-top:1px solid var(--glass-border)}
+  .dnav a{display:flex;align-items:center;gap:9px;padding:11px 24px;border-radius:14px;color:#7d96b8;
+    font-weight:700;font-size:14px;letter-spacing:.3px;cursor:pointer;border:1px solid transparent;
+    transition:color .2s var(--ease),background .2s var(--ease),border-color .2s var(--ease)}
+  .dnav a .ic{font-size:18px;line-height:1}
+  .dnav a:hover{color:#eaf5ff;background:rgba(255,255,255,.05)}
+  .dnav a.on{color:var(--accent);background:rgba(var(--accent-rgb),.12);border-color:rgba(var(--accent-rgb),.34);
+    box-shadow:0 0 24px rgba(var(--accent-rgb),.12)}
   @media(prefers-reduced-motion:reduce){.glass,.glass::before,.star{animation:none!important}}
 </style>
 </head>
@@ -138,7 +150,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   </section>
 
   <!-- § 01 THE BOOK -->
-  <section>
+  <section class="panel" data-panel="book">
     <header class="section-head">
       <div class="section-marker">§ 01 / The Book</div>
       <h2 class="section-title">Your trades.</h2>
@@ -190,7 +202,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   </section>
 
   <!-- § 02 SAFETY NET -->
-  <section>
+  <section class="panel" data-panel="safety" style="display:none">
     <header class="section-head">
       <div class="section-marker">§ 02 / Safety Net</div>
       <h2 class="section-title">The rules that protect you.</h2>
@@ -214,7 +226,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   </section>
 
   <!-- § 03 THE BRAIN -->
-  <section>
+  <section class="panel" data-panel="brain" style="display:none">
     <header class="section-head">
       <div class="section-marker">§ 03 / The Brain</div>
       <h2 class="section-title">How the AI thinks.</h2>
@@ -252,7 +264,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   </section>
 
   <!-- § 04 THE PLAYBOOK -->
-  <section>
+  <section class="panel" data-panel="playbook" style="display:none">
     <header class="section-head">
       <div class="section-marker">§ 04 / The Playbook</div>
       <h2 class="section-title">What we're doing.</h2>
@@ -318,7 +330,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   </section>
 
   <!-- § 05 LEARN -->
-  <section>
+  <section class="panel" data-panel="learn" style="display:none">
     <header class="section-head">
       <div class="section-marker">§ 05 / Learn</div>
       <h2 class="section-title">Your journal.</h2>
@@ -351,7 +363,36 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
 
 </main>
 
+<nav class="dnav">
+  <a data-tab="book" href="/cc/book"><span class="ic">💼</span>Book</a>
+  <a data-tab="safety" href="/cc/safety"><span class="ic">🛡️</span>Safety Net</a>
+  <a data-tab="brain" href="/cc/brain"><span class="ic">🧠</span>Brain</a>
+  <a data-tab="playbook" href="/cc/playbook"><span class="ic">📖</span>Playbook</a>
+  <a data-tab="learn" href="/cc/learn"><span class="ic">🎓</span>Learn</a>
+</nav>
+
 <script>
+  // Bottom-nav tabbing — one pillar on screen at a time (no long scroll).
+  (function(){
+    var initial = {{ active_tab|tojson }};
+    var valid = ['book','safety','brain','playbook','learn'];
+    function show(name){
+      if (valid.indexOf(name) < 0) name = 'book';
+      document.querySelectorAll('.panel').forEach(function(p){
+        p.style.display = (p.dataset.panel === name) ? '' : 'none';
+      });
+      document.querySelectorAll('.dnav a').forEach(function(a){
+        a.classList.toggle('on', a.dataset.tab === name);
+      });
+      try { history.replaceState(null, '', '/cc/' + name); } catch (e) {}
+      window.scrollTo(0, 0);
+    }
+    document.querySelectorAll('.dnav a').forEach(function(a){
+      a.addEventListener('click', function(ev){ ev.preventDefault(); show(a.dataset.tab); });
+    });
+    show(initial);
+  })();
+
   // Lightweight starfield (the v2 space feel; no WebGL/charts here).
   (function(){
     var sf = document.getElementById('starfield');
