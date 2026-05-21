@@ -7,16 +7,60 @@
 > canonical specs live in `docs/0X-*.md`; the phase ledger lives in
 > `docs/07-build-phases.md`; project rules live in `CLAUDE.md`.
 >
-> Last synced: 2026-05 (foundation accepted; collectors LIVE on VPS;
-> dashboard /v2 visual pass through iter 14.2 done; **ready for live
-> LLM dry-run**).
+> Last synced: 2026-05-21 (**LIVE TRADING — maiden real-money trades
+> executed on Hyperliquid mainnet**; full LLM stack auto-executing on
+> the VPS 24/7; floor raised to 0.70; collectors LIVE; dashboard /v2 +
+> mobile app shipped).
 
 ---
 
 ## 1. Where we are
 
-**Phase 7.6e dashboard /v2 visual pass complete (iter 14.2). Ready for
-live LLM paper dry-run pending operator go.**
+**🟢 LIVE on Hyperliquid mainnet with real capital (~$71 tranche).**
+The full inference → risk → execution → reconciliation loop runs 24/7
+on the VPS, independent of the operator's PC. First two real-money
+positions executed 2026-05-21 (HYPE long, SOL long), both with
+exchange-native stops attached at entry, isolated margin, and
+`reconciliation_tick db=2 exchange=2 matched=2 discrepancies=0`.
+
+**Live runtime summary:**
+
+- `python -m thabrew.main --mode live --phase-9-unlock-ack` runs as the
+  `thabrew-live.service` systemd unit (Restart=always, boot-enabled) on
+  the DigitalOcean VPS (`165.22.68.198`). A sister `thabrew-dashboard.service`
+  serves the read-only dashboard bound to the Tailscale IP only
+  (`100.88.5.57:8080`) — phone-accessible, never public.
+- **Strategies active:** Strategy 2 LLM event router (10 RSS feeds, 30s
+  cadence, multi-angle Sonnet → Opus verifier) **and** the Phase-A
+  proactive market sweep (8 symbols hourly, single Sonnet each,
+  `max_proposals_per_tick=2` correlation cap).
+- **Auto-execute floor: 0.70** (raised from 0.60 on 2026-05-21 — only
+  the 10%-tier-and-up setups auto-fire; 0.60–0.70 proposals now require
+  manual Telegram approval). `ANTHROPIC_DAILY_BUDGET_USD=10.0`,
+  `LLM_VERIFICATION_THRESHOLD=0.65`, `HYPERLIQUID_TESTNET=false`.
+- **Two live-mode bugs fixed 2026-05-21 to reach the maiden trade:**
+  1. *Liquidity blindness* — `account_state_provider` read 24h volume
+     from the empty `universe_snapshots` table (only the paper TradeLoop
+     populates it), saw `$0`, and rejected every auto-execute as
+     `INSUFFICIENT_LIQUIDITY`. Now it pulls real 24h notional from HL's
+     `meta_and_asset_ctxs` (`dayNtlVlm` via `fetch_universe`), 60s TTL
+     cache. (`src/thabrew/main.py`, commit `fcc15c4`.)
+  2. *Size precision* — the risk manager emits a raw float size
+     (`0.4849...`) that HL's `float_to_wire` rejects. The HL client now
+     loads per-asset `szDecimals` from `meta()` (cached) and rounds size
+     DOWN before `market_open`; a size that rounds to 0 rejects as
+     `entry_rejected`. (`src/thabrew/execution/hyperliquid_client.py`,
+     commit `efe0993`.)
+- **Risk rails unchanged:** 60% drawdown halt, 25% daily-loss halt, 40%
+  margin/position, max 5 concurrent perps, ≥$10M 24h volume,
+  stop-attached-at-entry, isolated margin, NO_AVERAGING. All verified
+  firing in live logs (BNB correctly rejected at $8.8M < $10M).
+
+---
+
+### 1b. Prior milestone — dashboard /v2 visual pass (complete)
+
+**Phase 7.6e dashboard /v2 visual pass complete (iter 14.2).**
 
 - Done & accepted: Phases 1, 3 (Hyperliquid PASS / Bybit DEFERRED), 4,
   5a (paper plumbing), 7 steps 1–6b. Phase 2 closed with a documented
@@ -116,15 +160,15 @@ live LLM paper dry-run pending operator go.**
     windowed paging) — **acquisition-only matter, NOT a Track B prereg
     amendment**; the frozen plan is untouched. Track A unaffected.
 
-**Next gate:** live LLM paper dry-run (needs `.env` populated with
-`ANTHROPIC_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, plus
-`ANTHROPIC_DAILY_BUDGET_USD=0.25` and `TRADING_MODE=paper`,
-`HYPERLIQUID_TESTNET=true`). Operator flips it with
-`python -m thabrew.main --mode paper`. → Phase 7 step 7 (remaining
-feeds) → Phase 7.5 (Polymarket) → Phase 8 (venture paper validation,
-trade-count gate). The foundation's paper tournament rides on top of
-Phases 7/7.5/8 — it changes *which* candidate earns the $100 live
-exam, not the phase order.
+**Next gate:** monitor the live book — watch the first positions close
+(stop/TP fire, reconciliation stays matched, CalibrationAuditor logs
+realized vs predicted). Then: trading-DB off-box backups → Polymarket
+"private markets" research → Phase 7.5 (Polymarket integration) → keep
+accumulating live-trade history toward the foundation's paper-tournament
+/ falsification-bar evaluation. The paper-dry-run gate is **superseded**:
+the system went straight to tiny-live under the Phase-9 unlock
+(`--phase-9-unlock-ack`) on the operator's directive, with real-money
+risk bounded by the $71 tranche + all hard floors.
 
 ---
 
@@ -227,9 +271,10 @@ collection is a Track A §6 research-integrity requirement, not a nicety.
 
 ## 5. Test / lint baseline
 
-- `pytest -q`: **649 passing, 0 failing.** (641 after the freezegun
-  fix + research harnesses; +8 v2 dashboard tests added with Phase
-  7.6e iter 4.) The previously-documented test-clock fragility is
+- `pytest -q`: **698 passing, 0 failing.** (Grew from 649 with the
+  market-sweep, equity-snapshot-loop, parser-clip, live-volume, and
+  HL-size-rounding test additions through the live-bring-up.) The
+  previously-documented test-clock fragility is
   **RESOLVED** (2026-05, new-machine setup).
   Root cause was a class of test-clock bug: three tests pin a fixed
   `_NOW` while the production path they exercise reads real wall-clock
