@@ -1662,10 +1662,14 @@ tailwind.config = {
       <span class="section-sub">Sharpe · profit factor · drawdown · attribution.</span>
     </header>
 
-    {% if mode == 'paper' %}
-    <article class="surface-2 glow-paper p-9 mb-8">
+    {# Unified for both modes — the data (ekpi + curve_data) is now
+       mode-aware via the queries layer, so live renders real numbers
+       instead of the old "No live equity yet" placeholder. #}
+    {% set book_label = 'paper' if mode == 'paper' else 'live' %}
+    {% if ekpi.trade_count > 0 %}
+    <article class="surface-2 {% if mode == 'paper' %}glow-paper{% else %}glow-live{% endif %} p-9 mb-8">
       <p class="body-l leading-relaxed">
-        Over {{ ekpi.window_label }} the paper book returned
+        Over {{ ekpi.window_label }} the {{ book_label }} book returned
         <span class="num {% if ekpi.total_return_pct >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</span>
         over <span class="num text-text">{{ ekpi.trade_count }}</span> closed trades.
         {% if ekpi.sharpe %}Sharpe (ann.) <span class="num text-text">{{ "%.2f"|format(ekpi.sharpe) }}</span>;{% endif %}
@@ -1686,23 +1690,54 @@ tailwind.config = {
         <div><span class="label-cap block">avg loss</span><span class="num stat-xl mt-3 inline-block delta-neg">-${{ "%.2f"|format(ekpi.avg_loss_usd) }}</span></div>
       </div>
     </div>
+    {% else %}
+    <article class="surface-2 {% if mode == 'paper' %}glow-paper{% else %}glow-live{% endif %} p-9 mb-8">
+      <p class="body-l text-muted">
+        No closed {{ book_label }} trades yet — performance stats populate
+        after the first trade closes. The equity curve below tracks your
+        balance in the meantime.
+      </p>
+    </article>
+    {% endif %}
 
     <div class="surface-1 p-9">
-      <span class="label-cap block mb-5">paper equity · 30d</span>
+      <span class="label-cap block mb-5">{{ book_label }} equity · 30d</span>
       {% if curve_data %}
       <div id="equity-curve" class="h-[440px]"></div>
       {% else %}
       <div class="body-l text-muted py-20 text-center italic">No equity snapshots in 30d window yet.</div>
       {% endif %}
-      <p class="micro mt-4">BTC-HODL benchmark overlay wires in next iteration.</p>
     </div>
 
-    {% else %}
-    <article class="surface-2 glow-live p-12">
-      <span class="pill pill-gated mb-5">phase 9 gate</span>
-      <div class="section-title text-5xl mb-4 mt-3">No live equity yet.</div>
-      <p class="body-l text-muted">EquitySnapshot.paper migration lets the live curve coexist from day one of unlock.</p>
-    </article>
+    {# ── Capital flows: deposits / withdrawals (live only) ── #}
+    {% if mode == 'live' and capital.available %}
+    <div class="surface-1 p-9 mt-8">
+      <div class="flex items-end justify-between mb-6 flex-wrap gap-4">
+        <span class="label-cap block">capital flows · deposits &amp; withdrawals</span>
+        <div class="flex gap-8">
+          <div class="text-right"><span class="label-cap block">deposited</span><span class="num stat-l delta-pos">+${{ "%.2f"|format(capital.total_deposited_usd) }}</span></div>
+          {% if capital.total_withdrawn_usd > 0 %}<div class="text-right"><span class="label-cap block">withdrawn</span><span class="num stat-l delta-neg">-${{ "%.2f"|format(capital.total_withdrawn_usd) }}</span></div>{% endif %}
+          <div class="text-right"><span class="label-cap block">net capital in</span><span class="num stat-l">${{ "%.2f"|format(capital.net_capital_usd) }}</span></div>
+        </div>
+      </div>
+      <table class="w-full text-left" style="border-collapse:collapse;">
+        <thead>
+          <tr class="label-cap" style="border-bottom:1px solid rgba(var(--accent-rgb),0.18);">
+            <th class="py-2">when</th><th class="py-2">type</th><th class="py-2 text-right">amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in capital.flows %}
+          <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+            <td class="py-3 num" style="color:#b9cfe5;">{{ f.timestamp | local('%Y-%m-%d %H:%M') }}</td>
+            <td class="py-3">{{ f.kind }}</td>
+            <td class="py-3 num text-right {% if f.inflow %}delta-pos{% else %}delta-neg{% endif %}">{% if f.inflow %}+{% else %}-{% endif %}${{ "%.2f"|format(f.amount_usd) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="micro mt-4">Live from the Hyperliquid ledger. Deposits/withdrawals are capital you moved — never counted as trading P&amp;L.</p>
+    </div>
     {% endif %}
   </section>
 

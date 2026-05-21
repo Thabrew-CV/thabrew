@@ -350,11 +350,15 @@ def create_app(
         # independently of any hardcoded $1,000.
         # Also pull the real Anthropic daily budget so the LLM-today
         # card uses the operator's configured cap, not a stale hardcode.
+        hl_main_address = None
+        hl_testnet = False
         try:
             from thabrew.config.settings import get_settings
             _s = get_settings()
             paper_starting_equity = float(_s.paper_starting_equity_usd)
             llm_daily_budget_usd = float(_s.anthropic_daily_budget_usd)
+            hl_main_address = _s.hyperliquid_main_address
+            hl_testnet = bool(_s.hyperliquid_testnet)
         except Exception:
             paper_starting_equity = 1000.0
             llm_daily_budget_usd = 5.0
@@ -377,6 +381,16 @@ def create_app(
         curve     = await paper_equity_sparkline(
             session_factory, window_hours=720, paper=(mode == "paper"),
         )
+        # Capital flows (deposits/withdrawals) — live HL ledger, cached.
+        # Only meaningful for the live book; paper has no real deposits.
+        from thabrew.dashboard.queries_capital import capital_flows
+        if mode == "live":
+            capital = await capital_flows(
+                address=hl_main_address, testnet=hl_testnet,
+            )
+        else:
+            from thabrew.dashboard.queries_capital import CapitalFlowSummary
+            capital = CapitalFlowSummary(available=False)
         curve_data = [
             {"time": int(p.ts.timestamp()), "value": p.equity} for p in curve
         ]
@@ -406,6 +420,7 @@ def create_app(
                 "hwm_points": hwm_points,
                 "paper_starting_equity": paper_starting_equity,
                 "llm_daily_budget_usd": llm_daily_budget_usd,
+                "capital": capital,
                 "hx_request": False,
             },
         )
