@@ -659,19 +659,65 @@ class _RuntimeHandle:
             state_client = None
             state_is_paper = True
 
+        # ── Live 24h-volume resolver ───────────────────────────────────
+        # The risk manager rejects any perp trade whose market 24h volume
+        # is below `min_perp_24h_volume_usd` ($10M). In PAPER mode that
+        # number comes from the `universe_snapshots` table (populated by
+        # the paper TradeLoop). In LIVE mode that table is empty, so
+        # `load_volume_context` returns 0 and EVERY auto-execute was
+        # rejected with INSUFFICIENT_LIQUIDITY — even for AVAX/BNB which
+        # trade billions/day. Fix: in live mode, read the real 24h
+        # notional straight from Hyperliquid's `meta_and_asset_ctxs`
+        # (`dayNtlVlm`, exposed by fetch_universe as `volume_24h_usd`),
+        # with a short TTL cache so a burst of re-checks is one REST hit.
+        _UNIVERSE_TTL_S = 60.0
+        _universe_cache: dict[str, Any] = {"at": 0.0, "vol": {}}
+
+        async def _live_perp_24h_volume(symbol: str) -> float | None:
+            """Real 24h notional USD for a HL perp symbol, or None if the
+            live fetch is unavailable / the symbol is unknown."""
+            now = asyncio.get_event_loop().time()
+            if now - _universe_cache["at"] > _UNIVERSE_TTL_S:
+                try:
+                    rows = await read_client.fetch_universe()
+                except Exception as exc:
+                    self._log.warning("universe_fetch_failed err=%s", exc)
+                    return None
+                _universe_cache["vol"] = {
+                    str(r["symbol"]): float(r["volume_24h_usd"]) for r in rows
+                }
+                _universe_cache["at"] = now
+            return _universe_cache["vol"].get(symbol)
+
         async def account_state_provider(
             proposed: ProposedOrder,
         ) -> Any:
             """Build the AccountState for the risk pre-check (and the
-            pre-execution re-check). Pulls market volume from the
-            universe-snapshot table, same as TradeLoop. Uses the paper
-            client in paper mode and the live exchange client in live
-            mode. Returns None only when no client is wired at all."""
+            pre-execution re-check). Uses the paper client in paper mode
+            and the live exchange client in live mode. Market 24h volume
+            comes from HL's live universe in live mode, falling back to
+            the universe-snapshot table. Returns None only when no client
+            is wired at all."""
             if state_client is None:
                 return None
             vol_24h, vol_1h = await load_volume_context(
                 session_scope, venue=proposed.venue, symbol=proposed.symbol,
             )
+            # Live mode: snapshot table is empty → fetch real volume from
+            # HL directly so the liquidity gate sees the true number.
+            if (
+                vol_24h <= 0.0
+                and not state_is_paper
+                and proposed.venue in ("hyperliquid", "bybit")
+            ):
+                live_vol = await _live_perp_24h_volume(proposed.symbol)
+                if live_vol is not None and live_vol > 0.0:
+                    vol_24h = live_vol
+                    vol_1h = live_vol / 24.0
+                    self._log.info(
+                        "live_volume_resolved symbol=%s vol_24h_usd=%.0f",
+                        proposed.symbol, vol_24h,
+                    )
             try:
                 return await build_account_state(
                     client=state_client,
