@@ -1,0 +1,185 @@
+"""Polymarket runtime composition helpers (Phase 7.5 step 5 wiring).
+
+The testable building blocks that `main.py` assembles when POLYMARKET
+credentials are present:
+
+  - `load_open_polymarket_positions` — open positions from the DB as the
+    risk manager's `OpenPolymarketPositionView` list.
+  - `GammaResolver` — slug -> GammaMarket (TTL-cached) and
+    (slug, outcome) -> token_id, used by both the account-state provider
+    (market context) and the trading client's token resolver.
+  - `book_depth_usd` — USD asks fillable at/below a max price.
+  - `make_arb_on_opportunity` — the arb-scanner callback: size a pair to
+    equal shares within caps + depth, enforce the 2-concurrent-arb cap,
+    and execute both legs through the PolymarketExecutor.
+
+`main.py` keeps only the thin credential-gated glue; the live HL bot is
+untouched when creds are absent.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from thabrew.data.polymarket_clob import PolymarketClobReadClient
+from thabrew.data.polymarket_gamma import GammaMarket, PolymarketGammaClient
+from thabrew.runtime.polymarket_executor import PolymarketExecutor
+from thabrew.storage.models import PolymarketPosition
+from thabrew.storage.schemas import OpenPolymarketPositionView
+from thabrew.strategies.polymarket_arb_scanner import (
+    PolymarketArbOpportunity,
+    build_arb_legs,
+)
+
+_log = logging.getLogger(__name__)
+
+
+async def load_open_polymarket_positions(
+    session_factory: async_sessionmaker[AsyncSession] | Callable[[], object],
+    *,
+    paper: bool,
+) -> list[OpenPolymarketPositionView]:
+    """Open Polymarket positions for the active mode, shaped for the risk
+    manager's portfolio checks (count, exposure, duplicate, self-hedge)."""
+    async with session_factory() as session:
+        q = (
+            select(PolymarketPosition)
+            .where(PolymarketPosition.status == "open")
+            .where(PolymarketPosition.paper == paper)
+        )
+        rows = (await session.execute(q)).scalars().all()
+    out: list[OpenPolymarketPositionView] = []
+    for r in rows:
+        if r.outcome not in ("yes", "no") or (r.usdc_in or 0) <= 0:
+            continue
+        out.append(
+            OpenPolymarketPositionView(
+                market_slug=r.market_slug,
+                outcome=r.outcome,  # type: ignore[arg-type]
+                usdc_in=float(r.usdc_in),
+            )
+        )
+    return out
+
+
+def book_depth_usd(
+    clob_book, max_price: float,
+) -> float:
+    """USD of asks fillable at/below `max_price` (0.0 when no book)."""
+    if clob_book is None:
+        return 0.0
+    return clob_book.depth_usd_at_or_below(max_price)
+
+
+class GammaResolver:
+    """slug -> GammaMarket with a short TTL cache, plus token resolution.
+
+    Backs both the account-state provider (volume / resolution / token)
+    and the trading client's token resolver. One Gamma fetch per TTL
+    serves a burst of lookups.
+    """
+
+    def __init__(
+        self,
+        gamma: PolymarketGammaClient,
+        *,
+        ttl_seconds: float = 30.0,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self._gamma = gamma
+        self._ttl = ttl_seconds
+        self._clock = clock or (lambda: datetime.now(UTC).timestamp())
+        self._cache: dict[str, GammaMarket] = {}
+        self._fetched_at = 0.0
+
+    async def _refresh(self) -> None:
+        now = self._clock()
+        if self._cache and now - self._fetched_at <= self._ttl:
+            return
+        try:
+            markets = await self._gamma.fetch_active_markets()
+        except Exception as exc:  # pragma: no cover - defensive
+            _log.warning("gamma_resolver_refresh_failed err=%s", exc)
+            return
+        self._cache = {m.slug: m for m in markets}
+        self._fetched_at = now
+
+    async def resolve_market(self, slug: str) -> GammaMarket | None:
+        await self._refresh()
+        return self._cache.get(slug)
+
+    async def resolve_token(self, slug: str, outcome: str) -> str | None:
+        m = await self.resolve_market(slug)
+        if m is None or not m.is_binary():
+            return None
+        idx = 0 if outcome == "yes" else 1
+        try:
+            return m.token_ids[idx]
+        except IndexError:  # pragma: no cover - is_binary guards this
+            return None
+
+
+def make_arb_on_opportunity(
+    *,
+    executor: PolymarketExecutor,
+    open_arb_count_provider: Callable[[], Awaitable[int]],
+    per_position_cap_usd: float,
+    max_concurrent_arbs: int = 2,
+) -> Callable[[PolymarketArbOpportunity], Awaitable[None]]:
+    """Build the arb-scanner `on_opportunity` callback.
+
+    Sizes the pair to equal whole shares within (a) the per-position USD
+    cap on the costlier leg and (b) the fillable book depth, enforces the
+    2-concurrent-arb cap (docs/08 Strategy B), and executes both legs via
+    the executor (both flagged is_hedge_leg so the self-hedge guard
+    allows the pair).
+    """
+
+    async def on_opportunity(opp: PolymarketArbOpportunity) -> None:
+        open_arbs = await open_arb_count_provider()
+        if open_arbs >= max_concurrent_arbs:
+            _log.info(
+                "pm_arb_skipped_cap open=%d cap=%d slug=%s",
+                open_arbs, max_concurrent_arbs, opp.market_slug,
+            )
+            return
+        costly_ask = max(opp.yes_ask, opp.no_ask)
+        if costly_ask <= 0:
+            return
+        # Whole shares bounded by per-position cap (costlier leg) and
+        # fillable depth (the min of both legs, already in the opp).
+        cap_shares = math.floor(per_position_cap_usd / costly_ask)
+        depth_shares = math.floor(opp.fillable_depth_usd / costly_ask)
+        shares = min(cap_shares, depth_shares)
+        if shares < 5:  # Polymarket protocol minimum
+            _log.info(
+                "pm_arb_skipped_min_shares shares=%d slug=%s",
+                shares, opp.market_slug,
+            )
+            return
+        signal_id = f"arb:{opp.market_slug}:{int(datetime.now(UTC).timestamp())}"
+        yes_leg, no_leg = build_arb_legs(opp, shares=shares, signal_id=signal_id)
+        # Execute YES then NO. Both legs go through the same risk gate.
+        await executor.execute(yes_leg)
+        await executor.execute(no_leg)
+
+    return on_opportunity
+
+
+def make_clob_read_client() -> PolymarketClobReadClient:
+    return PolymarketClobReadClient()
+
+
+__all__ = [
+    "GammaResolver",
+    "book_depth_usd",
+    "load_open_polymarket_positions",
+    "make_arb_on_opportunity",
+    "make_clob_read_client",
+]

@@ -299,6 +299,9 @@ class _RuntimeHandle:
         # Phase A layer 3 — populated by _build_event_scanner when
         # `settings.market_sweep_enabled` is True. None otherwise.
         self._market_sweep: Any | None = None
+        # Phase 7.5 — populated by the scanner builder when POLYMARKET
+        # creds are present. None otherwise (live HL bot unaffected).
+        self._pm_arb_scanner: Any | None = None
 
     def request_stop(self) -> None:
         """Ask every long-running task to drain. Called from SIGINT/SIGTERM."""
@@ -539,6 +542,15 @@ class _RuntimeHandle:
                 tg.create_task(
                     self._market_sweep.run(),
                     name="market_sweep",
+                )
+            # Phase 7.5 — Polymarket structural-arb scanner. Only present
+            # when POLYMARKET creds are wired; bound to the same TaskGroup
+            # (task cancellation drains it cleanly — no in-flight order
+            # state to flush, each opportunity is executed synchronously).
+            if self._pm_arb_scanner is not None:
+                tg.create_task(
+                    self._pm_arb_scanner.run(),
+                    name="polymarket_arb_scanner",
                 )
             # Phase A: daily + weekly Opus review crons. Spawn only when
             # the Opus client is wired (i.e. scanner is up).
@@ -855,6 +867,124 @@ class _RuntimeHandle:
         # to the SAME instance the orchestrator submitted into.
         self._bot._approvals = approval_manager
 
+        # Phase 7.5 — Polymarket execution + arb scanner. Gated on
+        # credentials: with no POLYMARKET_* keys set, pm_executor stays
+        # None and the live HL bot is COMPLETELY unaffected (the
+        # orchestrator's polymarket branch falls through to deferred).
+        pm_executor = None
+        self._pm_arb_scanner = None
+        if settings.polymarket_private_key and settings.polymarket_proxy_address:
+            from thabrew.data.polymarket_gamma import PolymarketGammaClient
+            from thabrew.execution.polymarket_client import (
+                PolymarketTradingClient,
+            )
+            from thabrew.runtime.polymarket_compose import (
+                GammaResolver,
+                book_depth_usd,
+                load_open_polymarket_positions,
+                make_arb_on_opportunity,
+                make_clob_read_client,
+            )
+            from thabrew.runtime.polymarket_executor import PolymarketExecutor
+            from thabrew.storage.schemas import (
+                PolymarketAccountState,
+                ProposedPolymarketOrder,
+            )
+            from thabrew.strategies.polymarket_arb_scanner import (
+                PolymarketArbScanner,
+            )
+
+            pm_gamma = PolymarketGammaClient()
+            pm_clob = make_clob_read_client()
+            pm_resolver = GammaResolver(pm_gamma)
+
+            async def _pm_token_resolver(slug: str, outcome: str) -> str | None:
+                return await pm_resolver.resolve_token(slug, outcome)
+
+            pm_client = PolymarketTradingClient.from_credentials(
+                private_key=settings.polymarket_private_key.get_secret_value(),
+                funder_address=settings.polymarket_proxy_address,
+                token_resolver=_pm_token_resolver,
+            )
+
+            async def polymarket_account_state_provider(
+                proposed: ProposedPolymarketOrder,
+            ) -> Any:
+                """PolymarketAccountState: shared global fields from the
+                perp AccountState (combined equity/HWM/daily/status) +
+                Polymarket market context (Gamma volume/resolution, CLOB
+                depth) + open polymarket positions from the DB."""
+                if state_client is None:
+                    return None
+                try:
+                    perp = await build_account_state(
+                        client=state_client, session_factory=session_scope,
+                        market_24h_volume_usd=0.0,
+                        market_last_hour_volume_usd=0.0, paper=state_is_paper,
+                    )
+                except Exception as exc:
+                    self._log.warning("polymarket_state_failed err=%s", exc)
+                    return None
+                gm = await pm_resolver.resolve_market(proposed.market_slug)
+                vol24 = float(gm.volume_24h_usd or 0.0) if gm else 0.0
+                secs = (
+                    (gm.end_date - datetime.now(UTC)).total_seconds()
+                    if gm and gm.end_date else 0.0
+                )
+                token_id = proposed.token_id or await pm_resolver.resolve_token(
+                    proposed.market_slug, proposed.outcome,
+                )
+                depth = 0.0
+                if token_id:
+                    book = await pm_clob.fetch_book(token_id)
+                    depth = book_depth_usd(book, proposed.max_entry_price)
+                open_pms = await load_open_polymarket_positions(
+                    session_scope, paper=state_is_paper,
+                )
+                return PolymarketAccountState(
+                    equity=perp.equity,
+                    high_water_mark=perp.high_water_mark,
+                    daily_starting_equity=perp.daily_starting_equity,
+                    bot_status=perp.bot_status,
+                    active_capital_usd=perp.equity,
+                    open_polymarket_positions=open_pms,
+                    market_24h_volume_usd=vol24,
+                    market_last_hour_volume_usd=0.0,
+                    book_depth_usd_at_max_price=depth,
+                    seconds_to_resolution=secs,
+                )
+
+            pm_executor = PolymarketExecutor(
+                client=pm_client,
+                account_state_provider=polymarket_account_state_provider,
+                session_factory=session_scope,
+                paper=state_is_paper,
+                alert=llm_alert,
+            )
+
+            async def _open_arb_count() -> int:
+                from collections import Counter
+                rows = await load_open_polymarket_positions(
+                    session_scope, paper=state_is_paper,
+                )
+                counts = Counter(r.market_slug for r in rows)
+                return sum(1 for v in counts.values() if v >= 2)
+
+            from thabrew.risk.manager import RiskConfig as _RC
+            arb_cb = make_arb_on_opportunity(
+                executor=pm_executor,
+                open_arb_count_provider=_open_arb_count,
+                per_position_cap_usd=_RC().polymarket_max_per_position_usd,
+                max_concurrent_arbs=2,
+            )
+            self._pm_arb_scanner = PolymarketArbScanner(
+                gamma=pm_gamma, clob=pm_clob, on_opportunity=arb_cb,
+            )
+            self._log.info(
+                "polymarket_runtime_composed paper=%s arb_scanner=on",
+                state_is_paper,
+            )
+
         orchestrator = ApprovalOrchestrator(
             approval_manager=approval_manager,
             dispatcher=dispatcher,
@@ -865,6 +995,8 @@ class _RuntimeHandle:
             # Phase A: auto-execute floor. Default 1.01 in settings keeps
             # legacy approve-every-trade behavior unless operator opts in.
             auto_execute_confidence_floor=settings.live_auto_execute_confidence_floor,
+            # Phase 7.5: None unless POLYMARKET creds present.
+            polymarket_executor=pm_executor,
         )
 
         # Phase A — volume boost. CoinDesk + 5 sister feeds.
