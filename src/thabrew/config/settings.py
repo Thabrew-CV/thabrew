@@ -156,6 +156,15 @@ class Settings(BaseSettings):
         "Keep to the top-liquidity universe; less-liquid markets have "
         "noisy bars and worse slippage on execution.",
     )
+    event_relevance_enabled: bool = Field(
+        default=True,
+        description="Gate news through the free, rules-based relevance "
+        "pre-filter before the expensive multi-angle LLM analysis: only "
+        "items that name a coin in `market_sweep_symbols` (by ticker or "
+        "common alias) reach the LLM. Cuts the wasted spend on "
+        "deep-analysing untradeable headlines. Set False to restore the "
+        "old permissive behaviour (every fresh headline gets analysed).",
+    )
 
     # ── Phase A · auto-execute (live mode) ──────────────────────────────────
     live_auto_execute_confidence_floor: float = Field(

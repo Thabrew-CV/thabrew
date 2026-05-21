@@ -794,6 +794,155 @@ async def calibration_board(
     return shape_calibration_board(records, min_for_signal=min_for_signal)
 
 
+# ────────────────────────────────────────────────────────────────────────────
+# Scan funnel — leads → proposals → trades, with cost per stage.
+#
+# Answers "are we burning more than we gain converting leads to proposals?"
+# Reads the scanner's per-tick system_events (items_polled,
+# items_after_prefilter, proposals_emitted) + the LLM spend, and exposes the
+# conversion rates + cost-per-proposal / cost-per-trade the operator asked to
+# watch. Pure shaper + thin async reader.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class FunnelStep:
+    label: str
+    count: int
+    note: str
+
+
+@dataclass(frozen=True)
+class ScanFunnel:
+    leads: int                  # headlines polled from feeds
+    reached_ai: int             # survived the free relevance filter -> LLM
+    proposals: int              # the AI judged tradeable
+    executed: int               # cleared risk + sizing -> a real position
+    analysis_cost_usd: float    # multi-angle event-analysis spend
+    total_cost_usd: float       # all LLM spend in the window
+    cost_per_proposal: float
+    cost_per_trade: float
+    lead_to_proposal_pct: float  # 0..1
+    filtered_out_pct: float      # 0..1 — share of leads the filter dropped
+    wasted_usd: float            # analysis spend that produced no proposal
+    window_label: str
+    headline: str
+    steps: list[FunnelStep] = field(default_factory=list)
+
+
+def shape_scan_funnel(
+    *,
+    leads: int,
+    reached_ai: int,
+    proposals: int,
+    executed: int,
+    analysis_cost_usd: float,
+    total_cost_usd: float,
+    window_label: str = "today",
+) -> ScanFunnel:
+    """Compute the funnel + cost ratios. Pure + sync → fixture-testable."""
+    cpp = (total_cost_usd / proposals) if proposals else 0.0
+    cpt = (total_cost_usd / executed) if executed else 0.0
+    l2p = (proposals / leads) if leads else 0.0
+    filt = ((leads - reached_ai) / leads) if leads else 0.0
+    per_analysis = (analysis_cost_usd / reached_ai) if reached_ai else 0.0
+    wasted = per_analysis * max(reached_ai - proposals, 0)
+
+    steps = [
+        FunnelStep("News scanned", leads, "everything the feeds surfaced"),
+        FunnelStep("Reached the AI", reached_ai,
+                   "passed the free relevance filter"),
+        FunnelStep("Became proposals", proposals,
+                   "the AI judged worth a trade"),
+        FunnelStep("Actually traded", executed,
+                   "cleared the risk rails + sizing"),
+    ]
+
+    if leads == 0:
+        headline = "No scans recorded in this window yet."
+    else:
+        headline = (
+            f"{leads} headlines → {proposals} proposals → {executed} trades. "
+            f"Each proposal cost ${cpp:.2f}; each trade ${cpt:.2f}."
+        )
+
+    return ScanFunnel(
+        leads=leads, reached_ai=reached_ai, proposals=proposals,
+        executed=executed, analysis_cost_usd=round(analysis_cost_usd, 2),
+        total_cost_usd=round(total_cost_usd, 2),
+        cost_per_proposal=round(cpp, 2), cost_per_trade=round(cpt, 2),
+        lead_to_proposal_pct=l2p, filtered_out_pct=filt,
+        wasted_usd=round(wasted, 2), window_label=window_label,
+        headline=headline, steps=steps,
+    )
+
+
+async def scan_funnel(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    paper: bool,
+    now: datetime | None = None,
+) -> ScanFunnel:
+    """Today's leads→proposals→trades funnel + cost ratios. Read-only."""
+    t = now or datetime.now(UTC)
+    day_start = t.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    async with session_factory() as session:
+        scan_rows = (
+            await session.execute(
+                select(SystemEvent.payload).where(
+                    SystemEvent.kind == "scanner",
+                    SystemEvent.ts >= day_start,
+                )
+            )
+        ).scalars().all()
+        analysis_cost = (
+            await session.execute(
+                select(func.coalesce(func.sum(LLMCall.cost_usd), 0.0)).where(
+                    LLMCall.timestamp >= day_start,
+                    LLMCall.purpose.like("event_analysis%"),
+                )
+            )
+        ).scalar_one()
+        total_cost = (
+            await session.execute(
+                select(func.coalesce(func.sum(LLMCall.cost_usd), 0.0)).where(
+                    LLMCall.timestamp >= day_start
+                )
+            )
+        ).scalar_one()
+        pos_n = (
+            await session.execute(
+                select(func.count()).select_from(Position)
+                .where(Position.entry_time >= day_start)
+                .where(Position.paper.is_(paper))
+            )
+        ).scalar_one()
+        trade_n = (
+            await session.execute(
+                select(func.count()).select_from(Trade)
+                .where(Trade.entry_time >= day_start)
+                .where(Trade.paper.is_(paper))
+            )
+        ).scalar_one()
+
+    leads = reached = proposals = 0
+    for p in scan_rows:
+        if not isinstance(p, dict):
+            continue
+        leads += int(p.get("items_polled", 0) or 0)
+        reached += int(p.get("items_after_prefilter", 0) or 0)
+        proposals += int(p.get("proposals_emitted", 0) or 0)
+
+    return shape_scan_funnel(
+        leads=leads, reached_ai=reached, proposals=proposals,
+        executed=int(pos_n) + int(trade_n),
+        analysis_cost_usd=float(analysis_cost or 0.0),
+        total_cost_usd=float(total_cost or 0.0),
+        window_label="today",
+    )
+
+
 __all__ = [
     "BrainDecision",
     "BrainOverview",
@@ -803,7 +952,9 @@ __all__ = [
     "CostDay",
     "CostRow",
     "EquitySeries",
+    "FunnelStep",
     "SafetyRail",
+    "ScanFunnel",
     "SizeTier",
     "brain_overview",
     "build_safety_rails",
@@ -812,6 +963,8 @@ __all__ = [
     "equity_series",
     "llm_cost_breakdown",
     "plain_reason",
+    "scan_funnel",
     "shape_calibration_board",
     "shape_equity_series",
+    "shape_scan_funnel",
 ]

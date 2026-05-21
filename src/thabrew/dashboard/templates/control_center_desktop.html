@@ -295,6 +295,33 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       <div class="glass kpi"><div class="k">AI cost today</div><div class="v num">${{ '%.2f'|format(brain.llm_cost_today) }}</div></div>
       <div class="glass kpi"><div class="k">Daily budget</div><div class="v num">${{ '%.2f'|format(brain.llm_budget) }}</div></div>
     </div>
+
+    <!-- Lead -> proposal -> trade funnel + cost efficiency -->
+    <div class="glass strong" style="padding:22px 26px;margin-bottom:28px">
+      <div class="flex" style="align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div class="k" style="margin:0">From headline to trade — and what it costs</div>
+        <div style="font-size:12px;color:#7d96b8">{{ funnel.window_label }}</div>
+      </div>
+      <div style="color:#b9cfe5;font-size:14px;margin-top:8px">{{ funnel.headline }}</div>
+      <div class="flex" style="gap:10px;margin-top:18px;flex-wrap:wrap;align-items:stretch">
+        {% for s in funnel.steps %}
+        <div class="glass" style="flex:1;min-width:140px;padding:14px 16px">
+          <div class="num" style="font-size:28px;font-weight:800;color:#eaf5ff">{{ s.count }}</div>
+          <div style="font-weight:600;font-size:13px;margin-top:2px">{{ s.label }}</div>
+          <div style="font-size:11px;color:#7d96b8;margin-top:3px">{{ s.note }}</div>
+        </div>
+        {% if not loop.last %}<div style="align-self:center;color:var(--accent);font-size:22px;font-weight:700">&rarr;</div>{% endif %}
+        {% endfor %}
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4" style="margin-top:18px">
+        <div class="glass kpi"><div class="k">Filtered before AI</div><div class="v num">{{ (funnel.filtered_out_pct*100)|round }}%</div></div>
+        <div class="glass kpi"><div class="k">Lead → proposal</div><div class="v num">{{ '%.1f'|format(funnel.lead_to_proposal_pct*100) }}%</div></div>
+        <div class="glass kpi"><div class="k">Cost / proposal</div><div class="v num">${{ '%.2f'|format(funnel.cost_per_proposal) }}</div></div>
+        <div class="glass kpi"><div class="k">Cost / trade</div><div class="v num">${{ '%.2f'|format(funnel.cost_per_trade) }}</div></div>
+      </div>
+      <div style="font-size:11px;color:#7d96b8;margin-top:12px">Spent ${{ '%.2f'|format(funnel.wasted_usd) }} analysing leads that became nothing. The relevance filter cuts that by only sending news about coins we trade to the AI.</div>
+    </div>
+
     {% if brain.decisions %}
     <div class="chips" data-target="#brain-decisions" data-attr="decision">
       <button class="chip on" data-val="all">All</button>

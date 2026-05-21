@@ -662,6 +662,7 @@ class _RuntimeHandle:
         from thabrew.data.hyperliquid_client import HyperliquidReadClient
         from thabrew.llm.client import LLMClient
         from thabrew.llm.multi_angle import MultiAngleAnalyzer
+        from thabrew.llm.prefilter import RelevanceConfig
         from thabrew.llm.schemas import LLMProposal
         from thabrew.llm.verifier import OpusVerifier
         from thabrew.monitoring.approval import ApprovalManager
@@ -1004,6 +1005,37 @@ class _RuntimeHandle:
         # All free, no API keys. Quintuples raw catalyst flow.
         from thabrew.data.feeds.news_rss import build_default_feeds
         feeds = [CoinDeskRSSFeed(), *build_default_feeds()]
+
+        # Leads->proposals cost fix: turn on the (free, rules-based)
+        # relevance pre-filter so only news that names a coin we actually
+        # trade reaches the expensive multi-angle LLM. Universe = the swept
+        # symbols; aliases catch common names (Bitcoin->BTC). Without this
+        # every headline got the full 3-angle deep-dive (~2% converted to a
+        # proposal — the rest was burned analysing untradeable news).
+        relevance_cfg: RelevanceConfig | None = None
+        if settings.event_relevance_enabled:
+            _universe = frozenset(
+                s.strip().upper()
+                for s in settings.market_sweep_symbols.split(",")
+                if s.strip()
+            )
+            _aliases = {
+                "BTC": ["Bitcoin", "XBT"],
+                "ETH": ["Ethereum", "Ether"],
+                "SOL": ["Solana"],
+                "BNB": ["Binance Coin", "BNB Chain"],
+                "XRP": ["Ripple"],
+                "AVAX": ["Avalanche"],
+                "ARB": ["Arbitrum"],
+                "OP": ["Optimism"],
+            }
+            relevance_cfg = RelevanceConfig(
+                universe_symbols=_universe,
+                symbol_aliases={
+                    k: v for k, v in _aliases.items() if k in _universe
+                },
+            )
+
         scanner = EventScanner(
             feeds=feeds,
             llm_client=llm_client,
@@ -1015,6 +1047,8 @@ class _RuntimeHandle:
             # path; verifier filters high-conf proposals through Opus.
             multi_angle=multi_angle,
             verifier=verifier,
+            # Relevance pre-filter (above): only coins we trade reach the LLM.
+            relevance_config=relevance_cfg,
             # Phase A — configurable scan cadence (default 2min vs the
             # legacy 5min). Lifts the daily-trade ceiling.
             scan_interval_s=settings.scanner_interval_seconds,

@@ -111,6 +111,22 @@ def test_brain_tab_renders(empty_factory):
     assert "Skipped" in body  # KPI label / explanation
 
 
+def test_brain_tab_shows_scan_funnel(empty_factory):
+    """The Brain tab shows the leads->proposals->trades funnel + cost."""
+    client = TestClient(create_app(empty_factory))
+    body = client.get("/cc/brain?view=mobile").text
+    assert "trade, and the cost" in body          # funnel heading
+    assert "Reached the AI" in body               # a funnel step label
+    assert "/proposal" in body                    # cost-efficiency KPI
+
+
+def test_desktop_scan_funnel_present(seeded_factory):
+    client = TestClient(create_app(seeded_factory))
+    body = client.get("/cc?mode=live&view=desktop").text
+    assert "From headline to trade" in body
+    assert "Cost / proposal" in body
+
+
 def test_playbook_tab_renders(empty_factory):
     client = TestClient(create_app(empty_factory))
     r = client.get("/cc/playbook?view=mobile")

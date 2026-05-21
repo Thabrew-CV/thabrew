@@ -10,6 +10,7 @@ from thabrew.dashboard.cc_queries import (
     plain_reason,
     shape_calibration_board,
     shape_equity_series,
+    shape_scan_funnel,
 )
 
 
@@ -188,3 +189,38 @@ class TestCalibrationBoard:
         assert b.overall_win_pct == 100
         assert b.total_pnl_usd == 30.0
         assert "average per bet" in b.headline
+
+
+class TestScanFunnel:
+    """leads -> proposals -> trades + cost efficiency."""
+
+    def test_empty(self):
+        f = shape_scan_funnel(
+            leads=0, reached_ai=0, proposals=0, executed=0,
+            analysis_cost_usd=0.0, total_cost_usd=0.0,
+        )
+        assert f.leads == 0
+        assert f.cost_per_proposal == 0.0 and f.cost_per_trade == 0.0
+        assert "No scans" in f.headline
+        assert len(f.steps) == 4
+
+    def test_ratios_and_waste(self):
+        f = shape_scan_funnel(
+            leads=450, reached_ai=120, proposals=9, executed=3,
+            analysis_cost_usd=8.0, total_cost_usd=10.0,
+        )
+        assert f.cost_per_proposal == round(10.0 / 9, 2)
+        assert f.cost_per_trade == round(10.0 / 3, 2)
+        assert round(f.lead_to_proposal_pct, 4) == round(9 / 450, 4)
+        assert round(f.filtered_out_pct, 4) == round((450 - 120) / 450, 4)
+        # wasted = per-analysis cost * leads that produced no proposal
+        assert f.wasted_usd == round((8.0 / 120) * (120 - 9), 2)
+        assert f.steps[0].count == 450 and f.steps[-1].count == 3
+
+    def test_filter_off_drops_nothing(self):
+        # the bug state: reached_ai == leads -> 0% filtered
+        f = shape_scan_funnel(
+            leads=450, reached_ai=450, proposals=9, executed=3,
+            analysis_cost_usd=8.0, total_cost_usd=10.0,
+        )
+        assert f.filtered_out_pct == 0.0

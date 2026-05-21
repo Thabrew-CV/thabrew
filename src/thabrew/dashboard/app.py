@@ -612,6 +612,7 @@ def create_app(
             confidence_ladder,
             equity_series,
             llm_cost_breakdown,
+            scan_funnel,
         )
         from thabrew.risk.manager import RiskConfig
 
@@ -669,6 +670,7 @@ def create_app(
         )
         cost = await llm_cost_breakdown(session_factory, budget=llm_budget)
         calib = await calibration_board(session_factory, paper=paper)
+        funnel = await scan_funnel(session_factory, paper=paper)
         ladder = confidence_ladder()
         strategies_cc: list[dict[str, Any]] = []
         if _s is not None:
@@ -714,6 +716,7 @@ def create_app(
             "brain": brain,
             "ladder": ladder,
             "calib": calib,
+            "funnel": funnel,
             "strategies_cc": strategies_cc,
             "llm_budget": llm_budget,
             "cost": cost,
