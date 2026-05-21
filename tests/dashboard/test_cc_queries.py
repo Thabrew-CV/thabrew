@@ -2,32 +2,79 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from thabrew.dashboard.cc_queries import (
-    build_equity_chart,
     build_safety_rails,
     confidence_ladder,
     plain_reason,
+    shape_equity_series,
 )
 
 
-class TestEquityChart:
+class TestEquitySeries:
+    """The fixture-testable core of the interactive equity chart."""
+
+    def _rows(self, vals):
+        base = datetime(2026, 5, 20, tzinfo=UTC)
+        return [(base + timedelta(hours=i), v) for i, v in enumerate(vals)]
+
     def test_too_few_points_no_data(self):
-        assert build_equity_chart([], start=71.0).has_data is False
-        assert build_equity_chart([70.0], start=71.0).has_data is False
+        assert shape_equity_series([], start=71.0).has_data is False
+        assert shape_equity_series(
+            self._rows([70.0]), start=71.0
+        ).has_data is False
 
-    def test_builds_points_and_baseline(self):
-        ec = build_equity_chart([71.0, 68.0, 67.0], start=71.0)
-        assert ec.has_data is True
-        assert "," in ec.line_points and len(ec.line_points.split()) == 3
-        assert ec.lo == 67.0 and ec.hi == 71.0
-        assert ec.last == 67.0
-        assert ec.rising is False        # ended below start
-        assert 0 <= ec.baseline_y <= ec.height
+    def test_builds_points_and_bounds(self):
+        s = shape_equity_series(self._rows([71.0, 68.0, 67.0]), start=71.0)
+        assert s.has_data is True
+        assert len(s.points) == 3
+        ts = [p["time"] for p in s.points]
+        assert ts == sorted(ts) and len(set(ts)) == 3   # strictly ascending+unique
+        assert s.lo == 67.0 and s.hi == 71.0
+        assert s.first == 71.0 and s.last == 67.0
+        assert s.start == 71.0
 
-    def test_rising_when_above_start(self):
-        ec = build_equity_chart([71.0, 75.0, 80.0], start=71.0)
-        assert ec.rising is True
-        assert ec.hi == 80.0
+    def test_to_dict_is_json_shaped(self):
+        d = shape_equity_series(self._rows([71.0, 72.0]), start=71.0).to_dict()
+        assert set(d) >= {
+            "has_data", "range", "start", "points", "markers",
+            "lo", "hi", "first", "last",
+        }
+
+    def test_entry_and_exit_markers(self):
+        base = datetime(2026, 5, 20, tzinfo=UTC)
+        s = shape_equity_series(
+            self._rows([71.0, 70.0, 69.0]), start=71.0,
+            entries=[(base + timedelta(minutes=5), "long", "SOL")],
+            exits=[(base + timedelta(hours=2), "long", "SOL", -1.5)],
+        )
+        shapes = {m["shape"] for m in s.markers}
+        assert "arrowUp" in shapes          # a long bet opened
+        assert "circle" in shapes           # a bet closed
+        exit_m = next(m for m in s.markers if m["shape"] == "circle")
+        assert exit_m["color"].lower() == "#ff5d6c"   # a loss is red
+        assert "-$1.50" in exit_m["text"]
+        # markers snap onto plotted points and stay ascending (chart needs it)
+        times = [p["time"] for p in s.points]
+        assert all(m["time"] in times for m in s.markers)
+        assert [m["time"] for m in s.markers] == sorted(
+            m["time"] for m in s.markers
+        )
+
+    def test_short_entry_is_down_arrow(self):
+        base = datetime(2026, 5, 20, tzinfo=UTC)
+        s = shape_equity_series(
+            self._rows([71.0, 70.0]), start=71.0,
+            entries=[(base, "short", "BTC")],
+        )
+        assert any(m["shape"] == "arrowDown" for m in s.markers)
+
+    def test_downsample_keeps_latest(self):
+        rows = self._rows([70.0 + i * 0.01 for i in range(50)])
+        s = shape_equity_series(rows, start=71.0, max_points=10)
+        assert len(s.points) <= 12
+        assert s.last == round(rows[-1][1], 2)
 
 
 class TestSafetyRails:

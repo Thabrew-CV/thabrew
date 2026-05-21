@@ -8,13 +8,19 @@ on every item, explanations on demand. No money path here.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from thabrew.risk.manager import CONFIDENCE_TIERS, RiskConfig
-from thabrew.storage.models import LLMCall, Position, Signal, Trade
+from thabrew.storage.models import (
+    EquitySnapshot,
+    LLMCall,
+    Position,
+    Signal,
+    Trade,
+)
 
 # ────────────────────────────────────────────────────────────────────────────
 # Safety Net — guardrails as "you're here / the limit's there" gauges
@@ -345,8 +351,6 @@ async def llm_cost_breakdown(
     """Where the LLM spend goes: today / 7-day / all-time totals, plus a
     7-day breakdown by purpose-category and by model, and a daily series.
     Empty-safe."""
-    from datetime import timedelta
-
     t = now or datetime.now(UTC)
     day_start = t.replace(hour=0, minute=0, second=0, microsecond=0)
     window_start = day_start - timedelta(days=6)   # 7 calendar days incl today
@@ -413,61 +417,202 @@ async def llm_cost_breakdown(
 
 
 # ────────────────────────────────────────────────────────────────────────────
-# Equity chart — dependency-free inline SVG sparkline of equity over time
+# Equity chart — a real, interactive trading chart (lightweight-charts).
+# The backend ships a JSON-serialisable series + trade markers; the browser
+# renders it with crosshair, pan/zoom, and time-range filters. This module
+# stays pure/DB-light: `shape_equity_series` is the fixture-testable core,
+# `equity_series` is the thin async DB wrapper.
 # ────────────────────────────────────────────────────────────────────────────
+
+# Time-range filter -> window in hours (None = all history).
+_RANGE_HOURS: dict[str, int | None] = {
+    "1d": 24,
+    "1w": 24 * 7,
+    "1m": 24 * 30,
+    "3m": 24 * 90,
+    "all": None,
+}
+
+# Semantic marker colours (canvas needs literal hex, not CSS vars). Entry
+# direction is carried by the arrow shape; exit outcome by green/red dot.
+_MARK_ENTRY = "#7aa2d6"   # a bet opened (neutral; arrow shows direction)
+_MARK_WIN = "#26d07c"     # closed in profit
+_MARK_LOSS = "#ff5d6c"    # closed at a loss
 
 
 @dataclass(frozen=True)
-class EquityChart:
+class EquitySeries:
+    """An equity curve + trade markers, shaped for lightweight-charts.
+
+    `points`  -> [{"time": epoch_s, "value": equity}] (ascending, unique).
+    `markers` -> lightweight-charts marker dicts (entries = arrows below the
+                 bar, exits = win/loss dots above it).
+    """
+
     has_data: bool
-    line_points: str = ""     # "x,y x,y …" for the <polyline>
-    area_points: str = ""     # closed polygon for the gradient fill
-    baseline_y: float = 0.0   # y of the starting-capital line
-    width: int = 640
-    height: int = 160
-    lo: float = 0.0           # min equity in window (axis label)
-    hi: float = 0.0           # max equity in window (axis label)
+    range_key: str
+    start: float
+    points: list[dict] = field(default_factory=list)
+    markers: list[dict] = field(default_factory=list)
+    lo: float = 0.0
+    hi: float = 0.0
+    first: float = 0.0
     last: float = 0.0
-    start: float = 0.0
-    rising: bool = True       # last >= start (colour the line)
+
+    def to_dict(self) -> dict:
+        return {
+            "has_data": self.has_data,
+            "range": self.range_key,
+            "start": self.start,
+            "points": self.points,
+            "markers": self.markers,
+            "lo": self.lo,
+            "hi": self.hi,
+            "first": self.first,
+            "last": self.last,
+        }
 
 
-def build_equity_chart(
-    values: list[float],
+def _epoch(dt: datetime) -> int:
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    return int(dt.timestamp())
+
+
+def shape_equity_series(
+    equity_rows: list[tuple[datetime, float]],
     *,
     start: float,
-    width: int = 640,
-    height: int = 160,
-    pad: int = 10,
-) -> EquityChart:
-    """Normalise an equity series into SVG polyline/polygon point strings.
-    Pure + sync. Includes `start` in the y-range so the starting-capital
-    baseline is always on-chart. Needs >= 2 points."""
-    pts = [float(v) for v in values if v is not None and v > 0]
-    if len(pts) < 2:
-        return EquityChart(has_data=False, width=width, height=height,
-                           start=round(start, 2), last=round(pts[-1], 2) if pts else 0.0)
-    lo = min(min(pts), start)
-    hi = max(max(pts), start)
-    rng = (hi - lo) or 1.0
-    n = len(pts)
+    entries: list[tuple[datetime, str, str]] = (),
+    exits: list[tuple[datetime, str, str, float]] = (),
+    range_key: str = "all",
+    max_points: int = 400,
+) -> EquitySeries:
+    """Turn raw rows into a lightweight-charts-ready series. Pure + sync so
+    it is fixture-testable with zero DB.
 
-    def px(i: int) -> float:
-        return pad + (width - 2 * pad) * (i / (n - 1))
+    ``equity_rows``: ascending ``(timestamp, equity)``.
+    ``entries``: open events ``(entry_time, side, symbol)`` -> arrow markers.
+    ``exits``: close events ``(exit_time, side, symbol, realized_pnl)`` ->
+    win/loss dot markers. Marker times are snapped to the nearest plotted
+    point so they always land on the curve.
+    """
+    rk = range_key if range_key in _RANGE_HOURS else "all"
+    rows = [
+        (ts, float(v)) for ts, v in equity_rows
+        if v is not None and float(v) > 0
+    ]
+    if len(rows) < 2:
+        return EquitySeries(
+            has_data=False, range_key=rk, start=round(float(start), 2),
+            first=round(rows[0][1], 2) if rows else 0.0,
+            last=round(rows[-1][1], 2) if rows else 0.0,
+        )
 
-    def py(v: float) -> float:
-        return pad + (height - 2 * pad) * (1.0 - (v - lo) / rng)
+    # Downsample so a chatty 1-min cadence doesn't ship thousands of points,
+    # always keeping the very last (most recent) sample.
+    if len(rows) > max_points:
+        stride = (len(rows) + max_points - 1) // max_points
+        sampled = rows[::stride]
+        if sampled[-1] != rows[-1]:
+            sampled.append(rows[-1])
+        rows = sampled
 
-    line = " ".join(f"{px(i):.1f},{py(v):.1f}" for i, v in enumerate(pts))
-    area = (
-        f"{px(0):.1f},{height - pad:.1f} " + line
-        + f" {px(n - 1):.1f},{height - pad:.1f}"
+    # Strictly-ascending unique epoch times (lightweight-charts requires it).
+    points: list[dict] = []
+    seen: set[int] = set()
+    for ts, v in rows:
+        e = _epoch(ts)
+        while e in seen:
+            e += 1
+        seen.add(e)
+        points.append({"time": e, "value": round(v, 4)})
+
+    times = [p["time"] for p in points]
+
+    def _snap(e: int) -> int:
+        best, bd = times[0], abs(e - times[0])
+        for tt in times:
+            d = abs(e - tt)
+            if d < bd:
+                best, bd = tt, d
+        return best
+
+    markers: list[dict] = []
+    for ts, side, symbol in entries:
+        is_long = (side or "").lower() in ("long", "buy")
+        markers.append({
+            "time": _snap(_epoch(ts)),
+            "position": "belowBar",
+            "color": _MARK_ENTRY,
+            "shape": "arrowUp" if is_long else "arrowDown",
+            "text": f"{symbol} {'long' if is_long else 'short'}",
+        })
+    for ts, _side, symbol, pnl in exits:
+        won = (pnl or 0.0) >= 0
+        markers.append({
+            "time": _snap(_epoch(ts)),
+            "position": "aboveBar",
+            "color": _MARK_WIN if won else _MARK_LOSS,
+            "shape": "circle",
+            "text": f"{symbol} {'+' if won else '-'}${abs(pnl or 0.0):.2f}",
+        })
+    markers.sort(key=lambda m: m["time"])
+
+    vals = [p["value"] for p in points]
+    return EquitySeries(
+        has_data=True, range_key=rk, start=round(float(start), 2),
+        points=points, markers=markers,
+        lo=round(min(vals), 2), hi=round(max(vals), 2),
+        first=round(vals[0], 2), last=round(vals[-1], 2),
     )
-    return EquityChart(
-        has_data=True, line_points=line, area_points=area,
-        baseline_y=round(py(start), 1), width=width, height=height,
-        lo=round(lo, 2), hi=round(hi, 2), last=round(pts[-1], 2),
-        start=round(start, 2), rising=(pts[-1] >= start),
+
+
+async def equity_series(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    paper: bool,
+    start: float,
+    range_key: str = "all",
+    now: datetime | None = None,
+    max_points: int = 400,
+) -> EquitySeries:
+    """Async DB wrapper: fetch the equity snapshots + trade open/close events
+    for the requested time range and shape them for the chart. Read-only."""
+    rk = range_key if range_key in _RANGE_HOURS else "all"
+    t = now or datetime.now(UTC)
+    hrs = _RANGE_HOURS[rk]
+    cutoff = (t - timedelta(hours=hrs)) if hrs else None
+
+    async with session_factory() as session:
+        eq_q = select(EquitySnapshot.timestamp, EquitySnapshot.equity).where(
+            EquitySnapshot.paper.is_(paper)
+        )
+        pos_q = select(Position.entry_time, Position.side, Position.symbol).where(
+            Position.paper.is_(paper)
+        )
+        tr_q = select(
+            Trade.exit_time, Trade.side, Trade.symbol, Trade.realized_pnl
+        ).where(Trade.paper.is_(paper))
+        if cutoff is not None:
+            eq_q = eq_q.where(EquitySnapshot.timestamp >= cutoff)
+            pos_q = pos_q.where(Position.entry_time >= cutoff)
+            tr_q = tr_q.where(Trade.exit_time >= cutoff)
+        eq_rows = (
+            await session.execute(eq_q.order_by(EquitySnapshot.timestamp))
+        ).all()
+        pos_rows = (await session.execute(pos_q)).all()
+        tr_rows = (await session.execute(tr_q)).all()
+
+    return shape_equity_series(
+        [(r.timestamp, r.equity) for r in eq_rows],
+        start=start,
+        entries=[(r.entry_time, r.side, r.symbol) for r in pos_rows],
+        exits=[
+            (r.exit_time, r.side, r.symbol, r.realized_pnl) for r in tr_rows
+        ],
+        range_key=rk,
+        max_points=max_points,
     )
 
 
@@ -477,13 +622,14 @@ __all__ = [
     "CostBreakdown",
     "CostDay",
     "CostRow",
-    "EquityChart",
+    "EquitySeries",
     "SafetyRail",
     "SizeTier",
     "brain_overview",
-    "build_equity_chart",
     "build_safety_rails",
     "confidence_ladder",
+    "equity_series",
     "llm_cost_breakdown",
     "plain_reason",
+    "shape_equity_series",
 ]

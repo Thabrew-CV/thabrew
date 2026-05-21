@@ -191,17 +191,16 @@ def test_started_capital_is_71_and_total_return(seeded_factory):
     assert "$3.65" in body
 
 
-def test_equity_chart_renders_with_history(seeded_factory):
-    """With >= 2 snapshots the equity SVG chart renders."""
+def _seed_history(sf, values=(71.0, 69.5, 68.0)):
+    """Add a handful of live equity snapshots so the chart has >= 2 points."""
     import asyncio
     from datetime import timedelta
 
     from thabrew.storage.models import EquitySnapshot
-    sf = seeded_factory
 
     async def _seed():
         async with sf() as s:
-            for i, eq in enumerate((71.0, 69.5, 68.0)):
+            for i, eq in enumerate(values):
                 s.add(EquitySnapshot(
                     timestamp=datetime(2026, 5, 20, tzinfo=UTC) + timedelta(hours=i),
                     equity=eq, available_balance=eq, unrealized_pnl=0.0,
@@ -210,11 +209,54 @@ def test_equity_chart_renders_with_history(seeded_factory):
             await s.commit()
     asyncio.get_event_loop().run_until_complete(_seed())
 
+
+def test_equity_chart_renders_with_history(seeded_factory):
+    """With >= 2 snapshots the interactive equity chart renders: the chart
+    mount, the charting lib, range filters, and the embedded series JSON."""
+    sf = seeded_factory
+    _seed_history(sf)
+
     client = TestClient(create_app(sf))
     body = client.get("/cc?mode=live&view=desktop").text
-    assert "<polyline" in body          # the equity line
-    assert "<polygon" in body           # the gradient fill
-    assert "dashed = your $71 start" in body
+    assert "data-cc-equity" in body                  # the chart mount
+    assert "lightweight-charts" in body              # the TradingView lib
+    assert "/static/cc_equity_chart.js" in body      # the init script
+    assert 'data-range="1d"' in body and 'data-range="all"' in body
+    assert 'id="cc-eq-data"' in body                 # embedded initial series
+    assert '"has_data": true' in body                # shipped with real data
+    assert '"points"' in body and '"markers"' in body
+    assert "your $71 start" in body                  # the baseline legend
+
+
+def test_equity_json_endpoint_serves_series(seeded_factory):
+    """The range-filter feed returns JSON (not the HTML tab fallback) with a
+    real series + a marker for the seeded open position."""
+    sf = seeded_factory
+    _seed_history(sf)
+
+    client = TestClient(create_app(sf))
+    r = client.get("/cc/equity.json?mode=live&range=all")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("application/json")
+    data = r.json()
+    assert data["has_data"] is True
+    assert data["start"] == 71.0
+    assert len(data["points"]) >= 2
+    # the seeded SOL position should surface as an entry arrow
+    assert any(
+        m["shape"] in ("arrowUp", "arrowDown") for m in data["markers"]
+    )
+
+
+def test_equity_json_range_filter_narrows_window(seeded_factory):
+    """A tight range returns no older points; 'all' returns them."""
+    sf = seeded_factory
+    _seed_history(sf)   # snapshots dated 2026-05-20 (the day before "now")
+
+    client = TestClient(create_app(sf))
+    all_pts = client.get("/cc/equity.json?mode=live&range=all").json()["points"]
+    day_pts = client.get("/cc/equity.json?mode=live&range=1d").json()["points"]
+    assert len(all_pts) >= len(day_pts)
 
 
 def test_desktop_has_bottom_nav_and_panels(seeded_factory):

@@ -12,6 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 tailwind.config = { darkMode:'class', theme:{ extend:{
   colors:{ bg:'#040820', surface:'#0a1230', text:'#eaf5ff', text2:'#b9cfe5', muted:'#7d96b8' },
@@ -29,6 +30,10 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     --glass-shadow-hover:inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 1px var(--glass-border-hover), 0 30px 60px -10px rgba(0,0,0,.65), 0 8px 24px rgba(var(--accent-rgb),.14);
     --ease:cubic-bezier(0.25,1,0.5,1);
   }
+  /* equity-chart range filters */
+  .eqr{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:#9fb6d0;font:600 11px/1 'Space Grotesk',ui-sans-serif,sans-serif;padding:7px 12px;border-radius:999px;cursor:pointer;letter-spacing:.5px;transition:all .15s var(--ease)}
+  .eqr:hover{color:#eaf5ff;border-color:var(--accent)}
+  .eqr.on{background:var(--accent);color:#02121a;border-color:var(--accent);box-shadow:0 0 14px rgba(var(--accent-rgb),.35)}
   html,body{background:#040820;color:#eaf5ff;min-height:100vh}
   body{font-family:'Inter',ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
   body::before{content:'';position:fixed;inset:-300px;z-index:0;pointer-events:none;
@@ -148,20 +153,27 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
           <div style="color:#7d96b8;margin-top:8px;font-size:15px">started ${{ '%.0f'|format(start_equity) }} ·
             <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
         </div>
-        <div style="flex:1;min-width:300px">
-          {% if equity_chart.has_data %}
-          <svg viewBox="0 0 {{ equity_chart.width }} {{ equity_chart.height }}" preserveAspectRatio="none" style="width:100%;height:150px;display:block">
-            <defs><linearGradient id="eqfill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#00ffff" stop-opacity="0.26"/><stop offset="100%" stop-color="#00ffff" stop-opacity="0"/>
-            </linearGradient></defs>
-            <line x1="0" y1="{{ equity_chart.baseline_y }}" x2="{{ equity_chart.width }}" y2="{{ equity_chart.baseline_y }}" stroke="rgba(255,255,255,.20)" stroke-width="1" stroke-dasharray="5 5"/>
-            <polygon points="{{ equity_chart.area_points }}" fill="url(#eqfill)"/>
-            <polyline points="{{ equity_chart.line_points }}" fill="none" stroke="{{ '#10ff7d' if equity_chart.rising else '#ff2c5a' }}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
-          </svg>
-          <div class="flex" style="justify-content:space-between;font-size:11px;color:#7d96b8;margin-top:4px">
-            <span>30-day equity · low ${{ '%.2f'|format(equity_chart.lo) }}</span>
-            <span>high ${{ '%.2f'|format(equity_chart.hi) }} · dashed = your ${{ '%.0f'|format(equity_chart.start) }} start</span>
+        <div style="flex:1;min-width:340px">
+          {% if equity_initial.has_data %}
+          <div class="flex" id="eq-ranges-d" style="gap:6px;justify-content:flex-end;margin-bottom:10px">
+            <button class="eqr" data-range="1d">1D</button>
+            <button class="eqr" data-range="1w">1W</button>
+            <button class="eqr" data-range="1m">1M</button>
+            <button class="eqr" data-range="3m">3M</button>
+            <button class="eqr on" data-range="all">All</button>
           </div>
+          <div id="cc-eq-chart" data-cc-equity
+               data-mode="{{ mode }}" data-start="{{ start_equity }}"
+               data-acc="#00ffff" data-acc-rgb="0, 255, 255"
+               data-json="cc-eq-data" data-readout="cc-eq-readout"
+               data-range-btns="#eq-ranges-d .eqr"
+               style="width:100%;height:230px"></div>
+          <div id="cc-eq-readout" class="num" style="height:16px;font-size:12px;color:#9fb6d0;margin-top:8px;text-align:right"></div>
+          <div class="flex" style="justify-content:space-between;font-size:11px;color:#7d96b8;margin-top:2px">
+            <span>↑↓ a bet opened (arrow = direction) · ● a bet closed (green win / red loss)</span>
+            <span>dashed line = your ${{ '%.0f'|format(start_equity) }} start · drag to pan, scroll to zoom</span>
+          </div>
+          <script type="application/json" id="cc-eq-data">{{ equity_initial | tojson }}</script>
           {% else %}
           <div class="mini" style="color:#7d96b8">📈 Your equity chart fills in as snapshots accumulate (one a minute) — check back soon.</div>
           {% endif %}
@@ -453,5 +465,6 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     });
   })();
 </script>
+<script src="/static/cc_equity_chart.js"></script>
 </body>
 </html>

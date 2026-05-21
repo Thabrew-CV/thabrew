@@ -22,7 +22,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -81,6 +81,29 @@ def _local_time(dt: datetime | None, fmt: str = "%H:%M:%S") -> str:
 # the operator already holds. Will become a real query when the X feed
 # client lands (docs/07 Phase 7 step 7).
 _X_API_DAILY_BUDGET_USD = 40.0
+
+
+def _cc_resolve_mode_start(request: Request) -> tuple[str, bool, float]:
+    """Shared by the control-center page + its equity-chart JSON feed:
+    resolve the active mode (paper/live) and the operator's REAL deposited
+    starting capital (configured), used as the chart's profitability
+    baseline — not the earliest snapshot, which can be a mid-deposit partial.
+    """
+    env_default = (os.environ.get("DASHBOARD_MODE") or "live").lower()
+    env_default = env_default if env_default in ("paper", "live") else "live"
+    raw_mode = (request.query_params.get("mode") or env_default).lower()
+    mode = raw_mode if raw_mode in ("paper", "live") else env_default
+    paper = mode == "paper"
+    try:
+        from thabrew.config.settings import get_settings as _gs
+        _cfg0 = _gs()
+        start_equity = float(
+            _cfg0.live_starting_capital_usd if not paper
+            else _cfg0.paper_starting_equity_usd
+        )
+    except Exception:
+        start_equity = 71.0
+    return mode, paper, start_equity
 
 
 _WINDOW_HOURS: dict[str, int | None] = {
@@ -535,6 +558,20 @@ def create_app(
         return templates.TemplateResponse(request, template, ctx)
 
     # ── Control center (docs/09) — operator learning instrument ──────────
+    @app.get("/cc/equity.json")
+    async def cc_equity_json(request: Request) -> Any:
+        """Time-ranged equity curve + trade markers for the control-center
+        chart. The browser hits this when the operator taps a range filter
+        (1D/1W/1M/3M/All). Read-only JSON; registered before /cc/{tab} so the
+        literal path wins over the tab catch-all."""
+        from thabrew.dashboard.cc_queries import equity_series
+        _mode, paper, start_equity = _cc_resolve_mode_start(request)
+        rng = (request.query_params.get("range") or "all").lower()
+        series = await equity_series(
+            session_factory, paper=paper, start=start_equity, range_key=rng,
+        )
+        return JSONResponse(series.to_dict())
+
     @app.get("/cc", response_class=HTMLResponse)
     @app.get("/cc/{tab}", response_class=HTMLResponse)
     async def control_center(request: Request, tab: str = "book") -> Any:
@@ -546,28 +583,11 @@ def create_app(
             open_trade_stories,
         )
 
-        env_default = (os.environ.get("DASHBOARD_MODE") or "live").lower()
-        env_default = env_default if env_default in ("paper", "live") else "live"
-        raw_mode = (request.query_params.get("mode") or env_default).lower()
-        mode = raw_mode if raw_mode in ("paper", "live") else env_default
-        paper = mode == "paper"
+        mode, paper, start_equity = _cc_resolve_mode_start(request)
 
         tab = (tab or "book").lower()
         if tab not in ("book", "brain", "playbook", "safety", "learn"):
             tab = "book"
-
-        # "Started $X" baseline = the operator's REAL deposited capital
-        # (configured), not the earliest equity snapshot (which can be a
-        # mid-deposit partial balance — that's why it read $56 before).
-        try:
-            from thabrew.config.settings import get_settings as _gs
-            _cfg0 = _gs()
-            start_equity = float(
-                _cfg0.live_starting_capital_usd if not paper
-                else _cfg0.paper_starting_equity_usd
-            )
-        except Exception:
-            start_equity = 71.0
 
         # Device selection: desktop gets the v2-styled single-page control
         # center (all pillars at once); phone keeps the bottom-tab app.
@@ -587,9 +607,9 @@ def create_app(
         from thabrew.config.settings import get_settings
         from thabrew.dashboard.cc_queries import (
             brain_overview,
-            build_equity_chart,
             build_safety_rails,
             confidence_ladder,
+            equity_series,
             llm_cost_breakdown,
         )
         from thabrew.risk.manager import RiskConfig
@@ -602,14 +622,15 @@ def create_app(
             llm_budget = 5.0
 
         account = await account_summary(session_factory)
-        # Equity-over-time chart + since-start profitability (baseline =
-        # configured real starting capital).
-        curve = await paper_equity_sparkline(
-            session_factory, paper=paper, window_hours=720,
-        )
-        equity_chart = build_equity_chart(
-            [p.equity for p in curve], start=start_equity,
-        )
+        # Interactive equity chart: ship the full-history series as the
+        # initial payload (default "All" range); the browser re-queries
+        # /cc/equity.json when the operator taps a different range filter.
+        equity_initial = (
+            await equity_series(
+                session_factory, paper=paper, start=start_equity,
+                range_key="all",
+            )
+        ).to_dict()
         total_return = round(account.equity_usd - start_equity, 2)
         total_return_pct = (
             (total_return / start_equity) if start_equity else 0.0
@@ -693,7 +714,7 @@ def create_app(
             "strategies_cc": strategies_cc,
             "llm_budget": llm_budget,
             "cost": cost,
-            "equity_chart": equity_chart,
+            "equity_initial": equity_initial,
             "total_return": total_return,
             "total_return_pct": total_return_pct,
         }

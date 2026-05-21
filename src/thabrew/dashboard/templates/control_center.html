@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Thabrew · Control Center</title>
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root{
       --bg:#05060c; --panel:rgba(20,24,38,.72); --panel-edge:rgba(120,140,200,.14);
@@ -37,6 +38,11 @@
       padding:16px 18px;margin-bottom:16px;backdrop-filter:blur(10px)}
     .equity .big{font-size:34px;font-weight:800;letter-spacing:-.5px}
     .equity .sub{color:var(--ink-dim);font-size:13px;margin-top:3px}
+    /* equity-chart range filters */
+    .eqr{background:rgba(255,255,255,.05);border:1px solid var(--panel-edge);color:var(--ink-dim);
+      font:600 11px/1 inherit;padding:7px 11px;border-radius:999px;cursor:pointer;letter-spacing:.4px;
+      -webkit-tap-highlight-color:transparent}
+    .eqr.on{background:var(--accent);color:#1a0e00;border-color:var(--accent)}
 
     /* Tab content */
     .lead{font-size:13px;color:var(--ink-dim);margin:2px 2px 14px;line-height:1.5}
@@ -179,14 +185,25 @@
       <div class="big">${{ '%.2f'|format(account.equity_usd) }}</div>
       <div class="sub">started ${{ '%.0f'|format(start_equity) }} ·
         <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
-      {% if equity_chart.has_data %}
-      <svg viewBox="0 0 {{ equity_chart.width }} {{ equity_chart.height }}" preserveAspectRatio="none" style="width:100%;height:84px;display:block;margin-top:12px">
-        <defs><linearGradient id="eqfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff8a00" stop-opacity="0.26"/><stop offset="100%" stop-color="#ff8a00" stop-opacity="0"/></linearGradient></defs>
-        <line x1="0" y1="{{ equity_chart.baseline_y }}" x2="{{ equity_chart.width }}" y2="{{ equity_chart.baseline_y }}" stroke="rgba(255,255,255,.20)" stroke-width="1" stroke-dasharray="5 5"/>
-        <polygon points="{{ equity_chart.area_points }}" fill="url(#eqfill)"/>
-        <polyline points="{{ equity_chart.line_points }}" fill="none" stroke="{{ '#27d39a' if equity_chart.rising else '#ff6b81' }}" stroke-width="2.5" stroke-linejoin="round"/>
-      </svg>
-      <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--ink-faint);margin-top:3px"><span>low ${{ '%.2f'|format(equity_chart.lo) }}</span><span>high ${{ '%.2f'|format(equity_chart.hi) }} · start ${{ '%.0f'|format(equity_chart.start) }}</span></div>
+      {% if equity_initial.has_data %}
+      <div id="eq-ranges-m" style="display:flex;gap:6px;justify-content:flex-end;margin-top:12px">
+        <button class="eqr" data-range="1d">1D</button>
+        <button class="eqr" data-range="1w">1W</button>
+        <button class="eqr" data-range="1m">1M</button>
+        <button class="eqr" data-range="3m">3M</button>
+        <button class="eqr on" data-range="all">All</button>
+      </div>
+      <div id="cc-eq-chart-m" data-cc-equity
+           data-mode="{{ mode }}" data-start="{{ start_equity }}"
+           data-acc="#ff8a00" data-acc-rgb="255, 138, 0"
+           data-json="cc-eq-data-m" data-readout="cc-eq-readout-m"
+           data-range-btns="#eq-ranges-m .eqr"
+           style="width:100%;height:180px;margin-top:8px"></div>
+      <div id="cc-eq-readout-m" style="height:14px;font-size:11px;color:var(--ink-dim);margin-top:6px;text-align:right"></div>
+      <div style="font-size:10px;color:var(--ink-faint);margin-top:3px;line-height:1.5">
+        ↑↓ a bet opened · ● a bet closed (green win / red loss) · dashed = your ${{ '%.0f'|format(start_equity) }} start. Pinch to zoom, drag to pan.
+      </div>
+      <script type="application/json" id="cc-eq-data-m">{{ equity_initial | tojson }}</script>
       {% endif %}
     </div>
 
@@ -421,5 +438,6 @@
     });
   })();
   </script>
+  <script src="/static/cc_equity_chart.js"></script>
 </body>
 </html>
