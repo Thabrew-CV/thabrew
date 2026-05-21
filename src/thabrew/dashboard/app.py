@@ -374,7 +374,9 @@ def create_app(
         events    = await event_log(session_factory)
         rn        = await right_now(session_factory)
         risk      = whats_at_risk(positions)
-        curve     = await paper_equity_sparkline(session_factory, window_hours=720)
+        curve     = await paper_equity_sparkline(
+            session_factory, window_hours=720, paper=(mode == "paper"),
+        )
         curve_data = [
             {"time": int(p.ts.timestamp()), "value": p.equity} for p in curve
         ]

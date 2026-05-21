@@ -50,13 +50,17 @@ async def paper_equity_sparkline(
     window_hours: int = 720,
     now: datetime | None = None,
     max_points: int = 500,
+    paper: bool = True,
 ) -> list[PaperSparklinePoint]:
-    """Paper-only equity series for the v2 equity curve.
+    """Equity series for the v2 equity curve, filtered by mode.
 
-    Filters on ``EquitySnapshot.paper == True``. With the migration
-    backfill (paper=true for all historical rows) this returns the same
-    data as v1's ``equity_sparkline`` today, but stays correct once
-    Phase-9 live snapshots start landing.
+    `paper=True` (default) returns simulator snapshots; `paper=False`
+    returns live-money snapshots. The /v2 view passes the flag matching
+    the dashboard's mode so the live dashboard plots the live curve and
+    the paper dashboard plots the paper curve. Before this was
+    parameterised the function hardcoded `paper=True`, so the live
+    dashboard's equity chart always rendered "No live equity yet" even
+    when live snapshots existed.
     """
     t = now or datetime.now(UTC)
     cutoff = t - timedelta(hours=window_hours)
@@ -65,7 +69,7 @@ async def paper_equity_sparkline(
             await session.execute(
                 select(EquitySnapshot)
                 .where(EquitySnapshot.timestamp >= cutoff)
-                .where(EquitySnapshot.paper.is_(True))
+                .where(EquitySnapshot.paper.is_(paper))
                 .order_by(EquitySnapshot.timestamp)
             )
         ).scalars().all()

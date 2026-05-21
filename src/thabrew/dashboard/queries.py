@@ -158,10 +158,30 @@ async def account_summary(
             )
         ).scalar_one()
 
+        # Today's realized P&L from trades CLOSED today. This is the
+        # deposit/withdrawal-immune basis for "Today P&L": a capital
+        # flow changes `equity` but creates no trade row, so it can
+        # never masquerade as trading profit. (DB is mode-specific —
+        # the live DB holds only live trades — so no paper filter.)
+        realized_today_raw = (
+            await session.execute(
+                select(func.coalesce(func.sum(Trade.realized_pnl), 0.0))
+                .where(Trade.exit_time >= day_start)
+                .where(Trade.exit_time < next_day)
+            )
+        ).scalar_one()
+        realized_today = float(realized_today_raw or 0.0)
+
     equity = float(latest.equity) if latest else 0.0
     hwm = float(latest.high_water_mark) if latest else equity
     day_open_equity = float(day_open.equity) if day_open else equity
-    day_pnl = equity - day_open_equity
+    # Today P&L = realized P&L on trades closed today + current
+    # unrealized P&L on open positions. NOT (equity - day_open), which
+    # would count deposits/withdrawals as P&L. With no trades + no open
+    # positions this is exactly $0, regardless of capital flows.
+    unrealized_now = float(latest.unrealized_pnl) if latest else 0.0
+    day_pnl = realized_today + unrealized_now
+    # Percentage uses day-open equity as the capital base.
     day_pnl_pct = (day_pnl / day_open_equity) if day_open_equity > 0 else 0.0
     drawdown_pct = ((equity - hwm) / hwm) if hwm > 0 else 0.0
     band = _classify_band(
