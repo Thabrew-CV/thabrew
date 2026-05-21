@@ -1,0 +1,514 @@
+{# Thabrew · v2 MOBILE — purpose-built phone app.
+   Bottom-tab navigation, hand-written lightweight CSS, zero heavy deps
+   (no Tailwind CDN, no Three.js, no Lenis, no chart library). Native
+   scroll. Inline SVG sparkline. Designed mobile-first around what each
+   section is FOR, not a squeezed desktop page.
+   Same context dict as v2.html (served by the /v2 handler for phones). #}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#040820" />
+<title>Thabrew · {{ 'live' if mode == 'live' else 'paper' }}</title>
+<style>
+  :root {
+    --bg: #040820; --surface: #0b1430; --surface2: #111d44;
+    --line: rgba(255,255,255,0.07); --line2: rgba(0,240,255,0.18);
+    --text: #eaf5ff; --text2: #b9cfe5; --muted: #7d96b8;
+    --accent: #00f0ff; --accent-rgb: 0,240,255;
+    --pos: #00ff9d; --pos-rgb: 0,255,157;
+    --neg: #ff2d6f; --neg-rgb: 255,45,111;
+    --amber: #ffae00;
+    --nav-h: 64px;
+    --topbar-h: 52px;
+    --pad: 16px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
+  }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+  .pos { color: var(--pos); }
+  .neg { color: var(--neg); }
+  .muted { color: var(--muted); }
+  .accent { color: var(--accent); }
+
+  /* ── Top bar ───────────────────────────────────────────────── */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    height: calc(var(--topbar-h) + env(safe-area-inset-top));
+    padding-top: env(safe-area-inset-top);
+    display: flex; align-items: center; justify-content: space-between;
+    padding-left: var(--pad); padding-right: var(--pad);
+    background: rgba(6, 11, 38, 0.98);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { font-weight: 800; letter-spacing: 0.02em; font-size: 18px; color: var(--text); }
+  .brand b { color: var(--accent); }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+  .badge {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.12em;
+    padding: 4px 10px; border-radius: 999px;
+  }
+  .badge-live  { color: var(--amber); background: rgba(255,174,0,0.12); }
+  .badge-paper { color: var(--accent); background: rgba(0,240,255,0.12); }
+  .clock { font-size: 13px; color: var(--muted); }
+
+  /* ── Screens ───────────────────────────────────────────────── */
+  .screen { display: none; padding: var(--pad); padding-bottom: 8px; }
+  .screen.is-active { display: block; animation: fade .18s ease-out; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  .screen-title { font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 4px 0 14px; }
+
+  /* ── Cards ─────────────────────────────────────────────────── */
+  .card {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 16px; padding: 18px; margin-bottom: 14px;
+  }
+  .card-label { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .card-sub { font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+  /* ── Health pill ───────────────────────────────────────────── */
+  .health { display: flex; align-items: flex-start; gap: 12px; }
+  .health-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 3px; flex: 0 0 auto; }
+  .h-green { background: var(--pos); box-shadow: 0 0 12px var(--pos); }
+  .h-amber { background: var(--amber); box-shadow: 0 0 12px var(--amber); }
+  .h-red   { background: var(--neg); box-shadow: 0 0 12px var(--neg); }
+  .health-word { font-weight: 800; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .hw-green { color: var(--pos); } .hw-amber { color: var(--amber); } .hw-red { color: var(--neg); }
+  .health-line { font-size: 14px; color: var(--text2); line-height: 1.5; margin-top: 3px; }
+
+  /* ── Equity hero ───────────────────────────────────────────── */
+  .equity-hero { text-align: center; padding: 26px 18px; }
+  .equity-num {
+    font-size: clamp(52px, 18vw, 88px); font-weight: 800; letter-spacing: -0.03em;
+    line-height: 1; color: var(--accent); text-shadow: 0 0 30px rgba(var(--accent-rgb),0.4);
+    font-variant-numeric: tabular-nums;
+  }
+  .equity-sub { margin-top: 10px; font-size: 15px; }
+
+  /* ── Stat row ──────────────────────────────────────────────── */
+  .statrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 10px; text-align: center; }
+  .stat-val { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .stat-cap { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+
+  /* ── Progress bar ──────────────────────────────────────────── */
+  .bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: 10px; }
+  .bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); box-shadow: 0 0 10px rgba(var(--accent-rgb),0.6); }
+  .bar.warn > i { background: var(--neg); box-shadow: 0 0 10px rgba(var(--neg-rgb),0.6); }
+  .bar.pos > i { background: var(--pos); box-shadow: 0 0 10px rgba(var(--pos-rgb),0.6); }
+
+  /* ── Feed list ─────────────────────────────────────────────── */
+  .feed-item { display: flex; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+  .feed-item:last-child { border-bottom: none; }
+  .feed-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: 0 0 auto; background: var(--muted); }
+  .feed-dot.pos { background: var(--pos); box-shadow: 0 0 8px var(--pos); }
+  .feed-dot.neg { background: var(--neg); box-shadow: 0 0 8px var(--neg); }
+  .feed-main { flex: 1; min-width: 0; }
+  .feed-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .feed-title { font-size: 15px; font-weight: 600; }
+  .feed-time { font-size: 12px; color: var(--muted); flex: 0 0 auto; }
+  .feed-detail { font-size: 13px; color: var(--text2); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  /* ── KV rows ───────────────────────────────────────────────── */
+  .kv { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .kv:last-child { border-bottom: none; }
+  .kv-k { font-size: 14px; color: var(--text2); }
+  .kv-v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ── KPI grid ──────────────────────────────────────────────── */
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .kpi { background: var(--surface2); border-radius: 12px; padding: 14px; }
+  .kpi-val { font-size: 24px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .kpi-cap { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-top: 6px; }
+
+  /* ── Sparkline ─────────────────────────────────────────────── */
+  .spark { width: 100%; height: 120px; display: block; }
+  .empty { text-align: center; color: var(--muted); font-size: 14px; padding: 28px 12px; line-height: 1.5; }
+
+  /* ── Strategy + meter rows ─────────────────────────────────── */
+  .strat { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .strat:last-child { border-bottom: none; }
+  .strat-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex: 0 0 auto; }
+  .sd-on { background: var(--pos); box-shadow: 0 0 8px var(--pos); }
+  .sd-off { background: var(--muted); }
+  .meter-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+
+  /* ── Bottom nav ────────────────────────────────────────────── */
+  .bottomnav {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    height: calc(var(--nav-h) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    background: rgba(6, 11, 38, 0.99);
+    border-top: 1px solid var(--line);
+  }
+  .navbtn {
+    appearance: none; border: none; background: none; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; color: var(--muted); font: inherit; padding: 6px 2px;
+    min-height: 48px; transition: color .15s ease;
+  }
+  .navbtn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; }
+  .navbtn span { font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em; }
+  .navbtn.is-active { color: var(--accent); }
+  .navbtn:active { color: var(--text); }
+</style>
+</head>
+<body>
+
+{# ═══ TOP BAR ═══ #}
+<header class="topbar">
+  <div class="brand">Thabrew</div>
+  <div class="topbar-right">
+    <span class="badge badge-{{ mode }}">{{ 'LIVE' if mode == 'live' else 'PAPER' }}</span>
+    <span class="clock num" id="clock">--:--:--</span>
+  </div>
+</header>
+
+<main class="screens">
+
+  {# ═══════════════ HOME ═══════════════ #}
+  <section class="screen is-active" data-screen="home">
+    {% set p9_pct = (phase9.paper_trades_closed / phase9.paper_trades_required) if phase9.paper_trades_required else 0 %}
+    <div class="card">
+      <div class="health">
+        <span class="health-dot h-{{ health.color }}"></span>
+        <div>
+          <div class="health-word hw-{{ health.color }}">{{ health.word }}</div>
+          <div class="health-line">{{ health.line }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card equity-hero">
+      <div class="card-label">{{ 'live' if mode == 'live' else 'paper' }} equity</div>
+      <div class="equity-num">${{ "%.2f"|format(account.equity_usd) }}</div>
+      {% if mode == 'paper' and paper_starting_equity > 0 %}
+        {% set _pct = ((account.equity_usd - paper_starting_equity) / paper_starting_equity) * 100 %}
+        <div class="equity-sub num {% if _pct >= 0 %}pos{% else %}neg{% endif %}">{% if _pct >= 0 %}+{% endif %}{{ "%.1f"|format(_pct) }}% · since ${{ "%.0f"|format(paper_starting_equity) }} start</div>
+      {% else %}
+        <div class="equity-sub num {% if account.day_pnl_usd >= 0 %}pos{% else %}neg{% endif %}">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }} today</div>
+      {% endif %}
+    </div>
+
+    <div class="statrow">
+      <div class="stat">
+        <div class="stat-val">{{ account.live_position_count if mode == 'live' else account.paper_position_count }}</div>
+        <div class="stat-cap">positions</div>
+      </div>
+      <div class="stat">
+        <div class="stat-val neg">${{ "%.0f"|format(risk.worst_case_usd|abs) }}</div>
+        <div class="stat-cap">at risk</div>
+      </div>
+      <div class="stat">
+        <div class="stat-val">{% if account.day_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(account.day_pnl_usd) }}</div>
+        <div class="stat-cap">today P&amp;L</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="meter-head">
+        <span class="card-label">Phase 9 unlock</span>
+        <span class="num muted">{{ phase9.paper_trades_closed }} / {{ phase9.paper_trades_required }}</span>
+      </div>
+      <div class="bar"><i style="width: {{ (p9_pct * 100)|round(1) }}%"></i></div>
+      <div class="card-sub" style="margin-top:10px;">{{ (p9_pct * 100)|round(0)|int }}% toward the trade-count gate.</div>
+    </div>
+
+    <div class="card">
+      <div class="card-label">your next action</div>
+      <div style="font-size:18px;font-weight:700;margin-top:6px;">
+        {% if detail.bot_status == 'running' %}<span class="pos">None needed.</span>{% else %}Check halt status.{% endif %}
+      </div>
+      <div class="card-sub" style="margin-top:4px;">Autonomous · Telegram alerts on every trade.</div>
+    </div>
+  </section>
+
+  {# ═══════════════ TRADES ═══════════════ #}
+  <section class="screen" data-screen="trades">
+    <div class="screen-title">Trade activity</div>
+    <div class="card">
+      <div class="card-label" style="margin-bottom:8px;">live feed · mirrors Telegram</div>
+      {% if trade_feed %}
+        {% for e in trade_feed %}
+        <div class="feed-item">
+          <span class="feed-dot {{ e.tone }}"></span>
+          <div class="feed-main">
+            <div class="feed-head">
+              <span class="feed-title {% if e.tone == 'pos' %}pos{% elif e.tone == 'neg' %}neg{% endif %}">{{ e.headline }}</span>
+              <span class="feed-time num">{{ e.ts | local('%m-%d %H:%M') }}</span>
+            </div>
+            <div class="feed-detail">{{ e.detail }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty">No trades yet. When the bot opens or closes a position it appears here instantly — the same notification you get on Telegram.</div>
+      {% endif %}
+    </div>
+
+    {% if positions %}
+    <div class="screen-title">Open positions</div>
+    <div class="card">
+      {% for p in positions %}
+      <div class="kv">
+        <span class="kv-k">{{ p.symbol }} <span class="{% if p.side == 'long' %}pos{% else %}neg{% endif %}">{{ p.side|upper }}</span></span>
+        <span class="kv-v">@ ${{ "%.2f"|format(p.entry_price) }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="screen-title">What Claude thought · recent</div>
+    <div class="card">
+      {% if risk_rejected %}
+        {% for r in risk_rejected[:6] %}
+        <div class="feed-item">
+          <span class="feed-dot"></span>
+          <div class="feed-main">
+            <div class="feed-head">
+              <span class="feed-title">{{ r.symbol }}</span>
+              <span class="feed-time num">conf {{ "%.2f"|format(r.confidence) }}</span>
+            </div>
+            <div class="feed-detail" style="white-space:normal;">{{ (r.thesis or r.catalyst or 'no reasoning recorded')[:120] }}</div>
+            <div class="feed-detail muted">→ {{ r.reason_code }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty">No proposals in the last 7 days.</div>
+      {% endif %}
+    </div>
+  </section>
+
+  {# ═══════════════ PERFORMANCE ═══════════════ #}
+  <section class="screen" data-screen="perf">
+    <div class="screen-title">Equity · 30d</div>
+    <div class="card">
+      <div class="card-label">{{ 'live' if mode == 'live' else 'paper' }} equity curve</div>
+      <svg class="spark" id="spark" preserveAspectRatio="none" aria-label="equity curve"></svg>
+      <div id="spark-empty" class="empty" style="display:none;">No equity history in the 30d window yet.</div>
+    </div>
+
+    <div class="screen-title">Performance</div>
+    {% if ekpi.trade_count > 0 %}
+    <div class="kpi-grid">
+      <div class="kpi"><div class="kpi-val {% if ekpi.total_return_pct >= 0 %}pos{% else %}neg{% endif %}">{% if ekpi.total_return_pct >= 0 %}+{% endif %}{{ "%.1f"|format(ekpi.total_return_pct * 100) }}%</div><div class="kpi-cap">total return</div></div>
+      <div class="kpi"><div class="kpi-val">{{ "%.2f"|format(ekpi.sharpe) if ekpi.sharpe else "—" }}</div><div class="kpi-cap">sharpe</div></div>
+      <div class="kpi"><div class="kpi-val">{{ "%.0f"|format(ekpi.win_rate * 100) }}%</div><div class="kpi-cap">win rate</div></div>
+      <div class="kpi"><div class="kpi-val">{{ ekpi.trade_count }}</div><div class="kpi-cap">trades</div></div>
+    </div>
+    {% else %}
+    <div class="card"><div class="empty">No closed trades yet. Win rate, Sharpe, and return populate after the first trade closes.</div></div>
+    {% endif %}
+
+    <div class="screen-title">Per-strategy P&amp;L</div>
+    <div class="card">
+      {% if strategy_stats %}
+        {% for st in strategy_stats %}
+        <div class="kv">
+          <span class="kv-k">{{ st.label }} <span class="muted num">· {{ st.trades }}t</span></span>
+          <span class="kv-v {% if st.total_pnl_usd >= 0 %}pos{% else %}neg{% endif %}">{% if st.total_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(st.total_pnl_usd) }}</span>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty">Once trades close, this shows which engine (news vs market sweep) makes money.</div>
+      {% endif %}
+    </div>
+
+    {% if mode == 'live' and capital.available %}
+    <div class="screen-title">Capital flows</div>
+    <div class="card">
+      <div class="kv"><span class="kv-k">Total deposited</span><span class="kv-v pos">+${{ "%.2f"|format(capital.total_deposited_usd) }}</span></div>
+      {% if capital.total_withdrawn_usd > 0 %}<div class="kv"><span class="kv-k">Total withdrawn</span><span class="kv-v neg">-${{ "%.2f"|format(capital.total_withdrawn_usd) }}</span></div>{% endif %}
+      <div class="kv"><span class="kv-k">Net capital in</span><span class="kv-v">${{ "%.2f"|format(capital.net_capital_usd) }}</span></div>
+      {% for f in capital.flows[:8] %}
+      <div class="kv">
+        <span class="kv-k">{{ f.kind }} <span class="muted num">{{ f.timestamp | local('%m-%d') }}</span></span>
+        <span class="kv-v {% if f.inflow %}pos{% else %}neg{% endif %}">{% if f.inflow %}+{% else %}-{% endif %}${{ "%.2f"|format(f.amount_usd) }}</span>
+      </div>
+      {% endfor %}
+      <div class="card-sub" style="margin-top:10px;">Deposits/withdrawals are capital you moved — never counted as trading P&amp;L.</div>
+    </div>
+    {% endif %}
+  </section>
+
+  {# ═══════════════ RISK ═══════════════ #}
+  <section class="screen" data-screen="risk">
+    <div class="screen-title">Safety rails</div>
+    <div class="card">
+      <div class="card-sub" style="margin-bottom:14px;">Hard, code-locked floors. When a bar fills, the bot halts itself and stops opening new trades.</div>
+
+      <div style="margin-bottom:18px;">
+        <div class="meter-head">
+          <span class="card-label">daily-loss halt</span>
+          <span class="num muted">{{ "%.1f"|format(risk_rails.daily_loss.used_pct) }}% of -{{ "%.0f"|format(risk_rails.daily_loss.limit_pct) }}%</span>
+        </div>
+        <div class="bar {% if risk_rails.daily_loss.fill_pct > 70 %}warn{% else %}pos{% endif %}"><i style="width: {{ risk_rails.daily_loss.fill_pct|round(1) }}%"></i></div>
+        <div class="card-sub" style="margin-top:8px;">Room before halt: <span class="pos num">${{ "%.2f"|format(risk_rails.daily_loss.room_usd) }}</span></div>
+      </div>
+
+      <div>
+        <div class="meter-head">
+          <span class="card-label">drawdown halt</span>
+          <span class="num muted">{{ "%.1f"|format(risk_rails.drawdown.used_pct) }}% of -{{ "%.0f"|format(risk_rails.drawdown.limit_pct) }}%</span>
+        </div>
+        <div class="bar {% if risk_rails.drawdown.fill_pct > 70 %}warn{% else %}pos{% endif %}"><i style="width: {{ risk_rails.drawdown.fill_pct|round(1) }}%"></i></div>
+        <div class="card-sub" style="margin-top:8px;">Room before halt: <span class="pos num">${{ "%.2f"|format(risk_rails.drawdown.room_usd) }}</span></div>
+      </div>
+    </div>
+
+    <div class="screen-title">Always active</div>
+    <div class="card">
+      <div class="kv"><span class="kv-k">Max margin / position</span><span class="kv-v">40%</span></div>
+      <div class="kv"><span class="kv-k">Max concurrent positions</span><span class="kv-v">5</span></div>
+      <div class="kv"><span class="kv-k">Margin mode</span><span class="kv-v">Isolated</span></div>
+      <div class="kv"><span class="kv-k">Stop-loss</span><span class="kv-v">At entry, every trade</span></div>
+    </div>
+
+    <div class="screen-title">Strategies running</div>
+    <div class="card">
+      {% for s in strategies_config %}
+      <div class="strat">
+        <span class="strat-dot {% if s.enabled %}sd-on{% else %}sd-off{% endif %}"></span>
+        <div class="feed-main">
+          <div class="feed-head">
+            <span class="feed-title">{{ s.name }}</span>
+            <span class="feed-time">{{ 'active' if s.enabled else 'off' }}</span>
+          </div>
+          <div class="feed-detail" style="white-space:normal;">{{ s.detail }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  {# ═══════════════ SYSTEM ═══════════════ #}
+  <section class="screen" data-screen="system">
+    <div class="screen-title">LLM budget · today</div>
+    <div class="card">
+      {% set llm_pct = ((account.llm_today_usd / llm_daily_budget_usd) * 100) if llm_daily_budget_usd else 0 %}
+      <div class="meter-head">
+        <span class="card-label">spent today</span>
+        <span class="num">${{ "%.4f"|format(account.llm_today_usd) }} / ${{ "%.2f"|format(llm_daily_budget_usd) }}</span>
+      </div>
+      <div class="bar {% if llm_pct > 80 %}warn{% endif %}"><i style="width: {{ llm_pct|round(1) if llm_pct < 100 else 100 }}%"></i></div>
+      <div class="card-sub" style="margin-top:10px;">Last scan: {% if right_now.last_scan_at %}{{ right_now.last_scan_at | local('%H:%M') }} · polled {{ right_now.last_scan_items_polled }}{% else %}awaiting{% endif %}</div>
+    </div>
+
+    <div class="screen-title">Research collectors</div>
+    <div class="card">
+      <div class="kv"><span class="kv-k">Track A · structural-arb</span><span class="kv-v pos">running</span></div>
+      <div class="kv"><span class="kv-k">Track B · trade ingester</span><span class="kv-v pos">daily</span></div>
+      <div class="card-sub" style="margin-top:10px;">Polymarket data acquisition on the VPS.</div>
+    </div>
+
+    <div class="screen-title">Event log</div>
+    <div class="card">
+      {% if events %}
+        {% for e in events[:12] %}
+        <div class="feed-item">
+          <span class="feed-dot {% if e.severity == 'error' %}neg{% elif e.severity == 'warn' %}{% endif %}"></span>
+          <div class="feed-main">
+            <div class="feed-head">
+              <span class="feed-title" style="font-size:14px;">{{ e.message[:70] }}</span>
+              <span class="feed-time num">{{ e.ts | local('%H:%M') }}</span>
+            </div>
+            <div class="feed-detail muted">{{ e.kind }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty">No events recorded yet.</div>
+      {% endif %}
+    </div>
+  </section>
+
+</main>
+
+{# ═══ BOTTOM NAV ═══ #}
+<nav class="bottomnav">
+  <button class="navbtn is-active" data-tab="home" aria-label="Home">
+    <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V10"/></svg>
+    <span>Home</span>
+  </button>
+  <button class="navbtn" data-tab="trades" aria-label="Trades">
+    <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
+    <span>Trades</span>
+  </button>
+  <button class="navbtn" data-tab="perf" aria-label="Performance">
+    <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M21 7v6h-6"/></svg>
+    <span>Perf</span>
+  </button>
+  <button class="navbtn" data-tab="risk" aria-label="Risk">
+    <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>
+    <span>Risk</span>
+  </button>
+  <button class="navbtn" data-tab="system" aria-label="System">
+    <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+    <span>System</span>
+  </button>
+</nav>
+
+<script id="curve-data" type="application/json">{{ curve_data | tojson | safe }}</script>
+<script>
+(function () {
+  // ── Tab switching (native, instant) ──
+  var btns = document.querySelectorAll('.navbtn');
+  var screens = document.querySelectorAll('.screen');
+  function show(tab) {
+    screens.forEach(function (s) { s.classList.toggle('is-active', s.dataset.screen === tab); });
+    btns.forEach(function (b) { b.classList.toggle('is-active', b.dataset.tab === tab); });
+    window.scrollTo(0, 0);
+  }
+  btns.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.tab); }); });
+
+  // ── Clock ──
+  function tick() {
+    var d = new Date();
+    var el = document.getElementById('clock');
+    if (el) el.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  tick(); setInterval(tick, 1000);
+
+  // ── Inline SVG equity sparkline (no chart library) ──
+  try {
+    var data = JSON.parse(document.getElementById('curve-data').textContent || '[]');
+    var svg = document.getElementById('spark');
+    if (!data.length) {
+      if (svg) svg.style.display = 'none';
+      var em = document.getElementById('spark-empty'); if (em) em.style.display = 'block';
+    } else {
+      var W = 320, H = 120, pad = 6;
+      var vals = data.map(function (p) { return p.value; });
+      var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+      var range = (max - min) || 1;
+      var n = data.length;
+      var pts = data.map(function (p, i) {
+        var x = pad + (i / (n - 1 || 1)) * (W - 2 * pad);
+        var y = pad + (1 - (p.value - min) / range) * (H - 2 * pad);
+        return x.toFixed(1) + ',' + y.toFixed(1);
+      });
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      var line = pts.join(' ');
+      var area = 'M' + pad + ',' + (H - pad) + ' L' + line.replace(/ /g, ' L') + ' L' + (W - pad) + ',' + (H - pad) + ' Z';
+      svg.innerHTML =
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="rgba(0,240,255,0.35)"/>' +
+        '<stop offset="1" stop-color="rgba(0,240,255,0)"/></linearGradient></defs>' +
+        '<path d="' + area + '" fill="url(#g)"/>' +
+        '<polyline points="' + line + '" fill="none" stroke="#00f0ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    }
+  } catch (err) { /* sparkline is best-effort */ }
+})();
+</script>
+</body>
+</html>

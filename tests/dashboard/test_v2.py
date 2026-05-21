@@ -151,3 +151,54 @@ def test_v2_preserves_v1_routes(empty_session_factory) -> None:
     for path in ("/", "/live", "/proposals", "/equity"):
         r = client.get(path)
         assert r.status_code == 200, f"{path} returned {r.status_code}"
+
+
+# ── Mobile template (bottom-tab app) ───────────────────────────────────────
+
+def test_v2_mobile_renders_via_view_param(empty_session_factory) -> None:
+    """?view=mobile serves the purpose-built mobile app with bottom-tab
+    nav and NONE of the desktop heavy deps (no Tailwind CDN, Three.js,
+    Lenis). Same context dict, different template."""
+    app = create_app(empty_session_factory)
+    client = TestClient(app)
+    r = client.get("/v2?view=mobile")
+    assert r.status_code == 200
+    # Bottom-tab navigation present with all 5 tabs.
+    assert "bottomnav" in r.text
+    for tab in ("Home", "Trades", "Perf", "Risk", "System"):
+        assert f">{tab}</span>" in r.text, f"missing nav tab: {tab}"
+    # Heavy desktop deps must NOT be loaded on mobile.
+    assert "cdn.tailwindcss.com" not in r.text
+    assert "three.min.js" not in r.text
+    assert "lenis" not in r.text.lower()
+    # Inline SVG sparkline (no chart library).
+    assert 'id="spark"' in r.text
+
+
+def test_v2_mobile_detected_by_user_agent(empty_session_factory) -> None:
+    """A phone User-Agent auto-routes to the mobile template; a desktop
+    UA gets the desktop template."""
+    app = create_app(empty_session_factory)
+    client = TestClient(app)
+    iphone = (
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+        "AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+    )
+    r_mobile = client.get("/v2", headers={"user-agent": iphone})
+    assert "bottomnav" in r_mobile.text
+    assert "cdn.tailwindcss.com" not in r_mobile.text
+
+    desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+    r_desktop = client.get("/v2", headers={"user-agent": desktop})
+    assert "bottomnav" not in r_desktop.text
+    assert "cdn.tailwindcss.com" in r_desktop.text
+
+
+def test_v2_desktop_override_on_mobile_ua(empty_session_factory) -> None:
+    """?view=desktop forces the desktop template even on a phone UA."""
+    app = create_app(empty_session_factory)
+    client = TestClient(app)
+    iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"
+    r = client.get("/v2?view=desktop", headers={"user-agent": iphone})
+    assert "bottomnav" not in r.text
+    assert "cdn.tailwindcss.com" in r.text

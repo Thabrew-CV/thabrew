@@ -483,40 +483,51 @@ def create_app(
             },
         }
 
-        return templates.TemplateResponse(
-            request, "v2.html",
-            {
-                "active_view": "v2",
-                "mode": mode,
-                "now": datetime.now(UTC),
-                "x_api_today_usd": 0.0,  # not yet wired — see _X_API_DAILY_BUDGET_USD
-                "x_api_budget_usd": _X_API_DAILY_BUDGET_USD,
-                "account": account,
-                "positions": positions,
-                "detail": detail,
-                "ekpi": ekpi_30d,
-                "breakdowns": breakdowns,
-                "funnel": funnel,
-                "kpi": kpi,
-                "reasons": reasons,
-                "risk_rejected": risk_rej,
-                "phase9": p9,
-                "events": events,
-                "right_now": rn,
-                "risk": risk,
-                "curve_data": curve_data,
-                "hwm_points": hwm_points,
-                "paper_starting_equity": paper_starting_equity,
-                "llm_daily_budget_usd": llm_daily_budget_usd,
-                "capital": capital,
-                "trade_feed": tfeed,
-                "health": health,
-                "strategies_config": strategies_config,
-                "strategy_stats": strat,
-                "risk_rails": risk_rails,
-                "hx_request": False,
-            },
+        ctx = {
+            "active_view": "v2",
+            "mode": mode,
+            "now": datetime.now(UTC),
+            "x_api_today_usd": 0.0,  # not yet wired — see _X_API_DAILY_BUDGET_USD
+            "x_api_budget_usd": _X_API_DAILY_BUDGET_USD,
+            "account": account,
+            "positions": positions,
+            "detail": detail,
+            "ekpi": ekpi_30d,
+            "breakdowns": breakdowns,
+            "funnel": funnel,
+            "kpi": kpi,
+            "reasons": reasons,
+            "risk_rejected": risk_rej,
+            "phase9": p9,
+            "events": events,
+            "right_now": rn,
+            "risk": risk,
+            "curve_data": curve_data,
+            "hwm_points": hwm_points,
+            "paper_starting_equity": paper_starting_equity,
+            "llm_daily_budget_usd": llm_daily_budget_usd,
+            "capital": capital,
+            "trade_feed": tfeed,
+            "health": health,
+            "strategies_config": strategies_config,
+            "strategy_stats": strat,
+            "risk_rails": risk_rails,
+            "hx_request": False,
+        }
+
+        # Pick the template by device. Phones get a purpose-built,
+        # bottom-tab-navigation app (v2_mobile.html) — no WebGL, no
+        # Tailwind CDN, no smooth-scroll lib, native scrolling. Desktop
+        # keeps the immersive long-scroll. `?view=desktop|mobile`
+        # overrides the auto-detection for testing.
+        view = (request.query_params.get("view") or "").lower()
+        ua = (request.headers.get("user-agent") or "").lower()
+        is_mobile_ua = any(
+            tok in ua for tok in ("iphone", "android", "ipod", "mobile")
         )
+        use_mobile = view == "mobile" or (is_mobile_ua and view != "desktop")
+        template = "v2_mobile.html" if use_mobile else "v2.html"
+        return templates.TemplateResponse(request, template, ctx)
 
     return app
 
