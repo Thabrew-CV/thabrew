@@ -529,6 +529,74 @@ def create_app(
         template = "v2_mobile.html" if use_mobile else "v2.html"
         return templates.TemplateResponse(request, template, ctx)
 
+    # ── Control center (docs/09) — operator learning instrument ──────────
+    @app.get("/cc", response_class=HTMLResponse)
+    @app.get("/cc/{tab}", response_class=HTMLResponse)
+    async def control_center(request: Request, tab: str = "book") -> Any:
+        """The learning-first control center. 5 tabs (Book/Brain/Playbook/
+        Safety Net/Learn); The Book is built, the rest are staged. Reuses
+        the per-trade story spine (docs/09)."""
+        from thabrew.dashboard.story import (
+            closed_trade_stories,
+            open_trade_stories,
+        )
+
+        env_default = (os.environ.get("DASHBOARD_MODE") or "live").lower()
+        env_default = env_default if env_default in ("paper", "live") else "live"
+        raw_mode = (request.query_params.get("mode") or env_default).lower()
+        mode = raw_mode if raw_mode in ("paper", "live") else env_default
+        paper = mode == "paper"
+
+        tab = (tab or "book").lower()
+        if tab not in ("book", "brain", "playbook", "safety", "learn"):
+            tab = "book"
+
+        # "Started $X" baseline = the earliest equity snapshot for this
+        # mode (the real deposited capital), NOT the paper default — the
+        # operator needs honest numbers. Falls back to settings only when
+        # no snapshot exists yet.
+        from sqlalchemy import select as _select
+
+        from thabrew.storage.models import EquitySnapshot as _ES
+        async with session_factory() as _s:
+            first_snap = (
+                await _s.execute(
+                    _select(_ES.equity)
+                    .where(_ES.paper.is_(paper))
+                    .order_by(_ES.timestamp.asc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+        if first_snap is not None:
+            start_equity = float(first_snap)
+        else:
+            try:
+                from thabrew.config.settings import get_settings
+                start_equity = float(get_settings().paper_starting_equity_usd)
+            except Exception:
+                start_equity = 71.0
+
+        account = await account_summary(session_factory)
+        open_stories: list[Any] = []
+        closed_stories: list[Any] = []
+        if tab in ("book", "learn"):
+            open_stories = await open_trade_stories(
+                session_factory, mid_provider=mid_provider,
+            )
+            closed_stories = await closed_trade_stories(
+                session_factory, paper=paper,
+            )
+
+        ctx: dict[str, Any] = {
+            "mode": mode,
+            "active_tab": tab,
+            "account": account,
+            "open_stories": open_stories,
+            "closed_stories": closed_stories,
+            "start_equity": start_equity,
+        }
+        return templates.TemplateResponse(request, "control_center.html", ctx)
+
     return app
 
 

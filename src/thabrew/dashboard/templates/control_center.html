@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Thabrew · Control Center</title>
+  <style>
+    :root{
+      --bg:#05060c; --panel:rgba(20,24,38,.72); --panel-edge:rgba(120,140,200,.14);
+      --ink:#eaf0ff; --ink-dim:#9aa6c8; --ink-faint:#69739a;
+      --up:#27d39a; --down:#ff6b81; --accent:#ff8a00; --accent2:#36b7ff;
+      --radius:18px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0}
+    body{
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
+      background:
+        radial-gradient(1200px 700px at 78% -8%, rgba(255,138,0,.10), transparent 60%),
+        radial-gradient(900px 600px at 8% 102%, rgba(54,183,255,.10), transparent 55%),
+        var(--bg);
+      color:var(--ink); -webkit-font-smoothing:antialiased;
+      min-height:100dvh; padding-bottom:88px;
+    }
+    a{color:inherit;text-decoration:none}
+    .wrap{max-width:760px;margin:0 auto;padding:18px 16px 8px}
+
+    /* Top bar */
+    .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+    .brand{font-weight:800;letter-spacing:.5px;font-size:18px}
+    .brand small{display:block;font-weight:500;color:var(--ink-faint);font-size:11px;letter-spacing:1.5px;text-transform:uppercase}
+    .modepill{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;
+      padding:6px 11px;border-radius:999px;border:1px solid var(--panel-edge);background:var(--panel);color:var(--accent)}
+
+    /* Equity headline */
+    .equity{background:var(--panel);border:1px solid var(--panel-edge);border-radius:var(--radius);
+      padding:16px 18px;margin-bottom:16px;backdrop-filter:blur(10px)}
+    .equity .big{font-size:34px;font-weight:800;letter-spacing:-.5px}
+    .equity .sub{color:var(--ink-dim);font-size:13px;margin-top:3px}
+
+    /* Tab content */
+    .lead{font-size:13px;color:var(--ink-dim);margin:2px 2px 14px;line-height:1.5}
+    .lead b{color:var(--ink)}
+
+    /* Story card */
+    .story{background:var(--panel);border:1px solid var(--panel-edge);border-radius:var(--radius);
+      padding:16px 16px 14px;margin-bottom:14px;backdrop-filter:blur(10px)}
+    .story .head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+    .sym{font-size:19px;font-weight:800;letter-spacing:.3px}
+    .dir{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;
+      padding:4px 9px;border-radius:999px}
+    .dir.up{background:rgba(39,211,154,.14);color:var(--up);border:1px solid rgba(39,211,154,.3)}
+    .dir.down{background:rgba(255,107,129,.14);color:var(--down);border:1px solid rgba(255,107,129,.3)}
+    .tag{font-size:11px;color:var(--ink-faint);margin-left:auto;text-align:right}
+    .beat{font-size:14px;line-height:1.6;color:var(--ink);margin:8px 0}
+    .beat.why{color:var(--ink-dim)}
+    .rr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}
+    .rr .cell{border-radius:14px;padding:11px 12px;border:1px solid var(--panel-edge)}
+    .rr .cell .k{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--ink-faint)}
+    .rr .cell .v{font-size:20px;font-weight:800;margin-top:3px}
+    .rr .win{background:rgba(39,211,154,.08)} .rr .win .v{color:var(--up)}
+    .rr .loss{background:rgba(255,107,129,.08)} .rr .loss .v{color:var(--down)}
+    .now{font-size:13px;margin-top:10px;padding-top:10px;border-top:1px solid var(--panel-edge);color:var(--ink-dim)}
+    .now b.up{color:var(--up)} .now b.down{color:var(--down)}
+    .prices{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink-faint);margin-top:8px}
+    .prices b{color:var(--ink-dim);font-weight:700}
+    .outcome{margin-top:12px;padding:11px 12px;border-radius:14px;background:rgba(255,255,255,.03);border:1px solid var(--panel-edge)}
+    .outcome .lesson{font-size:12.5px;color:var(--accent);margin-top:6px;font-weight:600}
+
+    .section-h{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--ink-faint);margin:22px 2px 10px}
+    .empty{background:var(--panel);border:1px dashed var(--panel-edge);border-radius:var(--radius);
+      padding:26px 18px;text-align:center;color:var(--ink-dim);font-size:14px;line-height:1.6}
+    .empty .em{font-size:30px;display:block;margin-bottom:8px}
+
+    .soon{background:var(--panel);border:1px solid var(--panel-edge);border-radius:var(--radius);
+      padding:30px 20px;text-align:center;backdrop-filter:blur(10px)}
+    .soon .em{font-size:36px;display:block;margin-bottom:10px}
+    .soon h2{margin:0 0 8px;font-size:20px}
+    .soon p{margin:0 auto;max-width:420px;color:var(--ink-dim);font-size:14px;line-height:1.6}
+
+    /* Bottom tab bar */
+    .tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;
+      display:flex;justify-content:space-around;align-items:stretch;
+      background:rgba(8,10,18,.92);backdrop-filter:blur(16px);
+      border-top:1px solid var(--panel-edge);padding:8px 6px calc(8px + env(safe-area-inset-bottom))}
+    .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+      padding:6px 2px;color:var(--ink-faint);font-size:10.5px;font-weight:600;letter-spacing:.3px}
+    .tab .ic{font-size:19px;line-height:1}
+    .tab.active{color:var(--accent)}
+    .tab.active .ic{filter:drop-shadow(0 0 8px rgba(255,138,0,.5))}
+    @media(min-width:760px){
+      .tabs{position:sticky;top:0;bottom:auto;max-width:760px;margin:0 auto 8px;border-radius:var(--radius);
+        border:1px solid var(--panel-edge);padding:8px}
+      body{padding-bottom:24px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand">Thabrew<small>Control Center</small></div>
+      <div class="modepill">{{ "live · mainnet" if mode == "live" else "paper" }}</div>
+    </div>
+
+    <div class="equity">
+      <div class="big">${{ '%.2f'|format(account.equity_usd) }}</div>
+      <div class="sub">your money right now · started ${{ '%.0f'|format(start_equity) }}</div>
+    </div>
+
+    {% if active_tab == "book" %}
+      <div class="lead">Every trade, told as a <b>story</b>: why we took it, what you stand to win, the most you can lose, and where it stands right now.</div>
+
+      {% if open_stories %}
+        <div class="section-h">Open right now — {{ open_stories|length }}</div>
+        {% for s in open_stories %}
+        <div class="story">
+          <div class="head">
+            <span class="sym">{{ s.symbol }}</span>
+            <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'BETTING UP' if s.direction == 'long' else 'BETTING DOWN' }}</span>
+            <span class="tag">{{ s.strategy_label or '—' }}{% if s.confidence is not none %}<br>{{ '%.0f'|format(s.confidence*100) }}% confident{% endif %}</span>
+          </div>
+          <div class="beat why">{{ s.beat_why }}</div>
+          <div class="rr">
+            <div class="cell win"><div class="k">If it wins</div><div class="v">+${{ '%.2f'|format(s.win_usd) }}</div></div>
+            <div class="cell loss"><div class="k">Most you can lose</div><div class="v">${{ '%.2f'|format(s.max_loss_usd) }}</div></div>
+          </div>
+          <div class="prices">
+            <span><b>Entry</b> ${{ '%.4f'|format(s.entry_price) if s.entry_price < 1 else ('%.2f'|format(s.entry_price) if s.entry_price < 1000 else '{:,.0f}'.format(s.entry_price)) }}</span>
+            <span><b>Take-profit</b> ${{ '%.4f'|format(s.tp_price) if s.tp_price < 1 else ('%.2f'|format(s.tp_price) if s.tp_price < 1000 else '{:,.0f}'.format(s.tp_price)) }}</span>
+            <span><b>Stop</b> ${{ '%.4f'|format(s.stop_price) if s.stop_price < 1 else ('%.2f'|format(s.stop_price) if s.stop_price < 1000 else '{:,.0f}'.format(s.stop_price)) }}</span>
+          </div>
+          {% if s.current_pnl_usd is not none %}
+          <div class="now">Right now you're
+            <b class="{{ 'up' if s.current_pnl_usd >= 0 else 'down' }}">{{ 'up' if s.current_pnl_usd >= 0 else 'down' }} ${{ '%.2f'|format(s.current_pnl_usd|abs) }}</b>.</div>
+          {% else %}
+          <div class="now">Live price isn't available this moment.</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty"><span class="em">🕊️</span>No open trades right now. When the AI takes one, its full story shows up here — what it bet, why, and what's at stake.</div>
+      {% endif %}
+
+      {% if closed_stories %}
+        <div class="section-h">Recently closed</div>
+        {% for s in closed_stories %}
+        <div class="story">
+          <div class="head">
+            <span class="sym">{{ s.symbol }}</span>
+            <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'WAS UP-BET' if s.direction == 'long' else 'WAS DOWN-BET' }}</span>
+            <span class="tag">{{ s.strategy_label or '—' }}</span>
+          </div>
+          <div class="beat why">{{ s.beat_why }}</div>
+          <div class="outcome">
+            <div class="beat">{{ s.beat_outcome }}</div>
+            <div class="lesson">{{ s.beat_takeaway }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      {% endif %}
+
+    {% elif active_tab == "brain" %}
+      <div class="soon"><span class="em">🧠</span><h2>The Brain</h2><p>How the AI thinks — every proposal it considered, why it took or skipped each one (in plain words), and whether its confidence is honest. Coming next.</p></div>
+    {% elif active_tab == "playbook" %}
+      <div class="soon"><span class="em">📖</span><h2>The Playbook</h2><p>What we're doing and why — our strategy in plain English, how it sizes each bet, and what it costs to run. Coming next.</p></div>
+    {% elif active_tab == "safety" %}
+      <div class="soon"><span class="em">🛡️</span><h2>The Safety Net</h2><p>Every rule that protects your money, shown as "you're here / the limit's there" — so you understand why some trades get refused. Coming next.</p></div>
+    {% elif active_tab == "learn" %}
+      <div class="soon"><span class="em">🎓</span><h2>Learn</h2><p>Your trading journal — every past trade as a story with its lesson, newest first, so you get sharper by the day. Coming next.</p></div>
+    {% endif %}
+  </div>
+
+  <nav class="tabs">
+    <a class="tab {{ 'active' if active_tab=='book' else '' }}" href="/cc/book"><span class="ic">💼</span>Book</a>
+    <a class="tab {{ 'active' if active_tab=='brain' else '' }}" href="/cc/brain"><span class="ic">🧠</span>Brain</a>
+    <a class="tab {{ 'active' if active_tab=='playbook' else '' }}" href="/cc/playbook"><span class="ic">📖</span>Playbook</a>
+    <a class="tab {{ 'active' if active_tab=='safety' else '' }}" href="/cc/safety"><span class="ic">🛡️</span>Safety</a>
+    <a class="tab {{ 'active' if active_tab=='learn' else '' }}" href="/cc/learn"><span class="ic">🎓</span>Learn</a>
+  </nav>
+</body>
+</html>
