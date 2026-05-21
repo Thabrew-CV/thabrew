@@ -177,7 +177,17 @@
 
     <div class="equity">
       <div class="big">${{ '%.2f'|format(account.equity_usd) }}</div>
-      <div class="sub">your money right now · started ${{ '%.0f'|format(start_equity) }}</div>
+      <div class="sub">started ${{ '%.0f'|format(start_equity) }} ·
+        <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
+      {% if equity_chart.has_data %}
+      <svg viewBox="0 0 {{ equity_chart.width }} {{ equity_chart.height }}" preserveAspectRatio="none" style="width:100%;height:84px;display:block;margin-top:12px">
+        <defs><linearGradient id="eqfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff8a00" stop-opacity="0.26"/><stop offset="100%" stop-color="#ff8a00" stop-opacity="0"/></linearGradient></defs>
+        <line x1="0" y1="{{ equity_chart.baseline_y }}" x2="{{ equity_chart.width }}" y2="{{ equity_chart.baseline_y }}" stroke="rgba(255,255,255,.20)" stroke-width="1" stroke-dasharray="5 5"/>
+        <polygon points="{{ equity_chart.area_points }}" fill="url(#eqfill)"/>
+        <polyline points="{{ equity_chart.line_points }}" fill="none" stroke="{{ '#27d39a' if equity_chart.rising else '#ff6b81' }}" stroke-width="2.5" stroke-linejoin="round"/>
+      </svg>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--ink-faint);margin-top:3px"><span>low ${{ '%.2f'|format(equity_chart.lo) }}</span><span>high ${{ '%.2f'|format(equity_chart.hi) }} · start ${{ '%.0f'|format(equity_chart.start) }}</span></div>
+      {% endif %}
     </div>
 
     {% if active_tab == "book" %}

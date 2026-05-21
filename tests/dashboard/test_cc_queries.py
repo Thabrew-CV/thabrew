@@ -3,10 +3,31 @@
 from __future__ import annotations
 
 from thabrew.dashboard.cc_queries import (
+    build_equity_chart,
     build_safety_rails,
     confidence_ladder,
     plain_reason,
 )
+
+
+class TestEquityChart:
+    def test_too_few_points_no_data(self):
+        assert build_equity_chart([], start=71.0).has_data is False
+        assert build_equity_chart([70.0], start=71.0).has_data is False
+
+    def test_builds_points_and_baseline(self):
+        ec = build_equity_chart([71.0, 68.0, 67.0], start=71.0)
+        assert ec.has_data is True
+        assert "," in ec.line_points and len(ec.line_points.split()) == 3
+        assert ec.lo == 67.0 and ec.hi == 71.0
+        assert ec.last == 67.0
+        assert ec.rising is False        # ended below start
+        assert 0 <= ec.baseline_y <= ec.height
+
+    def test_rising_when_above_start(self):
+        ec = build_equity_chart([71.0, 75.0, 80.0], start=71.0)
+        assert ec.rising is True
+        assert ec.hi == 80.0
 
 
 class TestSafetyRails:

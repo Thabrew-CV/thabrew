@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -47,11 +48,13 @@ class EquitySnapshotLoop:
         session_factory: async_sessionmaker[AsyncSession],
         paper: bool,
         interval_s: float = 60.0,
+        time_provider: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._clients = clients
         self._session_factory = session_factory
         self._paper = paper
         self._interval_s = interval_s
+        self._now = time_provider
         self._stop_event = asyncio.Event()
 
     def request_stop(self) -> None:
@@ -133,7 +136,7 @@ class EquitySnapshotLoop:
             prev_hwm = float(prev.high_water_mark) if prev is not None else 0.0
             new_hwm = max(prev_hwm, total_equity)
 
-            now = datetime.now(UTC)
+            now = self._now()
             snap = EquitySnapshot(
                 timestamp=now,
                 equity=total_equity,

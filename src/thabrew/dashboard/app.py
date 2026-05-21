@@ -556,30 +556,18 @@ def create_app(
         if tab not in ("book", "brain", "playbook", "safety", "learn"):
             tab = "book"
 
-        # "Started $X" baseline = the earliest equity snapshot for this
-        # mode (the real deposited capital), NOT the paper default — the
-        # operator needs honest numbers. Falls back to settings only when
-        # no snapshot exists yet.
-        from sqlalchemy import select as _select
-
-        from thabrew.storage.models import EquitySnapshot as _ES
-        async with session_factory() as _s:
-            first_snap = (
-                await _s.execute(
-                    _select(_ES.equity)
-                    .where(_ES.paper.is_(paper))
-                    .order_by(_ES.timestamp.asc())
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-        if first_snap is not None:
-            start_equity = float(first_snap)
-        else:
-            try:
-                from thabrew.config.settings import get_settings
-                start_equity = float(get_settings().paper_starting_equity_usd)
-            except Exception:
-                start_equity = 71.0
+        # "Started $X" baseline = the operator's REAL deposited capital
+        # (configured), not the earliest equity snapshot (which can be a
+        # mid-deposit partial balance — that's why it read $56 before).
+        try:
+            from thabrew.config.settings import get_settings as _gs
+            _cfg0 = _gs()
+            start_equity = float(
+                _cfg0.live_starting_capital_usd if not paper
+                else _cfg0.paper_starting_equity_usd
+            )
+        except Exception:
+            start_equity = 71.0
 
         # Device selection: desktop gets the v2-styled single-page control
         # center (all pillars at once); phone keeps the bottom-tab app.
@@ -599,6 +587,7 @@ def create_app(
         from thabrew.config.settings import get_settings
         from thabrew.dashboard.cc_queries import (
             brain_overview,
+            build_equity_chart,
             build_safety_rails,
             confidence_ladder,
             llm_cost_breakdown,
@@ -613,6 +602,18 @@ def create_app(
             llm_budget = 5.0
 
         account = await account_summary(session_factory)
+        # Equity-over-time chart + since-start profitability (baseline =
+        # configured real starting capital).
+        curve = await paper_equity_sparkline(
+            session_factory, paper=paper, window_hours=720,
+        )
+        equity_chart = build_equity_chart(
+            [p.equity for p in curve], start=start_equity,
+        )
+        total_return = round(account.equity_usd - start_equity, 2)
+        total_return_pct = (
+            (total_return / start_equity) if start_equity else 0.0
+        )
         open_stories = await open_trade_stories(
             session_factory, mid_provider=mid_provider,
         )
@@ -692,6 +693,9 @@ def create_app(
             "strategies_cc": strategies_cc,
             "llm_budget": llm_budget,
             "cost": cost,
+            "equity_chart": equity_chart,
+            "total_return": total_return,
+            "total_return_pct": total_return_pct,
         }
         template = (
             "control_center.html" if use_mobile

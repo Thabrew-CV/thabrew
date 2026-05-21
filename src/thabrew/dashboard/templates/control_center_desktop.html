@@ -140,12 +140,33 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
 
   <!-- Equity hero -->
   <section>
-    <div class="glass strong" style="padding:34px 38px">
-      <div class="k">Your money right now</div>
-      <div class="num up" style="font-size:clamp(54px,7vw,92px);font-weight:800;letter-spacing:-1px;color:#eaf5ff;line-height:1">${{ '%.2f'|format(account.equity_usd) }}</div>
-      <div style="color:#7d96b8;margin-top:8px;font-size:15px">started ${{ '%.0f'|format(start_equity) }}
-        {%- if account.day_pnl_usd is defined %} · today
-        <span class="{{ 'up' if account.day_pnl_usd >= 0 else 'down' }}">{{ '+' if account.day_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(account.day_pnl_usd|abs) }}</span>{% endif %}</div>
+    <div class="glass strong" style="padding:30px 36px">
+      <div class="flex" style="align-items:flex-end;gap:32px;flex-wrap:wrap">
+        <div style="flex:0 0 auto">
+          <div class="k">Your money right now</div>
+          <div class="num" style="font-size:clamp(48px,6vw,84px);font-weight:800;letter-spacing:-1px;color:#eaf5ff;line-height:1">${{ '%.2f'|format(account.equity_usd) }}</div>
+          <div style="color:#7d96b8;margin-top:8px;font-size:15px">started ${{ '%.0f'|format(start_equity) }} ·
+            <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
+        </div>
+        <div style="flex:1;min-width:300px">
+          {% if equity_chart.has_data %}
+          <svg viewBox="0 0 {{ equity_chart.width }} {{ equity_chart.height }}" preserveAspectRatio="none" style="width:100%;height:150px;display:block">
+            <defs><linearGradient id="eqfill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#00ffff" stop-opacity="0.26"/><stop offset="100%" stop-color="#00ffff" stop-opacity="0"/>
+            </linearGradient></defs>
+            <line x1="0" y1="{{ equity_chart.baseline_y }}" x2="{{ equity_chart.width }}" y2="{{ equity_chart.baseline_y }}" stroke="rgba(255,255,255,.20)" stroke-width="1" stroke-dasharray="5 5"/>
+            <polygon points="{{ equity_chart.area_points }}" fill="url(#eqfill)"/>
+            <polyline points="{{ equity_chart.line_points }}" fill="none" stroke="{{ '#10ff7d' if equity_chart.rising else '#ff2c5a' }}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+          </svg>
+          <div class="flex" style="justify-content:space-between;font-size:11px;color:#7d96b8;margin-top:4px">
+            <span>30-day equity · low ${{ '%.2f'|format(equity_chart.lo) }}</span>
+            <span>high ${{ '%.2f'|format(equity_chart.hi) }} · dashed = your ${{ '%.0f'|format(equity_chart.start) }} start</span>
+          </div>
+          {% else %}
+          <div class="mini" style="color:#7d96b8">📈 Your equity chart fills in as snapshots accumulate (one a minute) — check back soon.</div>
+          {% endif %}
+        </div>
+      </div>
     </div>
   </section>
 

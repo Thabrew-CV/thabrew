@@ -201,6 +201,16 @@ class Settings(BaseSettings):
         description="Starting equity in USD for paper mode. Defaults to the high "
         "end of the docs/CLAUDE.md '$500-1000 starting capital' band.",
     )
+    # The real live starting capital the operator deposited. Used as the
+    # baseline for the control center's "started $X" + since-start
+    # profitability (NOT the earliest equity snapshot, which can be a
+    # mid-deposit partial balance). Bump this if more capital is added.
+    live_starting_capital_usd: float = Field(
+        default=71.0,
+        gt=0,
+        description="Real deposited live capital (USD). Baseline for "
+        "since-start profitability in the control center.",
+    )
     paper_slippage_bps: float = Field(
         default=5.0,
         ge=0.0,

@@ -412,15 +412,76 @@ async def llm_cost_breakdown(
     )
 
 
+# ────────────────────────────────────────────────────────────────────────────
+# Equity chart — dependency-free inline SVG sparkline of equity over time
+# ────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class EquityChart:
+    has_data: bool
+    line_points: str = ""     # "x,y x,y …" for the <polyline>
+    area_points: str = ""     # closed polygon for the gradient fill
+    baseline_y: float = 0.0   # y of the starting-capital line
+    width: int = 640
+    height: int = 160
+    lo: float = 0.0           # min equity in window (axis label)
+    hi: float = 0.0           # max equity in window (axis label)
+    last: float = 0.0
+    start: float = 0.0
+    rising: bool = True       # last >= start (colour the line)
+
+
+def build_equity_chart(
+    values: list[float],
+    *,
+    start: float,
+    width: int = 640,
+    height: int = 160,
+    pad: int = 10,
+) -> EquityChart:
+    """Normalise an equity series into SVG polyline/polygon point strings.
+    Pure + sync. Includes `start` in the y-range so the starting-capital
+    baseline is always on-chart. Needs >= 2 points."""
+    pts = [float(v) for v in values if v is not None and v > 0]
+    if len(pts) < 2:
+        return EquityChart(has_data=False, width=width, height=height,
+                           start=round(start, 2), last=round(pts[-1], 2) if pts else 0.0)
+    lo = min(min(pts), start)
+    hi = max(max(pts), start)
+    rng = (hi - lo) or 1.0
+    n = len(pts)
+
+    def px(i: int) -> float:
+        return pad + (width - 2 * pad) * (i / (n - 1))
+
+    def py(v: float) -> float:
+        return pad + (height - 2 * pad) * (1.0 - (v - lo) / rng)
+
+    line = " ".join(f"{px(i):.1f},{py(v):.1f}" for i, v in enumerate(pts))
+    area = (
+        f"{px(0):.1f},{height - pad:.1f} " + line
+        + f" {px(n - 1):.1f},{height - pad:.1f}"
+    )
+    return EquityChart(
+        has_data=True, line_points=line, area_points=area,
+        baseline_y=round(py(start), 1), width=width, height=height,
+        lo=round(lo, 2), hi=round(hi, 2), last=round(pts[-1], 2),
+        start=round(start, 2), rising=(pts[-1] >= start),
+    )
+
+
 __all__ = [
     "BrainDecision",
     "BrainOverview",
     "CostBreakdown",
     "CostDay",
     "CostRow",
+    "EquityChart",
     "SafetyRail",
     "SizeTier",
     "brain_overview",
+    "build_equity_chart",
     "build_safety_rails",
     "confidence_ladder",
     "llm_cost_breakdown",

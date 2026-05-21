@@ -180,6 +180,43 @@ def test_desktop_shows_live_price_and_move(seeded_factory):
     assert "nowline" in body
 
 
+def test_started_capital_is_71_and_total_return(seeded_factory):
+    """Baseline is the real $71 deposited capital (not the $56 mid-deposit
+    snapshot), and since-start profitability is shown."""
+    client = TestClient(create_app(seeded_factory))
+    body = client.get("/cc?mode=live&view=desktop").text
+    assert "started $71" in body
+    assert "$56" not in body                      # the old wrong baseline is gone
+    # equity 67.35 vs 71 start -> total -$3.65.
+    assert "$3.65" in body
+
+
+def test_equity_chart_renders_with_history(seeded_factory):
+    """With >= 2 snapshots the equity SVG chart renders."""
+    import asyncio
+    from datetime import timedelta
+
+    from thabrew.storage.models import EquitySnapshot
+    sf = seeded_factory
+
+    async def _seed():
+        async with sf() as s:
+            for i, eq in enumerate((71.0, 69.5, 68.0)):
+                s.add(EquitySnapshot(
+                    timestamp=datetime(2026, 5, 20, tzinfo=UTC) + timedelta(hours=i),
+                    equity=eq, available_balance=eq, unrealized_pnl=0.0,
+                    open_position_count=1, high_water_mark=71.0, paper=False,
+                ))
+            await s.commit()
+    asyncio.get_event_loop().run_until_complete(_seed())
+
+    client = TestClient(create_app(sf))
+    body = client.get("/cc?mode=live&view=desktop").text
+    assert "<polyline" in body          # the equity line
+    assert "<polygon" in body           # the gradient fill
+    assert "dashed = your $71 start" in body
+
+
 def test_desktop_has_bottom_nav_and_panels(seeded_factory):
     """Desktop is tabbed (bottom nav), not a long scroll — each pillar is
     a switchable panel."""
