@@ -228,8 +228,8 @@ def _llm_pm(**over) -> LLMProposal:
 
 class TestExecuteEventProposal:
     async def test_sizes_by_tier_and_persists(self, session_factory):
-        # confidence 0.82 -> 0.15 tier; active capital $71 -> $10.65 size
-        # -> shares = floor(10.65 / 0.40) = 26.
+        # confidence 0.82 -> 0.25 tier; active capital $71 -> $17.75 size
+        # -> shares = floor(17.75 / 0.40) = 44.
         client = FakeClient()
         ex = PolymarketExecutor(
             client=client,
@@ -238,9 +238,9 @@ class TestExecuteEventProposal:
         )
         verdict = await ex.execute_event_proposal(_llm_pm(), "sig-9")
         assert isinstance(verdict, ApprovedPolymarketOrder)
-        assert verdict.shares == 26
+        assert verdict.shares == 44
         rows = await _rows(session_factory)
-        assert rows[0].quantity == 26
+        assert rows[0].quantity == 44
         assert rows[0].outcome == "yes"
 
     async def test_size_capped_at_per_position_limit(self, session_factory):

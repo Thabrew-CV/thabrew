@@ -122,8 +122,8 @@ class TestLadder:
     def test_ladder_matches_tiers(self):
         rows = confidence_ladder()
         assert rows[0].band == "60-70%"
-        assert rows[0].pct_label == "5% of equity"
-        assert rows[-1].pct_label == "25% of equity"
+        assert rows[0].pct_label == "8% of equity"
+        assert rows[-1].pct_label == "30% of equity"
 
 
 class TestPlainReason:

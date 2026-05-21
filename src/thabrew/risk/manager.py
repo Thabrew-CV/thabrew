@@ -90,10 +90,10 @@ REASON_CODES: Final = {
 # ────────────────────────────────────────────────────────────────────────────
 
 CONFIDENCE_TIERS: Final[tuple[tuple[float, float, float], ...]] = (
-    (0.60, 0.70, 0.05),
-    (0.70, 0.80, 0.10),
-    (0.80, 0.90, 0.15),
-    (0.90, 1.0 + 1e-9, 0.25),  # 0.90 → 25% tier, inclusive of 1.0
+    (0.60, 0.70, 0.08),
+    (0.70, 0.80, 0.20),
+    (0.80, 0.90, 0.25),
+    (0.90, 1.0 + 1e-9, 0.30),  # 0.90 → 30% tier, inclusive of 1.0
 )
 
 # Default minimum confidence for entry. RiskConfig can lower this only

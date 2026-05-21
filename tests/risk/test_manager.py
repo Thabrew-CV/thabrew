@@ -7,21 +7,21 @@ replaced with confidence-tier + margin-cap tests; everything else
 with updated thresholds.
 
 Sizing math reference (default RiskConfig, equity = $1000, entry = $50k,
-stop = 2%, confidence = 0.65 -> 5% tier):
+stop = 2%, confidence = 0.65 -> 8% tier):
 
-    risk_dollars  = 1000 * 0.05               = 50
+    risk_dollars  = 1000 * 0.08               = 80
     stop_distance = 50000 * 0.02              = 1000
-    quantity      = 50 / 1000                 = 0.05
-    notional      = 0.05 * 50000              = 2500
-    required_lev  = 2500 / 1000               = 2.5x   (within 20x cap)
-    margin_posted = 2500 / 2.5                = 1000   (= equity)
+    quantity      = 80 / 1000                 = 0.08
+    notional      = 0.08 * 50000              = 4000
+    required_lev  = 4000 / 1000               = 4x     (within 20x cap)
+    margin_posted = 4000 / 4                  = 1000   (= equity)
     margin_cap    = 0.40 * 1000               = 400    (binding!)
-    => notional   = 400 * 2.5                 = 1000
-    => quantity   = 1000 / 50000              = 0.02
-    => leverage   = 2.5x  (unchanged)
+    => notional   = 400 * 4                   = 1600
+    => quantity   = 1600 / 50000              = 0.032
+    => leverage   = 4x  (unchanged)
 
-So a "clean long" with default config approves to quantity 0.02,
-notional $1000, leverage 2.5x. The margin cap binds before the
+So a "clean long" with default config approves to quantity 0.032,
+notional $1600, leverage 4x. The margin cap binds before the
 leverage cap in this regime.
 """
 
@@ -137,18 +137,18 @@ class TestConfidenceTiers:
     @pytest.mark.parametrize(
         "confidence,expected_pct",
         [
-            (0.60, 0.05),
-            (0.65, 0.05),
-            (0.6999, 0.05),
-            (0.70, 0.10),
-            (0.75, 0.10),
-            (0.7999, 0.10),
-            (0.80, 0.15),
-            (0.85, 0.15),
-            (0.8999, 0.15),
-            (0.90, 0.25),
-            (0.95, 0.25),
-            (1.00, 0.25),
+            (0.60, 0.08),
+            (0.65, 0.08),
+            (0.6999, 0.08),
+            (0.70, 0.20),
+            (0.75, 0.20),
+            (0.7999, 0.20),
+            (0.80, 0.25),
+            (0.85, 0.25),
+            (0.8999, 0.25),
+            (0.90, 0.30),
+            (0.95, 0.30),
+            (1.00, 0.30),
         ],
     )
     def test_tier_lookup(self, confidence: float, expected_pct: float) -> None:
@@ -172,15 +172,15 @@ class TestConfidenceTiers:
 
 class TestHappyPath:
     def test_approves_clean_long_default_confidence(self) -> None:
-        """Default confidence 0.65 -> 5% tier. Margin cap binds at $400.
+        """Default confidence 0.65 -> 8% tier. Margin cap binds at $400.
         See module docstring for the full math."""
         result = evaluate_perp_order(_proposed(), _state())
         approved = _approved(result)
-        assert approved.risk_dollars == pytest.approx(50.0)
-        # After margin cap: notional $1000, quantity 0.02, leverage 2.5x
-        assert approved.notional_usd == pytest.approx(1000.0)
-        assert approved.quantity == pytest.approx(0.02)
-        assert approved.leverage == pytest.approx(2.5)
+        assert approved.risk_dollars == pytest.approx(80.0)
+        # After margin cap: notional $1600, quantity 0.032, leverage 4x
+        assert approved.notional_usd == pytest.approx(1600.0)
+        assert approved.quantity == pytest.approx(0.032)
+        assert approved.leverage == pytest.approx(4.0)
         # Stop / TP for long.
         assert approved.stop_price == pytest.approx(50000.0 * 0.98)
         assert approved.tp_price == pytest.approx(50000.0 * 1.04)
@@ -192,23 +192,23 @@ class TestHappyPath:
         assert approved.tp_price == pytest.approx(50000.0 * 0.96)
 
     def test_high_confidence_produces_larger_position(self) -> None:
-        """Conf 0.85 (15% tier) should produce a 3x-larger position than
-        the default 0.65 (5% tier), modulo any cap clamping."""
+        """Conf 0.85 (25% tier) should produce a larger position than the
+        default 0.65 (8% tier), modulo any cap clamping."""
         low = _approved(evaluate_perp_order(_proposed(confidence=0.65), _state()))
         high = _approved(evaluate_perp_order(_proposed(confidence=0.85), _state()))
         # The margin cap binds in both cases — but the *risk_dollars* budget
         # scales with the tier. So compare risk_dollars, the auditable
         # operator-visible budget.
-        assert high.risk_dollars == pytest.approx(150.0)
-        assert low.risk_dollars == pytest.approx(50.0)
+        assert high.risk_dollars == pytest.approx(250.0)
+        assert low.risk_dollars == pytest.approx(80.0)
         # And the resulting notional should be at least as large.
         assert high.notional_usd >= low.notional_usd
 
     def test_max_tier_confidence_approves(self) -> None:
-        """Conf 0.95 (25% tier) -> max risk_dollars at default equity."""
+        """Conf 0.95 (30% tier) -> max risk_dollars at default equity."""
         result = evaluate_perp_order(_proposed(confidence=0.95), _state())
         approved = _approved(result)
-        assert approved.risk_dollars == pytest.approx(250.0)
+        assert approved.risk_dollars == pytest.approx(300.0)
 
 
 # ────────────────────────────────────────────────────────────────────────────

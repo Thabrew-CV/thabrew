@@ -37,11 +37,13 @@ Replaces the old fixed-2%-per-trade rule. Every `ProposedOrder` carries a `confi
 
 | Confidence | Equity at risk |
 |---|---|
-| ≥ 0.90 | 25% |
-| 0.80 – 0.90 | 15% |
-| 0.70 – 0.80 | 10% |
-| 0.60 – 0.70 | 5% |
+| ≥ 0.90 | 30% |
+| 0.80 – 0.90 | 25% |
+| 0.70 – 0.80 | 20% |
+| 0.60 – 0.70 | 8% |
 | < 0.60 | **Rejected** — reason `LOW_CONFIDENCE` |
+
+> **Operator revision (2026-05):** tiers raised from the original 5/10/15/25 to **8/20/25/30** to bet bigger as confidence rises. Hard caps (40% margin/position, 20x leverage, 5 concurrent) are unchanged and still bind first.
 
 Where confidence comes from:
 
@@ -55,7 +57,7 @@ A confidence value outside `[0, 1]` is treated as malformed and rejected. The pi
 ### Sizing math
 
 ```
-tier_pct      = confidence_tier(proposed.confidence)   # 0.05 / 0.10 / 0.15 / 0.25
+tier_pct      = confidence_tier(proposed.confidence)   # 0.08 / 0.20 / 0.25 / 0.30
 risk_dollars  = equity * tier_pct
 stop_distance = entry_price * proposed.suggested_stop_pct
 quantity      = risk_dollars / stop_distance
@@ -88,7 +90,7 @@ The cap order matters: leverage first (so a high-confidence small-stop signal ca
 
 | Rule | Default | Hard cap | Config key |
 |---|---|---|---|
-| Per-trade equity at risk | confidence-tiered (5/10/15/25%) | tiered — no overall cap | `risk.confidence_tiers` |
+| Per-trade equity at risk | confidence-tiered (8/20/25/30%) | tiered — no overall cap | `risk.confidence_tiers` |
 | Minimum confidence for entry | 0.60 | 0.50 (hard floor) | `risk.min_confidence_for_entry` |
 | Max single-position margin | 40% of equity | 50% | `risk.max_single_position_margin_pct` |
 | Max concurrent perp positions | 5 | 7 | `risk.max_concurrent_perp_positions` |

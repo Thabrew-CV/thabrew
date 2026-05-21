@@ -111,7 +111,7 @@ These are hard-coded constraints. Thabrew enforces them; Claude Code must not wr
 **For crypto perps (Hyperliquid + Bybit):**
 
 6. **Every perp trade has a stop loss attached at entry, never after.** Use exchange-native bracket/OCO orders.
-7. **Position sizing is confidence-graded, not fixed-percent.** See `docs/03-risk-rules.md → Confidence-graded sizing`. Tiers: 0.60–0.70 → 5%, 0.70–0.80 → 10%, 0.80–0.90 → 15%, 0.90+ → 25% of equity at risk. Signals with confidence < 0.60 are rejected.
+7. **Position sizing is confidence-graded, not fixed-percent.** See `docs/03-risk-rules.md → Confidence-graded sizing`. Tiers (operator revision 2026-05): 0.60–0.70 → 8%, 0.70–0.80 → 20%, 0.80–0.90 → 25%, 0.90+ → 30% of equity at risk. Signals with confidence < 0.60 are rejected.
 8. **Max single-position margin: 40% of equity** (hard cap 50%). Under isolated margin + no-liquidation-beyond-deposit, this bounds worst-case single-position loss to 40% of equity.
 9. **Max 5 concurrent perp positions** (hard cap 7).
 10. **Max 20x leverage** (hard cap 25x). Stop-attached-at-entry rule (rule 6) still applies regardless of leverage.

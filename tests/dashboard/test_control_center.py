@@ -182,7 +182,7 @@ def test_playbook_tab_renders(empty_factory):
     assert "Strategies running" in body
     assert "How it sizes each bet" in body
     assert "Confidence 60-70%" in body            # the sizing ladder
-    assert "5% of equity" in body
+    assert "8% of equity" in body
 
 
 def test_playbook_shows_calibration_scoreboard(empty_factory):

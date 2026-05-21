@@ -242,7 +242,7 @@ async def test_end_to_end_smoke(session_factory) -> None:
     assert "Anti-anchoring rule for Polymarket" in system
     assert "thesis` field must describe what observable outcome" in system
     # UAT-close round (three final refinements):
-    assert "default to confidence <= 0.75" in system
+    assert "Spread your confidence to match conviction" in system
     assert "When in doubt, skip" in system
     assert "Volume of opinion is not a substitute" in system
     assert call["tool_choice"] == {"type": "tool", "name": "propose_trades"}

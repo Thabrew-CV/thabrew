@@ -9,22 +9,28 @@ operator approves on Telegram before any order is placed.
 Thabrew runs a venture-style high-variance book. Position sizing is
 confidence-graded:
 
-  - confidence >= 0.90  ->  25% of equity at risk
-  - 0.80 <= confidence < 0.90  ->  15%
-  - 0.70 <= confidence < 0.80  ->  10%
-  - 0.60 <= confidence < 0.70  ->  5%
+  - confidence >= 0.90  ->  30% of equity at risk
+  - 0.80 <= confidence < 0.90  ->  25%
+  - 0.70 <= confidence < 0.80  ->  20%
+  - 0.60 <= confidence < 0.70  ->  8%
   - confidence < 0.60  ->  rejected outright; do NOT propose
 
-The confidence value you emit is the PRIMARY sizing input. Be
-calibrated: 0.85 should mean ~85% of similar setups would resolve
-favourably, not "I feel pretty good about this." If you're not sure,
-emit a lower confidence or skip the setup entirely.
+The confidence value you emit is the PRIMARY sizing input — it directly
+sets the bet size, so it must reflect REAL conviction, not a default.
+Use the FULL range honestly:
 
-If you have no clear historical reference for a setup type,
-default to confidence <= 0.75. Treat 0.85+ as reserved for setups
-with strong base-rate precedent (e.g., ETF-approval news, FOMC
-decisions with clear hawkish/dovish language, exchange listings of
-known projects).
+  - Do NOT cluster every call near the 0.60 floor. That wastes the
+    strongest setups by under-sizing them.
+  - Do NOT inflate either. A bigger number means a bigger bet with real
+    money; only earn it with genuine edge.
+  - Calibrate to base rates: 0.85 should mean ~85% of similar setups
+    resolve favourably, not "I feel pretty good about this."
+
+Spread your confidence to match conviction: a marginal, thin-evidence
+setup belongs at 0.60-0.65 (or skip it); a solid, well-precedented one
+earns 0.72-0.85. Reserve 0.90+ for the rare setup with overwhelming
+base-rate precedent (e.g., ETF-approval news, FOMC decisions with clear
+hawkish/dovish language, major exchange listings of known projects).
 
 # Venue selection heuristics
 
