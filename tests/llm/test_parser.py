@@ -196,3 +196,26 @@ def test_parsed_proposals_golden() -> None:
     parsed = parse_llm_response(args, request_hash="golden-fixture")
     dumped = [p.model_dump(mode="json") for p in parsed]
     assert_golden_json("parsed_proposals_basic.json", dumped)
+
+
+def test_overlong_catalyst_and_thesis_are_clipped_not_dropped() -> None:
+    """A verbose-but-valid proposal (catalyst > 200, thesis > 400) must
+    survive: the parser clips the free-text to the schema cap instead of
+    dropping the whole trade idea. (Recovers the live `field=catalyst`
+    drops on real HYPE/NVDA setups.)"""
+    item = _good_perp()
+    item["catalyst"] = "X" * 350      # over the 200 cap
+    item["thesis"] = "Y" * 600        # over the 400 cap
+    parsed = parse_llm_response({"proposals": [item]})
+    assert len(parsed) == 1, "over-length proposal should be kept, not dropped"
+    assert len(parsed[0].catalyst) <= 200
+    assert len(parsed[0].thesis) <= 400
+
+
+def test_too_short_thesis_still_dropped() -> None:
+    """Clipping only fixes over-length; a genuinely empty/too-short
+    thesis (below min_length) is still a bad proposal and is dropped."""
+    item = _good_perp()
+    item["thesis"] = "no"   # below min_length=10
+    parsed = parse_llm_response({"proposals": [item]})
+    assert parsed == []

@@ -33,6 +33,31 @@ from thabrew.llm.schemas import LLMProposal
 
 _log = logging.getLogger(__name__)
 
+# Free-text field caps — mirror LLMProposal.Field(max_length=...). The
+# LLM routinely writes a catalyst/thesis longer than these; rather than
+# DROP an otherwise-valid trade idea on a length technicality, we clip
+# the text to the cap before validation. (Observed in live logs:
+# `llm_proposal_dropped field=catalyst` / `field=thesis` on real,
+# tradeable HYPE/NVDA setups.)
+_THESIS_MAX = 400
+_CATALYST_MAX = 200
+
+
+def _normalize_item(item: Any) -> Any:
+    """Clip over-length free-text fields so verbose proposals survive.
+
+    Only touches `thesis` and `catalyst` strings that exceed their cap;
+    everything else passes through untouched for the schema to judge.
+    """
+    if not isinstance(item, dict):
+        return item
+    out = dict(item)
+    for key, cap in (("thesis", _THESIS_MAX), ("catalyst", _CATALYST_MAX)):
+        v = out.get(key)
+        if isinstance(v, str) and len(v) > cap:
+            out[key] = v[:cap].rstrip()
+    return out
+
 
 def parse_llm_response(
     args: Any,
@@ -70,7 +95,7 @@ def parse_llm_response(
     out: list[LLMProposal] = []
     for index, item in enumerate(raw_proposals):
         try:
-            out.append(LLMProposal.model_validate(item))
+            out.append(LLMProposal.model_validate(_normalize_item(item)))
         except ValidationError as exc:
             _log_dropped_proposal(
                 index=index, raw_item=item, exc=exc, request_hash=request_hash,
