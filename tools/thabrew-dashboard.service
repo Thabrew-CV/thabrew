@@ -1,0 +1,26 @@
+[Unit]
+Description=Thabrew LIVE dashboard - read-only operator console (127.0.0.1:8080)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=thabrew
+Group=thabrew
+WorkingDirectory=/home/thabrew/thabrew
+EnvironmentFile=/home/thabrew/thabrew/.env.live
+Environment=DASHBOARD_MODE=live
+ExecStart=/home/thabrew/thabrew/.venv/bin/python -m thabrew.scripts.dashboard --host 127.0.0.1 --port 8080
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=thabrew-dashboard
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/thabrew/thabrew/data /home/thabrew/thabrew/logs
+
+[Install]
+WantedBy=multi-user.target

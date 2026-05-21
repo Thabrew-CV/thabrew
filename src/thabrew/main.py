@@ -217,10 +217,39 @@ class _RuntimeHandle:
         from thabrew.execution.reconciliation import ReconciliationLoop
         from thabrew.llm.calibration import CalibrationAuditor
         from thabrew.storage.db import session_scope
+        from thabrew.storage.models import BotState, BotStatus, Trade
         from thabrew.storage.models import Signal as SignalRow
-        from thabrew.storage.models import Trade
 
         settings = get_settings()
+
+        # Ensure a bot_state row exists with status=RUNNING on startup.
+        # Without it: (1) the dashboard renders "Not started" / "Check
+        # halt status" even though the bot is live, and (2) the drawdown
+        # orchestrator's `if bs is None: return False` means the 60%
+        # drawdown halt can never fire. We CREATE a RUNNING row when none
+        # exists, but DO NOT clobber an existing halt status — a systemd
+        # restart must not silently clear a drawdown/daily-loss/manual
+        # halt (operator clears those via /resume).
+        async with session_scope() as _bs_session:
+            _bs = await _bs_session.get(BotState, 1)
+            if _bs is None:
+                _bs_session.add(BotState(
+                    id=1,
+                    status=BotStatus.RUNNING.value,
+                    halt_reason=None,
+                    halted_at=None,
+                    paper_mode=any(
+                        isinstance(c, PaperClient) for c in self._clients.values()
+                    ),
+                    updated_at=datetime.now(UTC),
+                ))
+                await _bs_session.commit()
+                self._log.info("bot_state_initialized status=running")
+            else:
+                self._log.info(
+                    "bot_state_preserved status=%s (restart did not clobber)",
+                    _bs.status,
+                )
 
         # Phase A: CalibrationAuditor is shared across all order managers.
         # Each closed trade fires on_trade_closed which queries the Signal
