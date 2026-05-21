@@ -397,6 +397,45 @@ def create_app(
             {"time": int(p.ts.timestamp()), "value": p.equity} for p in curve
         ]
         hwm_points = _running_hwm(curve)
+
+        # ── Plain-English health summary (task #54) ──────────────────
+        # Computed from data already fetched — no extra DB round-trip.
+        # green = all good; amber = needs an eye; red = halted/down.
+        snap_age_s: float | None = None
+        if account.last_snapshot_at is not None:
+            ref = account.last_snapshot_at
+            if ref.tzinfo is None:
+                ref = ref.replace(tzinfo=UTC)
+            snap_age_s = (datetime.now(UTC) - ref).total_seconds()
+        halted = detail.bot_status not in ("running", "not_started")
+        not_started = detail.bot_status == "not_started"
+        stale = snap_age_s is not None and snap_age_s > 180
+        over_budget = account.llm_today_usd > llm_daily_budget_usd
+        if halted:
+            health = {"color": "red", "word": "Halted",
+                      "line": f"Bot halted: {detail.bot_halt_reason or 'manual'}. "
+                              "No new entries until you resume."}
+        elif not_started or stale:
+            health = {"color": "amber", "word": "Attention",
+                      "line": "Bot state looks stale — it may have just "
+                              "restarted or stopped writing. Check the feed below."}
+        elif over_budget:
+            health = {"color": "amber", "word": "Attention",
+                      "line": "LLM spend is over today's budget — analysis "
+                              "may pause until UTC midnight."}
+        else:
+            pos = account.live_position_count if mode == "live" else account.paper_position_count
+            atrisk = abs(risk.worst_case_usd)
+            health = {
+                "color": "green", "word": "Healthy",
+                "line": (
+                    f"Bot running on {'Hyperliquid mainnet' if mode == 'live' else 'testnet (paper)'}. "
+                    f"{pos} open position{'' if pos == 1 else 's'} · "
+                    f"${atrisk:.2f} at risk · "
+                    f"${account.llm_today_usd:.2f}/${llm_daily_budget_usd:.0f} LLM today."
+                ),
+            }
+
         return templates.TemplateResponse(
             request, "v2.html",
             {
@@ -424,6 +463,7 @@ def create_app(
                 "llm_daily_budget_usd": llm_daily_budget_usd,
                 "capital": capital,
                 "trade_feed": tfeed,
+                "health": health,
                 "hx_request": False,
             },
         )
