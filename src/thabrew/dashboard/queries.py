@@ -468,6 +468,10 @@ class OpenPositionRow:
     age_seconds: float
     leverage: float
     paper: bool
+    # Phase 09 (control center): link back to the originating AI signal so
+    # the per-trade story can show "why we entered". Defaulted for back-
+    # compat with existing constructors/tests.
+    signal_id: str | None = None
 
 
 async def open_positions(
@@ -557,6 +561,7 @@ async def open_positions(
                 age_seconds=max(age, 0.0),
                 leverage=p.leverage,
                 paper=bool(p.paper),
+                signal_id=p.signal_id,
             )
         )
     return out
