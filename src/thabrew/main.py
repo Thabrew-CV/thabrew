@@ -905,6 +905,7 @@ class _RuntimeHandle:
                 private_key=settings.polymarket_private_key.get_secret_value(),
                 funder_address=settings.polymarket_proxy_address,
                 token_resolver=_pm_token_resolver,
+                signature_type=settings.polymarket_signature_type,
             )
 
             async def polymarket_account_state_provider(

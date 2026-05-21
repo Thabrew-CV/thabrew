@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     polymarket_api_key: SecretStr | None = None
     polymarket_api_secret: SecretStr | None = None
     polymarket_api_passphrase: SecretStr | None = None
+    # How you sign in to Polymarket determines how orders are signed:
+    #   0 = MetaMask / hardware wallet (standard EOA)
+    #   1 = Email / Magic login
+    #   2 = Browser-wallet proxy
+    # The CLOB client derives its API creds from the private key, so the
+    # api_key/secret/passphrase above are optional.
+    polymarket_signature_type: int = 0
 
     # ── Polygon RPC ─────────────────────────────────────────────────────────
     polygon_rpc_url: str | None = None
