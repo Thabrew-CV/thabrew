@@ -281,13 +281,148 @@ async def brain_overview(
     )
 
 
+# ────────────────────────────────────────────────────────────────────────────
+# API cost breakdown — where the LLM money goes (by purpose, model, day)
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def _cost_category(purpose: str | None) -> str:
+    p = (purpose or "").lower()
+    if p.startswith("event_analysis"):
+        return "Multi-angle analysis"
+    if p.startswith("market_sweep"):
+        return "Market sweep"
+    if "review" in p or "calibrat" in p or "audit" in p:
+        return "Opus review & audit"
+    if "verif" in p:
+        return "Verification"
+    return "Other"
+
+
+def _model_label(model: str | None) -> str:
+    m = (model or "").lower()
+    if "opus" in m:
+        return "Opus · deep reasoning"
+    if "sonnet" in m:
+        return "Sonnet · main"
+    if "haiku" in m:
+        return "Haiku · cheap"
+    return model or "unknown"
+
+
+@dataclass(frozen=True)
+class CostRow:
+    label: str
+    usd: float
+    calls: int
+    pct: float            # share of the window total, 0..1
+
+
+@dataclass(frozen=True)
+class CostDay:
+    label: str            # "Mon 19"
+    usd: float
+    frac: float           # 0..1 vs the max day (for bar height)
+
+
+@dataclass(frozen=True)
+class CostBreakdown:
+    today_usd: float
+    last7_usd: float
+    alltime_usd: float
+    budget: float
+    by_category: list[CostRow] = field(default_factory=list)
+    by_model: list[CostRow] = field(default_factory=list)
+    daily: list[CostDay] = field(default_factory=list)
+
+
+async def llm_cost_breakdown(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    budget: float,
+    now: datetime | None = None,
+) -> CostBreakdown:
+    """Where the LLM spend goes: today / 7-day / all-time totals, plus a
+    7-day breakdown by purpose-category and by model, and a daily series.
+    Empty-safe."""
+    from datetime import timedelta
+
+    t = now or datetime.now(UTC)
+    day_start = t.replace(hour=0, minute=0, second=0, microsecond=0)
+    window_start = day_start - timedelta(days=6)   # 7 calendar days incl today
+
+    async with session_factory() as session:
+        rows = (
+            await session.execute(
+                select(
+                    LLMCall.timestamp, LLMCall.model,
+                    LLMCall.purpose, LLMCall.cost_usd,
+                ).where(LLMCall.timestamp >= window_start)
+            )
+        ).all()
+        alltime = (
+            await session.execute(
+                select(func.coalesce(func.sum(LLMCall.cost_usd), 0.0))
+            )
+        ).scalar_one()
+
+    last7 = sum(float(r.cost_usd or 0.0) for r in rows)
+    today = sum(
+        float(r.cost_usd or 0.0) for r in rows if r.timestamp >= day_start
+    )
+
+    def _group(key_fn) -> list[CostRow]:
+        agg: dict[str, list[float]] = {}
+        for r in rows:
+            k = key_fn(r)
+            b = agg.setdefault(k, [0.0, 0])
+            b[0] += float(r.cost_usd or 0.0)
+            b[1] += 1
+        out = [
+            CostRow(label=k, usd=round(v[0], 4), calls=int(v[1]),
+                    pct=(v[0] / last7) if last7 > 0 else 0.0)
+            for k, v in agg.items()
+        ]
+        out.sort(key=lambda c: c.usd, reverse=True)
+        return out
+
+    by_category = _group(lambda r: _cost_category(r.purpose))
+    by_model = _group(lambda r: _model_label(r.model))
+
+    # Daily series for the last 7 days.
+    day_totals: dict[str, float] = {}
+    for i in range(7):
+        d = (window_start + timedelta(days=i))
+        day_totals[d.strftime("%a %d")] = 0.0
+    for r in rows:
+        key = r.timestamp.strftime("%a %d")
+        if key in day_totals:
+            day_totals[key] += float(r.cost_usd or 0.0)
+    max_day = max(day_totals.values()) if day_totals else 0.0
+    daily = [
+        CostDay(label=k, usd=round(v, 4),
+                frac=(v / max_day) if max_day > 0 else 0.0)
+        for k, v in day_totals.items()
+    ]
+
+    return CostBreakdown(
+        today_usd=round(today, 4), last7_usd=round(last7, 4),
+        alltime_usd=round(float(alltime or 0.0), 4), budget=budget,
+        by_category=by_category, by_model=by_model, daily=daily,
+    )
+
+
 __all__ = [
     "BrainDecision",
     "BrainOverview",
+    "CostBreakdown",
+    "CostDay",
+    "CostRow",
     "SafetyRail",
     "SizeTier",
     "brain_overview",
     "build_safety_rails",
     "confidence_ladder",
+    "llm_cost_breakdown",
     "plain_reason",
 ]

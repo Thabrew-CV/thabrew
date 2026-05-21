@@ -164,6 +164,40 @@ def test_desktop_renders_all_pillars(seeded_factory):
     assert 'id="starfield"' in body
 
 
+class _FakeMid:
+    async def fetch_mid_prices(self, symbols):
+        return {"SOL": 88.0}
+
+
+def test_desktop_shows_live_price_and_move(seeded_factory):
+    """Each open position shows its live price + move since entry."""
+    client = TestClient(create_app(seeded_factory, mid_provider=_FakeMid()))
+    r = client.get("/cc?mode=live&view=desktop")
+    assert r.status_code == 200
+    body = r.text
+    assert "$88.00" in body          # the live mark
+    assert "entry $86.78" in body    # entry reference on the same line
+    assert "nowline" in body
+
+
+def test_desktop_cost_breakdown_present(seeded_factory):
+    client = TestClient(create_app(seeded_factory))
+    r = client.get("/cc?mode=live&view=desktop")
+    body = r.text
+    assert "API spending" in body
+    assert "By purpose" in body
+    assert "Daily spend" in body
+
+
+def test_filters_present_both_views(seeded_factory):
+    client = TestClient(create_app(seeded_factory))
+    desktop = client.get("/cc?mode=live&view=desktop").text
+    assert 'data-attr="dir"' in desktop       # Book filter
+    assert 'class="chip on"' in desktop or 'class="chip on' in desktop
+    mobile = client.get("/cc/book?mode=live&view=mobile").text
+    assert 'data-attr="dir"' in mobile
+
+
 def test_desktop_is_default_for_non_mobile_ua(seeded_factory):
     """A desktop user-agent (no ?view) gets the desktop page; a phone UA
     gets the tab app."""

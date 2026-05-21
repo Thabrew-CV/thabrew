@@ -601,6 +601,7 @@ def create_app(
             brain_overview,
             build_safety_rails,
             confidence_ladder,
+            llm_cost_breakdown,
         )
         from thabrew.risk.manager import RiskConfig
 
@@ -643,6 +644,7 @@ def create_app(
         brain = await brain_overview(
             session_factory, llm_budget=llm_budget, paper=paper,
         )
+        cost = await llm_cost_breakdown(session_factory, budget=llm_budget)
         ladder = confidence_ladder()
         strategies_cc: list[dict[str, Any]] = []
         if _s is not None:
@@ -689,6 +691,7 @@ def create_app(
             "ladder": ladder,
             "strategies_cc": strategies_cc,
             "llm_budget": llm_budget,
+            "cost": cost,
         }
         template = (
             "control_center.html" if use_mobile

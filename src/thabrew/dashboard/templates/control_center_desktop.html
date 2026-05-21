@@ -87,6 +87,27 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   details.more .body{font-size:13.5px;line-height:1.65;color:#b9cfe5;margin-top:9px}
   .ladder-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--glass-border)}
   .ladder-row:last-child{border-bottom:none}
+  /* filter chips */
+  .chips{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+  .chip{font-size:12px;font-weight:700;letter-spacing:.3px;padding:7px 15px;border-radius:999px;cursor:pointer;
+    background:rgba(255,255,255,.04);border:1px solid var(--glass-border);color:#b9cfe5;transition:all .2s var(--ease)}
+  .chip:hover{border-color:var(--glass-border-hover);color:#eaf5ff}
+  .chip.on{background:rgba(var(--accent-rgb),.16);color:var(--accent);border-color:rgba(var(--accent-rgb),.42)}
+  /* live price line + cost breakdown bars */
+  .nowline{display:flex;align-items:center;gap:8px;font-size:13px;color:#b9cfe5;margin:6px 0 2px}
+  .nowline .pr{font-weight:800;color:#eaf5ff} .nowline .mv{font-weight:700}
+  .barrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--glass-border)}
+  .barrow:last-child{border-bottom:none}
+  .barrow .lbl{flex:0 0 38%;color:#eaf5ff;font-size:13px}
+  .barrow .bar{flex:1;height:8px;border-radius:5px;background:rgba(255,255,255,.05);overflow:hidden}
+  .barrow .bar > i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--accent-deep,#00b8d4),var(--accent))}
+  .barrow .amt{flex:0 0 auto;text-align:right;font-weight:800;font-size:13px;min-width:96px}
+  .barrow .amt small{display:block;color:#7d96b8;font-weight:500;font-size:11px}
+  .daybars{display:flex;align-items:flex-end;gap:8px;height:120px;padding-top:8px}
+  .daybars .d{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+  .daybars .d .col{width:60%;min-height:3px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--accent),var(--accent-deep,#00b8d4))}
+  .daybars .d .cap{font-size:10px;color:#7d96b8;white-space:nowrap}
+  .filt-empty{display:none;color:#7d96b8;font-size:13px;padding:18px 2px}
   @media(prefers-reduced-motion:reduce){.glass,.glass::before,.star{animation:none!important}}
 </style>
 </head>
@@ -130,16 +151,25 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       <div class="glass kpi"><div class="k">If all stops fire</div><div class="v num down">${{ '%.2f'|format(book_kpi.at_risk) }}</div></div>
       <div class="glass kpi"><div class="k">If all targets hit</div><div class="v num up">+${{ '%.2f'|format(book_kpi.potential) }}</div></div>
     </div>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="chips" data-target="#book-cards" data-attr="dir">
+      <button class="chip on" data-val="all">All {{ open_stories|length }}</button>
+      <button class="chip" data-val="long">Up bets</button>
+      <button class="chip" data-val="short">Down bets</button>
+    </div>
+    <div id="book-cards" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {% for s in open_stories %}
-      <div class="glass strong" style="padding:22px 24px">
-        <div class="flex items-center gap-3 mb-3">
+      <div class="filt glass strong" data-dir="{{ s.direction }}" style="padding:22px 24px">
+        <div class="flex items-center gap-3 mb-1">
           <span class="num" style="font-size:24px;font-weight:800">{{ s.symbol }}</span>
           <span class="dir {{ 'l' if s.direction=='long' else 's' }}">{{ 'BETTING UP' if s.direction=='long' else 'BETTING DOWN' }}</span>
           <div class="ml-auto text-right">
             {% if s.current_pnl_usd is not none %}<div class="num {{ 'up' if s.current_pnl_usd>=0 else 'down' }}" style="font-size:26px;font-weight:800">{{ '+' if s.current_pnl_usd>=0 else '-' }}${{ '%.2f'|format(s.current_pnl_usd|abs) }}</div><div class="k">P&amp;L now</div>{% else %}<div class="num" style="font-size:22px">—</div><div class="k">no live price</div>{% endif %}
           </div>
         </div>
+        {% if s.current_mark is not none %}
+        <div class="nowline">Now <span class="pr">{{ s.current_mark|price }}</span> · entry {{ s.entry_price|price }}
+          <span class="mv {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}">{{ '▲' if s.current_mark >= s.entry_price else '▼' }} {{ '%.2f'|format(((s.current_mark - s.entry_price)/s.entry_price*100)|abs) }}%</span></div>
+        {% endif %}
         {% if s.progress_to_tp is not none %}
         <div class="gauge my-4"><div class="track"><div class="mark" style="left:{{ '%.1f'|format(s.progress_to_tp*100) }}%"></div></div>
           <div class="ends"><span class="down">stop {{ s.stop_price|price }}</span><span class="up">{{ s.tp_price|price }} target</span></div></div>
@@ -152,6 +182,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
         <details class="more"><summary>Why we took this</summary><div class="body">{{ s.beat_why }}</div></details>
       </div>
       {% endfor %}
+      <div class="filt-empty">No trades match this filter.</div>
     </div>
     {% else %}
     <div class="glass" style="padding:40px;text-align:center;color:#b9cfe5">No open trades right now. When the AI takes one, it appears here with the numbers up front and the story a tap away.</div>
@@ -197,9 +228,15 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       <div class="glass kpi"><div class="k">Daily budget</div><div class="v num">${{ '%.2f'|format(brain.llm_budget) }}</div></div>
     </div>
     {% if brain.decisions %}
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <div class="chips" data-target="#brain-decisions" data-attr="decision">
+      <button class="chip on" data-val="all">All</button>
+      <button class="chip" data-val="taken">Taken</button>
+      <button class="chip" data-val="skipped">Skipped</button>
+    </div>
+    <div id="brain-decisions" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
       {% for d in brain.decisions %}
-      <div class="glass" style="padding:16px 20px">
+      {% set dec = 'taken' if 'Took' in d.headline else ('skipped' if 'Skipped' in d.headline else 'considered') %}
+      <div class="filt glass" data-decision="{{ dec }}" style="padding:16px 20px">
         <div class="flex items-center gap-3">
           <span class="num" style="font-size:16px;font-weight:700">{{ d.symbol }}</span>
           {% if d.tone=='pos' %}<span class="badge-on ml-auto">{{ d.headline }}</span>{% else %}<span class="badge-off ml-auto">{{ d.headline }}</span>{% endif %}
@@ -207,6 +244,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
         <div class="mini" style="margin-top:7px">{{ d.reason }}</div>
       </div>
       {% endfor %}
+      <div class="filt-empty">No decisions match this filter.</div>
     </div>
     {% else %}
     <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5">No decisions logged yet. Each setup the AI weighs will appear here — taken or skipped, with the reason in plain words.</div>
@@ -239,8 +277,41 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
         </div>
         {% endfor %}
         <div class="grid grid-cols-2 gap-5">
-          <div class="glass kpi"><div class="k">AI cost today</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(account.llm_today_usd) }}</div></div>
-          <div class="glass kpi"><div class="k">Daily budget</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(llm_budget) }}</div></div>
+          <div class="glass kpi"><div class="k">AI cost today</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(cost.today_usd) }}</div></div>
+          <div class="glass kpi"><div class="k">Daily budget</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(cost.budget) }}</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Spending breakdown -->
+    <div class="mt-9">
+      <div class="k mb-4" style="letter-spacing:1.5px">API spending — where the money goes</div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+        <div class="glass kpi"><div class="k">Today</div><div class="v num">${{ '%.2f'|format(cost.today_usd) }}</div></div>
+        <div class="glass kpi"><div class="k">Last 7 days</div><div class="v num">${{ '%.2f'|format(cost.last7_usd) }}</div></div>
+        <div class="glass kpi"><div class="k">All-time</div><div class="v num">${{ '%.2f'|format(cost.alltime_usd) }}</div></div>
+        <div class="glass kpi"><div class="k">Daily budget</div><div class="v num">${{ '%.2f'|format(cost.budget) }}</div></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass" style="padding:22px 26px">
+          <div class="k mb-3">By purpose · last 7 days</div>
+          {% for c in cost.by_category %}
+          <div class="barrow"><span class="lbl">{{ c.label }}</span><span class="bar"><i style="width:{{ '%.0f'|format(c.pct*100) }}%"></i></span>
+            <span class="amt num">${{ '%.2f'|format(c.usd) }}<small>{{ c.calls }} calls · {{ '%.0f'|format(c.pct*100) }}%</small></span></div>
+          {% else %}<div class="mini">No spend in the last 7 days.</div>{% endfor %}
+        </div>
+        <div class="glass" style="padding:22px 26px">
+          <div class="k mb-3">By model · last 7 days</div>
+          {% for c in cost.by_model %}
+          <div class="barrow"><span class="lbl">{{ c.label }}</span><span class="bar"><i style="width:{{ '%.0f'|format(c.pct*100) }}%"></i></span>
+            <span class="amt num">${{ '%.2f'|format(c.usd) }}<small>{{ c.calls }} calls</small></span></div>
+          {% else %}<div class="mini">—</div>{% endfor %}
+          <div class="k mt-6 mb-1">Daily spend · last 7 days</div>
+          <div class="daybars">
+            {% for d in cost.daily %}
+            <div class="d" title="${{ '%.2f'|format(d.usd) }}"><div class="col" style="height:{{ '%.0f'|format(d.frac*100) }}%"></div><div class="cap">{{ d.label }}</div></div>
+            {% endfor %}
+          </div>
         </div>
       </div>
     </div>
@@ -254,9 +325,14 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       <span class="section-sub">Every closed trade as a short story with its lesson. The more it trades, the more you learn.</span>
     </header>
     {% if closed_stories %}
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="chips" data-target="#learn-cards" data-attr="result">
+      <button class="chip on" data-val="all">All {{ closed_stories|length }}</button>
+      <button class="chip" data-val="win">Wins</button>
+      <button class="chip" data-val="loss">Losses</button>
+    </div>
+    <div id="learn-cards" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {% for s in closed_stories %}
-      <div class="glass" style="padding:20px 24px">
+      <div class="filt glass" data-result="{{ 'win' if (s.current_pnl_usd or 0) >= 0 else 'loss' }}" style="padding:20px 24px">
         <div class="flex items-center gap-3 mb-2">
           <span class="num" style="font-size:18px;font-weight:800">{{ s.symbol }}</span>
           <span class="dir {{ 'l' if s.direction=='long' else 's' }}">{{ 'UP-BET' if s.direction=='long' else 'DOWN-BET' }}</span>
@@ -266,6 +342,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
         <details class="more"><summary>The full story</summary><div class="body">{{ s.beat_why }}<div style="margin-top:8px">{{ s.beat_outcome }}</div></div></details>
       </div>
       {% endfor %}
+      <div class="filt-empty">No trades match this filter.</div>
     </div>
     {% else %}
     <div class="glass" style="padding:40px;text-align:center;color:#b9cfe5">No trades have closed yet, so your journal is empty. The moment a trade finishes — hits its target or its stop — it lands here as a short story with the lesson it taught.</div>
@@ -287,6 +364,31 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       html += '<div class="star'+lg+'" style="left:'+x+'%;top:'+y+'%;--tw:'+tw+'s"></div>';
     }
     sf.innerHTML = html;
+  })();
+
+  // Instant client-side filtering. A .chips bar declares data-target (the
+  // container) + data-attr (the data-* key on .filt cards). Clicking a
+  // chip shows only matching cards (or all).
+  (function(){
+    document.querySelectorAll('.chips').forEach(function(bar){
+      var target = document.querySelector(bar.dataset.target);
+      if (!target) return;
+      var attr = bar.dataset.attr;
+      var empty = target.querySelector('.filt-empty');
+      bar.querySelectorAll('.chip').forEach(function(chip){
+        chip.addEventListener('click', function(){
+          bar.querySelectorAll('.chip').forEach(function(c){ c.classList.remove('on'); });
+          chip.classList.add('on');
+          var val = chip.dataset.val, shown = 0;
+          target.querySelectorAll('.filt').forEach(function(card){
+            var ok = (val === 'all') || (card.dataset[attr] === val);
+            card.style.display = ok ? '' : 'none';
+            if (ok) shown++;
+          });
+          if (empty) empty.style.display = shown ? 'none' : 'block';
+        });
+      });
+    });
   })();
 </script>
 </body>
