@@ -4,8 +4,10 @@ Mirrors docs/04-data-schema.md. All timestamps are stored timezone-aware
 (SQLite stores as ISO-8601 strings with offset; Postgres uses TIMESTAMPTZ
 when we migrate in Phase 4+).
 
-Polymarket-specific tables (Phase 7.5) are intentionally absent here; they
-will land in their own migration when that phase begins.
+Polymarket-specific tables (Phase 7.5) — ``polymarket_positions`` and
+``polymarket_trades`` — live in the Polymarket section below; binary
+YES/NO shares with no leverage/stop, so they are deliberately separate
+from the perp ``positions`` / ``trades`` tables.
 """
 
 from __future__ import annotations
@@ -212,6 +214,77 @@ class Position(Base):
     last_synced_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     # Phase 5: distinguishes paper-mode positions from live. Defaults to False
     # so legacy rows (pre-Phase 5) are treated as live.
+    paper: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Polymarket (Phase 7.5) — prediction-market positions + closed trades.
+# Separate tables from perps: binary YES/NO shares, no leverage, no stop/tp,
+# on-chain identifiers, capped loss = entry cost. See docs/08 + docs/04.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+class PolymarketPosition(Base):
+    """Currently-open Polymarket position. Row moves to ``polymarket_trades``
+    on close (sell, resolution, or redemption)."""
+
+    __tablename__ = "polymarket_positions"
+    __table_args__ = (
+        Index("ix_pm_positions_status", "status"),
+        Index("ix_pm_positions_market", "market_slug"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    signal_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    market_slug: Mapped[str] = mapped_column(String(128))
+    market_question: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(8))   # yes | no
+    condition_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    token_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    entry_time: Mapped[datetime] = mapped_column(UTCDateTime())
+    entry_price: Mapped[float] = mapped_column(Float)   # per-share, $0..$1
+    quantity: Mapped[int] = mapped_column(Integer)      # number of shares
+    usdc_in: Mapped[float] = mapped_column(Float)       # total USDC spent
+    target_exit_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    resolution_time: Mapped[datetime | None] = mapped_column(
+        UTCDateTime(), nullable=True
+    )
+    current_mark_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # open | closed_sold | closed_resolved | closed_redeemed
+    status: Mapped[str] = mapped_column(String(32), default="open")
+    realized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
+    exchange_order_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    last_synced_at: Mapped[datetime | None] = mapped_column(
+        UTCDateTime(), nullable=True
+    )
+    paper: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class PolymarketTrade(Base):
+    """Closed Polymarket round trip: one row per closed position."""
+
+    __tablename__ = "polymarket_trades"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    signal_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    market_slug: Mapped[str] = mapped_column(String(128))
+    market_question: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(8))
+    condition_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    token_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    entry_time: Mapped[datetime] = mapped_column(UTCDateTime())
+    entry_price: Mapped[float] = mapped_column(Float)
+    exit_time: Mapped[datetime] = mapped_column(UTCDateTime())
+    exit_price: Mapped[float] = mapped_column(Float)   # per-share; 1.0/0.0 if resolved
+    quantity: Mapped[int] = mapped_column(Integer)
+    usdc_in: Mapped[float] = mapped_column(Float)
+    usdc_out: Mapped[float] = mapped_column(Float)
+    realized_pnl: Mapped[float] = mapped_column(Float)
+    realized_pnl_pct: Mapped[float] = mapped_column(Float)
+    fees_paid: Mapped[float] = mapped_column(Float)
+    # sold | resolved_win | resolved_loss | redeemed | behavioral_stop
+    exit_reason: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     paper: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
