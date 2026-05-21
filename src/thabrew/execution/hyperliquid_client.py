@@ -70,6 +70,25 @@ def _round_hl_price(price: float) -> float:
     factor = 10 ** (exponent - _HL_SIG_FIGS + 1)
     return round(price / factor) * factor
 
+
+def _round_hl_size(qty: float, sz_decimals: int) -> float:
+    """Round an order size DOWN to the asset's `szDecimals` precision.
+
+    Hyperliquid rejects (and the SDK's `float_to_wire` raises) any size
+    carrying more decimals than the asset permits. We round *down* (floor)
+    rather than nearest so the resulting notional never exceeds what the
+    risk manager sized — a slightly smaller fill is always safe; a larger
+    one could breach the margin cap. The `{:.8f}` round-trip guarantees the
+    value is clean to 8 decimals, which is what `float_to_wire` checks.
+    """
+    if sz_decimals < 0 or not math.isfinite(qty) or qty <= 0:
+        return qty
+    factor = 10 ** sz_decimals
+    floored = math.floor(qty * factor) / factor
+    # Normalize away binary float dust so float_to_wire sees a clean value.
+    return float(f"{floored:.{sz_decimals}f}")
+
+
 _log = logging.getLogger(__name__)
 
 
@@ -106,6 +125,8 @@ class _InfoLike(Protocol):
 
     def all_mids(self, dex: str = ...) -> dict[str, str]: ...
 
+    def meta(self, dex: str = ...) -> dict[str, Any]: ...
+
 
 def _build_exchange_and_info(
     *, private_key: str, address: str, testnet: bool
@@ -140,6 +161,13 @@ class HyperliquidTradingClient:
         self._exchange = exchange
         self._info = info
         self._slippage = default_slippage
+        # Per-asset size precision (`szDecimals`), lazily loaded from HL's
+        # `meta()` and cached for the process lifetime. HL rejects an order
+        # whose size carries more decimals than the asset allows; the SDK's
+        # `float_to_wire` raises ("float_to_wire causes rounding") before
+        # the request even leaves. We round size to this precision at
+        # placement time. (See `_round_hl_size`.)
+        self._sz_decimals: dict[str, int] = {}
 
     @classmethod
     def from_credentials(
@@ -198,6 +226,27 @@ class HyperliquidTradingClient:
 
     # ── Trading ────────────────────────────────────────────────────────────
 
+    async def _resolve_sz_decimals(self, symbol: str) -> int:
+        """Return the asset's `szDecimals`, loading + caching HL `meta()`
+        on first miss. Falls back to a conservative 0 decimals (whole
+        units) if the asset is absent from meta — that never over-sizes
+        and still produces a wire-clean value."""
+        if not self._sz_decimals:
+            try:
+                meta = await asyncio.to_thread(self._info.meta)
+                for asset in meta.get("universe") or []:
+                    name = asset.get("name")
+                    if name is not None:
+                        self._sz_decimals[str(name)] = int(
+                            asset.get("szDecimals", 0) or 0
+                        )
+            except Exception as exc:
+                _log.warning(
+                    "sz_decimals_meta_load_failed venue=%s err=%s",
+                    self.venue, exc,
+                )
+        return self._sz_decimals.get(symbol, 0)
+
     async def place_market_with_brackets(
         self,
         *,
@@ -219,6 +268,29 @@ class HyperliquidTradingClient:
         # has invalid price." We coerce here.
         stop_price = _round_hl_price(stop_price)
         tp_price = _round_hl_price(tp_price)
+
+        # Round the order size to the asset's szDecimals. The risk manager
+        # emits a raw float (risk_usd / price math, e.g. 0.482948023569224)
+        # that carries far more decimals than HL allows — the SDK's
+        # `float_to_wire` raises ("float_to_wire causes rounding") before
+        # the order is even sent. Round DOWN so the notional never exceeds
+        # the sized amount. If rounding zeroes the size (position too small
+        # for the asset's precision), reject loudly rather than send a 0.
+        sz_decimals = await self._resolve_sz_decimals(symbol)
+        rounded_qty = _round_hl_size(quantity, sz_decimals)
+        if rounded_qty <= 0:
+            raise OrderPlacementError(
+                f"size {quantity} rounds to 0 at szDecimals={sz_decimals} "
+                f"for {symbol}; position too small to place",
+                kind="entry_rejected", venue=self.venue, symbol=symbol,
+            )
+        if rounded_qty != quantity:
+            _log.info(
+                "hl_size_rounded venue=%s symbol=%s raw=%s rounded=%s "
+                "sz_decimals=%d",
+                self.venue, symbol, quantity, rounded_qty, sz_decimals,
+            )
+        quantity = rounded_qty
 
         # 1. Leverage in ISOLATED margin mode (CLAUDE.md rule 11).
         # HL accepts ints; we floor (never above the caller's cap — the

@@ -14,6 +14,7 @@ import pytest
 from thabrew.execution.hyperliquid_client import (
     HyperliquidTradingClient,
     _round_hl_price,
+    _round_hl_size,
 )
 from thabrew.storage.schemas import (
     Balance,
@@ -70,12 +71,25 @@ class FakeExchange:
 class FakeInfo:
     def __init__(self) -> None:
         self.user_state_response: dict[str, Any] = {}
+        # Real-world HL szDecimals for the assets the tests exercise.
+        # BTC=5, ETH=4, SOL=2 mirror live mainnet values.
+        self.meta_response: dict[str, Any] = {
+            "universe": [
+                {"name": "BTC", "szDecimals": 5},
+                {"name": "ETH", "szDecimals": 4},
+                {"name": "SOL", "szDecimals": 2},
+                {"name": "HYPE", "szDecimals": 2},
+            ]
+        }
 
     def user_state(self, address, dex=""):
         return self.user_state_response
 
     def all_mids(self, dex=""):
         return {}
+
+    def meta(self, dex=""):
+        return self.meta_response
 
 
 def _ok_entry_resp(oid: int, sz: float, px: float) -> dict[str, Any]:
@@ -143,6 +157,39 @@ class TestRoundHlPrice:
     def test_zero_and_negative_unchanged(self):
         assert _round_hl_price(0) == 0
         assert _round_hl_price(-100.0) == -100.0
+
+
+class TestRoundHlSize:
+    """HL rejects sizes carrying more decimals than the asset's szDecimals;
+    the SDK's float_to_wire raises before the order is even sent. We round
+    DOWN so the notional never exceeds the risk-sized amount."""
+
+    def test_overprecise_size_rounds_down(self):
+        # The exact value that failed live: HYPE qty at szDecimals=2.
+        assert _round_hl_size(0.482948023569224, 2) == 0.48
+        # SOL qty at szDecimals=2.
+        assert _round_hl_size(2.7257109402742987, 2) == 2.72
+
+    def test_rounds_down_never_up(self):
+        # 0.489 at 2 decimals floors to 0.48, NOT 0.49 — never over-size.
+        assert _round_hl_size(0.489, 2) == 0.48
+
+    def test_result_is_wire_clean(self):
+        # Output must be representable in <=8 decimals (float_to_wire's bar).
+        v = _round_hl_size(2.7257109402742987, 2)
+        assert abs(float(f"{v:.8f}") - v) < 1e-12
+
+    def test_zero_szdecimals_floors_to_integer(self):
+        assert _round_hl_size(3.99, 0) == 3.0
+
+    def test_already_clean_unchanged(self):
+        assert _round_hl_size(0.05, 5) == 0.05
+        assert _round_hl_size(0.5, 4) == 0.5
+
+    def test_nonpositive_or_negative_szdecimals_passthrough(self):
+        assert _round_hl_size(0.0, 2) == 0.0
+        assert _round_hl_size(-1.0, 2) == -1.0
+        assert _round_hl_size(0.123, -1) == 0.123
 
 
 @pytest.fixture
@@ -274,6 +321,36 @@ class TestPlaceMarketWithBrackets:
                 symbol="BTC", side="sideways", quantity=0.01, leverage=1.0,  # type: ignore[arg-type]
                 stop_price=49000.0, tp_price=52000.0, client_order_id="c1",
             )
+
+    async def test_overprecise_size_is_rounded_before_market_open(
+        self, client, fake_exchange,
+    ):
+        """Regression: the live maiden-trade blocker. The risk manager
+        emitted qty=0.482948023569224 for HYPE (szDecimals=2); HL's
+        float_to_wire raised before. The client must round to 0.48 and
+        pass THAT to market_open."""
+        fake_exchange.market_open_resp = _ok_entry_resp(oid=1, sz=0.48, px=60.0)
+        fake_exchange.order_resps = [_ok_resting_resp(2), _ok_resting_resp(3)]
+        await client.place_market_with_brackets(
+            symbol="HYPE", side="long", quantity=0.482948023569224,
+            leverage=1.0, stop_price=55.57, tp_price=65.56, client_order_id="c1",
+        )
+        mo = next(c for c in fake_exchange.calls if c[0] == "market_open")
+        _name, _is_buy, sz, *_ = mo[1]
+        assert sz == 0.48, f"market_open got un-rounded size {sz!r}"
+
+    async def test_size_rounding_to_zero_rejects(self, client, fake_exchange):
+        """A position too small to express at the asset's precision must
+        reject loudly, not send a 0-size order."""
+        # SOL szDecimals=2; 0.004 floors to 0.00.
+        with pytest.raises(OrderPlacementError) as exc:
+            await client.place_market_with_brackets(
+                symbol="SOL", side="long", quantity=0.004, leverage=1.0,
+                stop_price=80.0, tp_price=90.0, client_order_id="c1",
+            )
+        assert exc.value.kind == "entry_rejected"
+        # No order should have been attempted.
+        assert not any(c[0] == "market_open" for c in fake_exchange.calls)
 
     async def test_isolated_verification_pass_when_venue_reports_isolated(
         self, client, fake_exchange, fake_info,
