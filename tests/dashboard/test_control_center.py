@@ -131,6 +131,42 @@ def test_usage_tab_shows_scan_funnel(empty_factory):
     assert "/proposal" in body                    # cost-efficiency KPI
 
 
+def test_usage_shows_rejection_reason(seeded_factory):
+    """Rejected/skipped trades surface with their plain-English reason +
+    direction + confidence, like chosen trades."""
+    import asyncio
+
+    sf = seeded_factory
+
+    async def _add():
+        async with sf() as s:
+            s.add(Signal(
+                id="sig-rej", created_at=datetime(2026, 5, 21, 12, tzinfo=UTC),
+                source="event", symbol="BTC", venue="hyperliquid",
+                side="short", confidence=0.62,
+                suggested_stop_pct=0.012, suggested_tp_pct=0.025,
+                payload=json.dumps({"thesis": "x"}),
+                outcome="rejected_risk",
+                outcome_reason="NO_AVERAGING: existing short on BTC",
+            ))
+            await s.commit()
+    asyncio.get_event_loop().run_until_complete(_add())
+
+    client = TestClient(create_app(sf))
+    for view in ("mobile", "desktop"):
+        body = client.get(f"/cc/usage?mode=live&view={view}").text
+        assert "Skipped" in body                       # the headline badge
+        assert "double down" in body                   # parsed reason code
+        assert "existing short on BTC" in body         # the detail kept
+
+
+def test_desktop_usage_has_decisions_feed(seeded_factory):
+    client = TestClient(create_app(seeded_factory))
+    body = client.get("/cc?mode=live&view=desktop").text
+    assert "Recent decisions" in body
+    assert 'data-attr="decision"' in body              # the taken/skipped filter
+
+
 def test_desktop_scan_funnel_present(seeded_factory):
     client = TestClient(create_app(seeded_factory))
     body = client.get("/cc?mode=live&view=desktop").text

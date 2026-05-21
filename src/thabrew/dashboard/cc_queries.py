@@ -166,9 +166,16 @@ _REASON_PLAIN: dict[str, str] = {
 
 
 def plain_reason(code: str | None) -> str:
+    """Map a risk reason to plain English. Handles the ``CODE: detail``
+    form the risk manager emits (e.g. "NO_AVERAGING: existing short on BTC")
+    by translating the code and keeping the detail in parentheses."""
     if not code:
         return ""
-    return _REASON_PLAIN.get(code, code.replace("_", " ").lower())
+    head, _, detail = code.partition(":")
+    head = head.strip()
+    base = _REASON_PLAIN.get(head, head.replace("_", " ").lower())
+    detail = detail.strip()
+    return f"{base} ({detail})" if detail else base
 
 
 @dataclass(frozen=True)
@@ -178,6 +185,8 @@ class BrainDecision:
     headline: str         # "Took the trade" / "Skipped"
     reason: str           # plain-English
     tone: str             # "pos" | "neutral"
+    side: str | None = None        # "long" | "short"
+    confidence: float | None = None
 
 
 @dataclass(frozen=True)
@@ -264,19 +273,19 @@ async def brain_overview(
             decisions.append(BrainDecision(
                 when=s.created_at, symbol=s.symbol, headline="Took the trade",
                 reason=f"{round((s.confidence or 0)*100)}% confident",
-                tone="pos",
+                tone="pos", side=s.side, confidence=s.confidence,
             ))
         elif _is_skipped(s.outcome):
             decisions.append(BrainDecision(
                 when=s.created_at, symbol=s.symbol, headline="Skipped",
                 reason=plain_reason(s.outcome_reason) or "a safety rule",
-                tone="neutral",
+                tone="neutral", side=s.side, confidence=s.confidence,
             ))
         else:
             decisions.append(BrainDecision(
                 when=s.created_at, symbol=s.symbol, headline="Considered",
                 reason=plain_reason(s.outcome_reason) or (s.outcome or "pending"),
-                tone="neutral",
+                tone="neutral", side=s.side, confidence=s.confidence,
             ))
 
     return BrainOverview(

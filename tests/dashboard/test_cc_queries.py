@@ -136,6 +136,16 @@ class TestPlainReason:
     def test_empty(self):
         assert plain_reason(None) == ""
 
+    def test_code_with_detail_is_parsed(self):
+        # the risk manager emits "CODE: detail" — translate code, keep detail
+        out = plain_reason("NO_AVERAGING: existing short on BTC")
+        assert "double down" in out
+        assert "existing short on BTC" in out
+
+    def test_liquidity_code_with_detail(self):
+        out = plain_reason("INSUFFICIENT_LIQUIDITY: 24h_vol_usd=0 < 10000000")
+        assert "too thin" in out
+
 
 class TestCalibrationBoard:
     """The 'is the AI's confidence honest?' scoreboard core."""

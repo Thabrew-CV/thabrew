@@ -443,6 +443,33 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       <div style="font-size:11px;color:#7d96b8;margin-top:12px">Spent ${{ '%.2f'|format(funnel.wasted_usd) }} analysing leads that became nothing. The relevance filter cuts that by only sending news about coins we trade to the AI.</div>
     </div>
 
+    <!-- Recent decisions — taken AND skipped, each with the reason -->
+    <div class="section-head" style="margin-bottom:1rem"><div class="section-marker">Recent decisions</div></div>
+    {% if brain.decisions %}
+    <div class="chips" data-target="#brain-decisions" data-attr="decision">
+      <button class="chip on" data-val="all">All</button>
+      <button class="chip" data-val="taken">Taken</button>
+      <button class="chip" data-val="skipped">Skipped</button>
+    </div>
+    <div id="brain-decisions" class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-9">
+      {% for d in brain.decisions %}
+      {% set dec = 'taken' if 'Took' in d.headline else ('skipped' if 'Skipped' in d.headline else 'considered') %}
+      <div class="filt glass" data-decision="{{ dec }}" style="padding:16px 20px">
+        <div class="flex items-center gap-3">
+          <span class="num" style="font-size:16px;font-weight:700">{{ d.symbol }}</span>
+          {% if d.side %}<span class="dir {{ 'l' if d.side=='long' else 's' }}">{{ 'UP' if d.side=='long' else 'DOWN' }}</span>{% endif %}
+          {% if d.confidence is not none %}<span class="k">{{ '%.0f'|format(d.confidence*100) }}% sure</span>{% endif %}
+          {% if d.tone=='pos' %}<span class="badge-on ml-auto">{{ d.headline }}</span>{% else %}<span class="badge-off ml-auto">{{ d.headline }}</span>{% endif %}
+        </div>
+        <div class="mini" style="margin-top:7px"><b style="color:#b9cfe5">Why:</b> {{ d.reason }}</div>
+      </div>
+      {% endfor %}
+      <div class="filt-empty">No decisions match this filter.</div>
+    </div>
+    {% else %}
+    <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5;margin-bottom:36px">No decisions logged yet. Each setup the AI weighs will appear here — taken or skipped, with the reason in plain words.</div>
+    {% endif %}
+
     <!-- Spending breakdown -->
     <div class="k mb-4" style="letter-spacing:1.5px">API spending — where the money goes</div>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">

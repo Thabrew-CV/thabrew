@@ -450,8 +450,10 @@
         {% set dec = 'taken' if 'Took' in d.headline else ('skipped' if 'Skipped' in d.headline else 'considered') %}
         <div class="story filt" data-decision="{{ dec }}" style="padding:12px 16px">
           <div class="head"><span class="sym" style="font-size:15px">{{ d.symbol }}</span>
+            {% if d.side %}<span class="dir {{ 'up' if d.side=='long' else 'down' }}">{{ 'UP' if d.side=='long' else 'DOWN' }}</span>{% endif %}
+            {% if d.confidence is not none %}<span class="k" style="font-size:10px">{{ '%.0f'|format(d.confidence*100) }}%</span>{% endif %}
             {% if d.tone == 'pos' %}<span class="badge-on">{{ d.headline }}</span>{% else %}<span class="badge-off">{{ d.headline }}</span>{% endif %}</div>
-          <div class="mini">{{ d.reason }}</div>
+          <div class="mini"><b style="color:var(--ink)">Why:</b> {{ d.reason }}</div>
         </div>
         {% endfor %}
         <div class="filt-empty">No decisions match this filter.</div>

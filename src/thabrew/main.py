@@ -797,14 +797,39 @@ class _RuntimeHandle:
 
         async def _live_perp_24h_volume(symbol: str) -> float | None:
             """Real 24h notional USD for a HL perp symbol, or None if the
-            live fetch is unavailable / the symbol is unknown."""
+            live fetch is unavailable / the symbol is unknown.
+
+            Hardened (2026-05): a single transient ``fetch_universe`` failure
+            (cold start, brief HL data blip) used to return None -> the caller
+            left volume at 0 -> the risk gate falsely rejected liquid majors
+            (e.g. BTC) as INSUFFICIENT_LIQUIDITY. We now retry a few times
+            with backoff before giving up, and only refresh the cache from a
+            non-empty result, so a momentary read failure can't masquerade as
+            "this market has no volume".
+            """
             now = asyncio.get_event_loop().time()
             if now - _universe_cache["at"] > _UNIVERSE_TTL_S:
-                try:
-                    rows = await read_client.fetch_universe()
-                except Exception as exc:
-                    self._log.warning("universe_fetch_failed err=%s", exc)
-                    return None
+                rows = None
+                for attempt in range(3):
+                    try:
+                        rows = await read_client.fetch_universe()
+                        if rows:
+                            break
+                    except Exception as exc:
+                        self._log.warning(
+                            "universe_fetch_failed attempt=%d err=%s",
+                            attempt + 1, exc,
+                        )
+                    await asyncio.sleep(1.5 * (attempt + 1))
+                if not rows:
+                    # Keep any prior cache; return what we have (possibly None)
+                    # rather than poisoning the cache with an empty dict.
+                    self._log.warning(
+                        "universe_fetch_unavailable symbol=%s — volume "
+                        "unverified, deferring rather than asserting 0",
+                        symbol,
+                    )
+                    return _universe_cache["vol"].get(symbol)
                 _universe_cache["vol"] = {
                     str(r["symbol"]): float(r["volume_24h_usd"]) for r in rows
                 }
