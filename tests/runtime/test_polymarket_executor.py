@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from thabrew.llm.schemas import LLMProposal
 from thabrew.runtime.polymarket_executor import PolymarketExecutor
 from thabrew.storage.models import Base, PolymarketPosition
 from thabrew.storage.schemas import (
@@ -205,6 +206,69 @@ class TestExecutePaper:
 
 
 # ── alerts ──────────────────────────────────────────────────────────────────
+
+
+def _llm_pm(**over) -> LLMProposal:
+    base = dict(
+        item_ids=["i-1"],
+        venue="polymarket",
+        symbol_or_market="fed-cuts-june-2026",
+        side="yes",
+        thesis="Market underprices a June cut given the dovish testimony.",
+        catalyst="Powell testimony",
+        confidence=0.82,
+        time_horizon_hours=240,
+        polymarket_entry_price_max=0.40,
+        polymarket_target_price=0.70,
+        risk_flags=[],
+    )
+    base.update(over)
+    return LLMProposal(**base)
+
+
+class TestExecuteEventProposal:
+    async def test_sizes_by_tier_and_persists(self, session_factory):
+        # confidence 0.82 -> 0.15 tier; active capital $71 -> $10.65 size
+        # -> shares = floor(10.65 / 0.40) = 26.
+        client = FakeClient()
+        ex = PolymarketExecutor(
+            client=client,
+            account_state_provider=_provider(_state(active_capital_usd=71.0)),
+            session_factory=session_factory, paper=True,
+        )
+        verdict = await ex.execute_event_proposal(_llm_pm(), "sig-9")
+        assert isinstance(verdict, ApprovedPolymarketOrder)
+        assert verdict.shares == 26
+        rows = await _rows(session_factory)
+        assert rows[0].quantity == 26
+        assert rows[0].outcome == "yes"
+
+    async def test_size_capped_at_per_position_limit(self, session_factory):
+        # Big book: 0.15 tier * $100k = $15k, capped at $100/position.
+        # shares = floor(100 / 0.40) = 250.
+        ex = PolymarketExecutor(
+            client=FakeClient(),
+            account_state_provider=_provider(_state(
+                active_capital_usd=100_000.0, book_depth_usd_at_max_price=50_000.0,
+            )),
+            session_factory=session_factory, paper=True,
+        )
+        verdict = await ex.execute_event_proposal(_llm_pm(), "sig-9")
+        assert isinstance(verdict, ApprovedPolymarketOrder)
+        assert verdict.shares == 250
+
+    async def test_non_polymarket_proposal_raises(self, session_factory):
+        ex = PolymarketExecutor(
+            client=FakeClient(), account_state_provider=_provider(_state()),
+            session_factory=session_factory, paper=True,
+        )
+        perp = _llm_pm(
+            venue="hyperliquid", side="long", symbol_or_market="BTC",
+            polymarket_entry_price_max=None, polymarket_target_price=None,
+            suggested_stop_pct=0.03, suggested_tp_pct=0.07,
+        )
+        with pytest.raises(ValueError, match="not a polymarket"):
+            await ex.execute_event_proposal(perp, "sig-9")
 
 
 class TestAlerts:

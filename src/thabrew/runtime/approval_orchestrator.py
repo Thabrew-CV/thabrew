@@ -44,6 +44,7 @@ from thabrew.monitoring.approval import (
 )
 from thabrew.risk.manager import RiskConfig, evaluate_perp_order
 from thabrew.runtime.dispatcher import UnknownVenue, VenueDispatcher
+from thabrew.runtime.polymarket_executor import PolymarketExecutor
 from thabrew.storage.models import Signal as SignalRow
 from thabrew.storage.schemas import (
     AccountState,
@@ -87,9 +88,13 @@ class ApprovalOrchestrator:
         alert: AlertCallback | None = None,
         time_provider: Callable[[], datetime] | None = None,
         auto_execute_confidence_floor: float = 1.01,
+        polymarket_executor: PolymarketExecutor | None = None,
     ) -> None:
         self._approvals = approval_manager
         self._dispatcher = dispatcher
+        # Phase 7.5: when wired (POLYMARKET creds present), polymarket
+        # proposals execute through here instead of being deferred.
+        self._pm_executor = polymarket_executor
         self._account_state_provider = account_state_provider
         self._current_price_provider = current_price_provider
         # Optional session factory: when wired, every decision updates
@@ -249,9 +254,27 @@ class ApprovalOrchestrator:
         self, proposal: LLMProposal, signal_id: str,
     ) -> None:
         """Re-check the proposal against current state, then route to
-        the dispatcher (perp) or refuse with a clear Phase-7.5 message
-        (polymarket / hedge)."""
-        # Phase-7.5 gating: clean refusal, surfaced to alerts.
+        the dispatcher (perp), the Polymarket executor (polymarket), or
+        refuse with a clear message (hedge — still deferred)."""
+        # Phase 7.5: polymarket proposals execute through the Polymarket
+        # executor when it's wired (POLYMARKET creds present); otherwise
+        # they fall through to the deferred-venue refusal below.
+        if proposal.venue == "polymarket" and self._pm_executor is not None:
+            verdict = await self._pm_executor.execute_event_proposal(
+                proposal, signal_id,
+            )
+            outcome = (
+                "approval_executed"
+                if type(verdict).__name__ == "ApprovedPolymarketOrder"
+                else "approval_recheck_failed"
+            )
+            await self._update_signal_outcome(
+                signal_id, outcome, f"polymarket {proposal.symbol_or_market}",
+            )
+            return
+
+        # Hedge legs (and polymarket when the executor isn't wired) are
+        # still deferred: clean refusal, surfaced to alerts.
         if proposal.venue in ("polymarket", "hedge"):
             _log.info(
                 "approval_routed_to_deferred_venue signal=%s venue=%s",

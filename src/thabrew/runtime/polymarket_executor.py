@@ -30,9 +30,11 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from thabrew.execution.protocol import PolymarketClient
+from thabrew.llm.schemas import LLMProposal
 from thabrew.risk.manager import (
     RiskConfig,
     evaluate_polymarket_order,
+    tier_for_confidence,
 )
 from thabrew.storage.models import PolymarketPosition
 from thabrew.storage.schemas import (
@@ -77,23 +79,75 @@ class PolymarketExecutor:
     async def execute(
         self, proposed: ProposedPolymarketOrder,
     ) -> ApprovedPolymarketOrder | RejectedPolymarketOrder | None:
-        """Run the full path for one leg. Returns the risk verdict, or
-        None when account state is unavailable. A placement failure is
-        surfaced via alert + logged; the position row is only written on
-        a fill."""
+        """Run the full path for one pre-sized leg (used by the arb
+        scanner, whose legs are sized to equal shares). Returns the risk
+        verdict, or None when account state is unavailable."""
         state = await self._account_state_provider(proposed)
         if state is None:
-            _log.error(
-                "polymarket_execute_no_state market=%s outcome=%s",
-                proposed.market_slug, proposed.outcome,
-            )
-            await self._safe_alert("polymarket_execute_failed", {
-                "market_slug": proposed.market_slug,
-                "outcome": proposed.outcome,
-                "reason": "no_account_state",
-            })
+            await self._no_state(proposed)
             return None
+        return await self._execute_with_state(proposed, state)
 
+    async def execute_event_proposal(
+        self, proposal: LLMProposal, signal_id: str,
+    ) -> ApprovedPolymarketOrder | RejectedPolymarketOrder | None:
+        """Entry point for an LLM event-router Polymarket proposal.
+
+        Maps the LLMProposal -> ProposedPolymarketOrder, sizes the
+        position via the confidence tier (capped at the per-position
+        limit, which binds first for a small book — docs/03 Part B), then
+        runs the standard risk -> place -> persist path.
+        """
+        if proposal.venue != "polymarket" or proposal.side not in ("yes", "no"):
+            raise ValueError(
+                f"not a polymarket proposal: venue={proposal.venue} "
+                f"side={proposal.side}"
+            )
+        # A provisional order (placeholder size) so the account-state
+        # provider can build market context; size doesn't affect that.
+        provisional = ProposedPolymarketOrder(
+            signal_id=signal_id,
+            market_slug=proposal.symbol_or_market,
+            outcome=proposal.side,
+            max_entry_price=float(proposal.polymarket_entry_price_max or 0.0),
+            target_exit_price=float(proposal.polymarket_target_price or 0.0),
+            position_size_usd=self._cfg.polymarket_max_per_position_usd,
+            source_strategy="event",
+            confidence=proposal.confidence,
+        )
+        state = await self._account_state_provider(provisional)
+        if state is None:
+            await self._no_state(provisional)
+            return None
+        size = self._size_event_position(proposal.confidence, state)
+        proposed = provisional.model_copy(update={"position_size_usd": size})
+        return await self._execute_with_state(proposed, state)
+
+    def _size_event_position(
+        self, confidence: float, state: PolymarketAccountState,
+    ) -> float:
+        """Confidence-tier sizing for an event-router bet, capped at the
+        per-position limit (which binds first on a small book)."""
+        tier = tier_for_confidence(confidence) or 0.05
+        raw = tier * state.active_capital_usd
+        return round(min(raw, self._cfg.polymarket_max_per_position_usd), 6)
+
+    async def _no_state(self, proposed: ProposedPolymarketOrder) -> None:
+        _log.error(
+            "polymarket_execute_no_state market=%s outcome=%s",
+            proposed.market_slug, proposed.outcome,
+        )
+        await self._safe_alert("polymarket_execute_failed", {
+            "market_slug": proposed.market_slug,
+            "outcome": proposed.outcome,
+            "reason": "no_account_state",
+        })
+
+    async def _execute_with_state(
+        self,
+        proposed: ProposedPolymarketOrder,
+        state: PolymarketAccountState,
+    ) -> ApprovedPolymarketOrder | RejectedPolymarketOrder | None:
         verdict = evaluate_polymarket_order(proposed, state, self._cfg)
         if isinstance(verdict, RejectedPolymarketOrder):
             await self._safe_alert("polymarket_rejected", {
