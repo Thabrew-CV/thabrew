@@ -80,18 +80,28 @@ class MarketSweepStrategy:
         symbols: list[str],
         interval_s: float,
         account_equity_provider: AccountEquityProvider | None = None,
+        max_proposals_per_tick: int = 2,
         time_provider: Callable[[], datetime] | None = None,
     ) -> None:
         if not symbols:
             raise ValueError("MarketSweepStrategy requires at least one symbol")
         if interval_s <= 0:
             raise ValueError("interval_s must be > 0")
+        if max_proposals_per_tick <= 0:
+            raise ValueError("max_proposals_per_tick must be > 0")
         self._read = read_client
         self._llm = llm_client
         self._submit = approval_submit
         self._symbols = list(symbols)
         self._interval_s = interval_s
         self._equity_provider = account_equity_provider
+        # Hard cap on how many proposals one sweep can submit. Each
+        # symbol is analyzed independently, so the LLM can't see that
+        # it's proposing N correlated me-too longs in a trending market.
+        # Capping here, and keeping only the HIGHEST-confidence picks,
+        # bounds correlated-burst risk and keeps the book concentrated
+        # (venture-style) rather than spraying beta.
+        self._max_proposals_per_tick = max_proposals_per_tick
         self._now = time_provider or (lambda: datetime.now(UTC))
         self._stop_event = asyncio.Event()
 
@@ -144,7 +154,10 @@ class MarketSweepStrategy:
             with contextlib.suppress(Exception):
                 equity = await self._equity_provider()
 
-        all_proposals: list[LLMProposal] = []
+        # Phase 1: collect candidate proposals from every symbol WITHOUT
+        # submitting yet. Each symbol is analyzed independently so it
+        # can't self-limit correlation.
+        candidates: list[LLMProposal] = []
         for symbol in self._symbols:
             try:
                 proposals = await asyncio.wait_for(
@@ -160,21 +173,38 @@ class MarketSweepStrategy:
                     symbol, exc,
                 )
                 continue
-            for proposal in proposals:
-                signal_id = uuid.uuid4().hex
-                card = self._render_card(proposal)
-                try:
-                    await self._submit(proposal, card, signal_id)
-                    all_proposals.append(proposal)
-                except Exception as exc:
-                    _log.warning(
-                        "market_sweep_submit_failed symbol=%s signal=%s err=%s",
-                        symbol, signal_id, exc,
-                    )
+            candidates.extend(proposals)
+
+        # Phase 2: keep only the highest-confidence picks, capped at
+        # `max_proposals_per_tick`. This bounds correlated-burst risk —
+        # in a trending market many symbols look like the same
+        # momentum-long setup; we take the strongest, not all of them.
+        candidates.sort(key=lambda p: p.confidence, reverse=True)
+        kept = candidates[: self._max_proposals_per_tick]
+        dropped = len(candidates) - len(kept)
+        if dropped > 0:
+            _log.info(
+                "market_sweep_correlation_cap candidates=%d kept=%d dropped=%d",
+                len(candidates), len(kept), dropped,
+            )
+
+        # Phase 3: submit the survivors.
+        all_proposals: list[LLMProposal] = []
+        for proposal in kept:
+            signal_id = uuid.uuid4().hex
+            card = self._render_card(proposal)
+            try:
+                await self._submit(proposal, card, signal_id)
+                all_proposals.append(proposal)
+            except Exception as exc:
+                _log.warning(
+                    "market_sweep_submit_failed symbol=%s signal=%s err=%s",
+                    proposal.symbol_or_market, signal_id, exc,
+                )
 
         _log.info(
-            "market_sweep_tick_done symbols=%d proposals_emitted=%d",
-            len(self._symbols), len(all_proposals),
+            "market_sweep_tick_done symbols=%d candidates=%d proposals_emitted=%d",
+            len(self._symbols), len(candidates), len(all_proposals),
         )
         return all_proposals
 

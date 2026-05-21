@@ -609,31 +609,47 @@ class _RuntimeHandle:
                 return None
             return mids.get(proposal.symbol_or_market)
 
-        # Pick the paper client to use for AccountState assembly. Single-
-        # client paper mode is the common case; multi-venue paper would
-        # route per-venue (Phase 7.5+ when Polymarket execution lands).
+        # Client used for AccountState assembly (equity + open positions
+        # for the risk pre-check AND the pre-execution re-check).
+        #   - paper mode: the PaperClient simulator.
+        #   - live mode:  the live exchange client from self._clients.
+        # Before this fix, live mode left this None ("not in scope for
+        # step 6b") so every live auto-execute aborted with
+        # `approval_recheck_no_state` and NO live order could ever be
+        # placed. Wiring the live client here closes that gap.
         paper_client = paper_clients[0] if paper_clients else None
+        if paper_client is not None:
+            state_client: Any | None = paper_client
+            state_is_paper = True
+        elif self._clients:
+            # Live mode: single live exchange client (HL). next(iter(...))
+            # is safe — live mode composes exactly one client today.
+            state_client = next(iter(self._clients.values()))
+            state_is_paper = False
+        else:
+            state_client = None
+            state_is_paper = True
 
         async def account_state_provider(
             proposed: ProposedOrder,
         ) -> Any:
             """Build the AccountState for the risk pre-check (and the
-            APPROVED re-check). Pulls market volume from the universe-
-            snapshot table, same as TradeLoop. Returns None when the
-            paper client isn't wired (live mode would supply a real
-            client; not in scope for step 6b)."""
-            if paper_client is None:
+            pre-execution re-check). Pulls market volume from the
+            universe-snapshot table, same as TradeLoop. Uses the paper
+            client in paper mode and the live exchange client in live
+            mode. Returns None only when no client is wired at all."""
+            if state_client is None:
                 return None
             vol_24h, vol_1h = await load_volume_context(
                 session_scope, venue=proposed.venue, symbol=proposed.symbol,
             )
             try:
                 return await build_account_state(
-                    client=paper_client,
+                    client=state_client,
                     session_factory=session_scope,
                     market_24h_volume_usd=vol_24h,
                     market_last_hour_volume_usd=vol_1h,
-                    paper=True,
+                    paper=state_is_paper,
                 )
             except Exception as exc:
                 self._log.warning(
@@ -703,10 +719,10 @@ class _RuntimeHandle:
                 for s in settings.market_sweep_symbols.split(",")
                 if s.strip()
             ]
-            if paper_client is not None:
+            if state_client is not None:
                 async def _sweep_equity_provider() -> float | None:
                     try:
-                        bal = await paper_client.get_balance()
+                        bal = await state_client.get_balance()
                         return float(bal.equity)
                     except Exception:
                         return None

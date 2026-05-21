@@ -194,6 +194,48 @@ async def test_tick_once_caps_to_one_proposal_per_symbol(
 
 
 @pytest.mark.asyncio
+async def test_tick_once_correlation_cap_keeps_highest_confidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """5 symbols each propose a long; the per-tick cap keeps only the
+    top-2 by confidence (bounds correlated-burst risk)."""
+    read = MagicMock()
+    read.fetch_candles = AsyncMock(return_value=_make_candles())
+    read.fetch_funding_history = AsyncMock(return_value=[])
+
+    llm = MagicMock()
+    llm.call = AsyncMock(return_value=MagicMock())
+
+    # Each symbol returns one proposal; confidence varies by symbol so
+    # we can assert the cap keeps the strongest.
+    confidences = {"BTC": 0.62, "ETH": 0.88, "SOL": 0.71, "BNB": 0.79, "XRP": 0.65}
+
+    def _parse(args, request_hash=None):
+        # The strategy calls _analyze_symbol per symbol; we can't see the
+        # symbol here, so cycle deterministically via a mutable counter.
+        sym = _parse.order.pop(0)
+        return [_make_proposal(sym, confidences[sym])]
+    _parse.order = ["BTC", "ETH", "SOL", "BNB", "XRP"]
+    monkeypatch.setattr(
+        "thabrew.strategies.market_sweep.parse_llm_response", _parse,
+    )
+
+    submit = AsyncMock()
+    sweep = MarketSweepStrategy(
+        read_client=read, llm_client=llm, approval_submit=submit,
+        symbols=["BTC", "ETH", "SOL", "BNB", "XRP"],
+        interval_s=3600, max_proposals_per_tick=2,
+    )
+
+    result = await sweep.tick_once()
+    assert len(result) == 2
+    kept_symbols = {p.symbol_or_market for p in result}
+    # ETH (0.88) and BNB (0.79) are the two highest.
+    assert kept_symbols == {"ETH", "BNB"}
+    assert submit.await_count == 2
+
+
+@pytest.mark.asyncio
 async def test_tick_once_symbol_failure_does_not_block_others(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
