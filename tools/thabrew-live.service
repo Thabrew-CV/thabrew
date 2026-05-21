@@ -1,0 +1,25 @@
+[Unit]
+Description=Thabrew LIVE trading bot - Hyperliquid mainnet (real capital)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=thabrew
+Group=thabrew
+WorkingDirectory=/home/thabrew/thabrew
+EnvironmentFile=/home/thabrew/thabrew/.env.live
+ExecStart=/home/thabrew/thabrew/.venv/bin/python -m thabrew.main --mode live --phase-9-unlock-ack
+Restart=always
+RestartSec=15
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=thabrew-live
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/thabrew/thabrew/data /home/thabrew/thabrew/logs
+
+[Install]
+WantedBy=multi-user.target

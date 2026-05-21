@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from thabrew.llm.prompts.market_sweep import render_market_sweep_prompt
-from thabrew.llm.schemas import LLMProposal, LLMProposals
+from thabrew.llm.schemas import LLMProposal
 from thabrew.strategies.market_sweep import MarketSweepStrategy
 
 
@@ -36,14 +36,14 @@ def _make_proposal(symbol: str = "BTC", confidence: float = 0.72) -> LLMProposal
         side="long",
         confidence=confidence,
         thesis="momentum continuation on 2x volume",
-        catalyst="market_sweep · momentum-continuation",
+        catalyst="market_sweep - momentum-continuation",
         time_horizon_hours=12,
         suggested_stop_pct=0.02,
         suggested_tp_pct=0.06,
     )
 
 
-# ── Prompt ─────────────────────────────────────────────────────────────────
+# --- Prompt ---------------------------------------------------------------
 
 
 def test_render_market_sweep_prompt_smoke() -> None:
@@ -60,7 +60,7 @@ def test_render_market_sweep_prompt_smoke() -> None:
     )
     assert "BTC" in user
     assert "80,150" in user.replace(".0", "") or "80150" in user.replace(",", "")
-    # Sanity that the system prompt loaded — venture-philosophy line.
+    # Sanity that the system prompt loaded - venture-philosophy line.
     assert "confidence" in system.lower()
     assert "+0.50 bps" in user          # current funding rendered
     assert "$56.00" in user             # equity reference
@@ -68,12 +68,15 @@ def test_render_market_sweep_prompt_smoke() -> None:
 
 def test_render_market_sweep_prompt_requires_symbol_and_candles() -> None:
     with pytest.raises(ValueError, match="symbol"):
-        render_market_sweep_prompt(symbol="", candles=[{"ts": "x", "open": 1, "high": 1, "low": 1, "close": 1, "volume": 1}])
+        render_market_sweep_prompt(
+            symbol="",
+            candles=[{"ts": "x", "open": 1, "high": 1, "low": 1, "close": 1, "volume": 1}],
+        )
     with pytest.raises(ValueError, match="candles"):
         render_market_sweep_prompt(symbol="BTC", candles=[])
 
 
-# ── Strategy lifecycle ─────────────────────────────────────────────────────
+# --- Strategy lifecycle ---------------------------------------------------
 
 
 def test_market_sweep_requires_symbols() -> None:
@@ -98,24 +101,25 @@ def test_market_sweep_requires_positive_interval() -> None:
         )
 
 
-# ── tick_once ──────────────────────────────────────────────────────────────
+# --- tick_once ------------------------------------------------------------
 
 
 @pytest.mark.asyncio
 async def test_tick_once_submits_proposals(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Happy path: fetch candles → LLM returns proposal → submit called."""
+    """Happy path: fetch candles, LLM returns proposal, submit called."""
     read = MagicMock()
     read.fetch_candles = AsyncMock(return_value=_make_candles())
     read.fetch_funding_history = AsyncMock(return_value=[])
 
     llm = MagicMock()
-    llm.call = AsyncMock(return_value={"mocked": True})
+    llm.call = AsyncMock(return_value=MagicMock())
 
-    # parse_llm_response gets monkey-patched to return a proposal
+    # parse_llm_response is monkeypatched. Real signature:
+    # parse_llm_response(args, *, request_hash=None) -> list[LLMProposal].
     proposal = _make_proposal()
     monkeypatch.setattr(
         "thabrew.strategies.market_sweep.parse_llm_response",
-        lambda response: LLMProposals(proposals=[proposal]),
+        lambda args, request_hash=None: [proposal],
     )
 
     submit = AsyncMock()
@@ -131,17 +135,15 @@ async def test_tick_once_submits_proposals(monkeypatch: pytest.MonkeyPatch) -> N
     args = submit.call_args.args
     assert args[0].symbol_or_market == "BTC"
     assert args[0].catalyst.startswith("market_sweep")
-    # The card should be a non-empty string
+    # The card should be a non-empty string.
     assert isinstance(args[1], str) and len(args[1]) > 30
-    # signal_id is a uuid hex
+    # signal_id is a uuid hex.
     assert isinstance(args[2], str) and len(args[2]) == 32
 
 
 @pytest.mark.asyncio
-async def test_tick_once_no_candles_skips_symbol(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """If HL returns no candles for a symbol, we skip it (don't call LLM)."""
+async def test_tick_once_no_candles_skips_symbol() -> None:
+    """If HL returns no candles for a symbol, skip it (don't call LLM)."""
     read = MagicMock()
     read.fetch_candles = AsyncMock(return_value=[])
 
@@ -164,20 +166,20 @@ async def test_tick_once_no_candles_skips_symbol(
 async def test_tick_once_caps_to_one_proposal_per_symbol(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """LLM defying the prompt and returning > 1 proposal — defensive cap."""
+    """LLM defying the prompt and returning > 1 proposal - defensive cap."""
     read = MagicMock()
     read.fetch_candles = AsyncMock(return_value=_make_candles())
     read.fetch_funding_history = AsyncMock(return_value=[])
 
     llm = MagicMock()
-    llm.call = AsyncMock(return_value={"mocked": True})
+    llm.call = AsyncMock(return_value=MagicMock())
 
     monkeypatch.setattr(
         "thabrew.strategies.market_sweep.parse_llm_response",
-        lambda response: LLMProposals(proposals=[
+        lambda args, request_hash=None: [
             _make_proposal("BTC", 0.72),
             _make_proposal("BTC", 0.68),
-        ]),
+        ],
     )
 
     submit = AsyncMock()
@@ -206,11 +208,11 @@ async def test_tick_once_symbol_failure_does_not_block_others(
     read.fetch_funding_history = AsyncMock(return_value=[])
 
     llm = MagicMock()
-    llm.call = AsyncMock(return_value={"mocked": True})
+    llm.call = AsyncMock(return_value=MagicMock())
 
     monkeypatch.setattr(
         "thabrew.strategies.market_sweep.parse_llm_response",
-        lambda response: LLMProposals(proposals=[_make_proposal("ETH")]),
+        lambda args, request_hash=None: [_make_proposal("ETH")],
     )
 
     submit = AsyncMock()
@@ -228,20 +230,19 @@ async def test_tick_once_symbol_failure_does_not_block_others(
 async def test_tick_once_tags_catalyst_when_llm_omits_prefix(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """If the LLM forgets to prefix its catalyst with `market_sweep`, the
-    strategy adds the prefix so calibration data stays clean."""
+    """If the LLM forgets the `market_sweep` catalyst prefix, the strategy
+    adds it so calibration data stays clean."""
     read = MagicMock()
     read.fetch_candles = AsyncMock(return_value=_make_candles())
     read.fetch_funding_history = AsyncMock(return_value=[])
 
     llm = MagicMock()
-    llm.call = AsyncMock(return_value={"mocked": True})
+    llm.call = AsyncMock(return_value=MagicMock())
 
-    bare = _make_proposal()
-    bare = bare.model_copy(update={"catalyst": "momentum-continuation"})
+    bare = _make_proposal().model_copy(update={"catalyst": "momentum-continuation"})
     monkeypatch.setattr(
         "thabrew.strategies.market_sweep.parse_llm_response",
-        lambda response: LLMProposals(proposals=[bare]),
+        lambda args, request_hash=None: [bare],
     )
 
     submit = AsyncMock()

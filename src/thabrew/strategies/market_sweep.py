@@ -201,14 +201,15 @@ class MarketSweepStrategy:
             account_equity_usd=account_equity_usd,
         )
 
-        response = await self._llm.call(
-            system=system,
-            user=user,
+        result = await self._llm.call(
+            system_prompt=system,
+            user_content=user,
             tool=MARKET_SWEEP_TOOL,
             purpose=f"market_sweep_{symbol}",
         )
-        proposals_wrapper = parse_llm_response(response)
-        proposals = list(proposals_wrapper.proposals)
+        proposals = parse_llm_response(
+            result.args, request_hash=result.llm_call_id,
+        )
         # Enforce: at most 1 proposal per symbol (prompt asks for this
         # but be defensive — defensive caps are cheap).
         if len(proposals) > 1:
