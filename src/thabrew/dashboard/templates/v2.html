@@ -132,6 +132,20 @@ tailwind.config = {
   }}
 };
 </script>
+<script>
+/* ── Device capability flag (mobile/perf optimization) ──────────────
+   Phones can't afford the WebGL globe, Lenis smooth-scroll, per-frame
+   parallax, 3D tilt, animated star-fields, or 20 stacked backdrop-blur
+   layers — each forces a full-screen GPU recomposite every frame. We
+   detect "lite" mode once, here, before any heavy initializer runs.
+   Every per-frame IIFE early-returns when __LITE is true; native scroll
+   takes over and the CSS @media block drops blur + animations. */
+window.__REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+window.__IS_MOBILE = window.matchMedia('(max-width: 820px)').matches
+  || (window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 1100);
+window.__LITE = window.__IS_MOBILE || window.__REDUCED;
+if (window.__LITE) { document.documentElement.classList.add('lite'); }
+</script>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 
@@ -1374,6 +1388,86 @@ tailwind.config = {
   .pill-live  { color: var(--accent); background: rgba(var(--accent-rgb), 0.10); }
   .pill-gated { color: #7d96b8; background: rgba(125,150,184,0.10); border-style: dashed; }
   .dot { width: 11px; height: 11px; border-radius: 9999px; display: inline-block; }
+
+  /* ============================================================
+     LITE MODE — mobile / reduced-motion (html.lite, set by JS)
+     Strips the GPU-heavy desktop eye-candy that made phones crawl:
+     20 stacked backdrop-blur layers, the WebGL globe, the animated
+     140-node star-field, scroll parallax, warp-lines, and all
+     continuous keyframe animations. The result is a fast, native-
+     scrolling, single-column mobile dashboard.
+     ============================================================ */
+
+  /* 1. Kill every backdrop-blur — the single biggest GPU cost.
+        Replace the translucent "glass" with cheap solid fills. */
+  html.lite .nav-glass, html.lite .glass-pane, html.lite .surface-1,
+  html.lite .surface-2, html.lite .readout-bar, html.lite .dock-handle,
+  html.lite .toggle-wrap, html.lite .health-banner, html.lite .scroll-top,
+  html.lite .pill, html.lite .sat-tile {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html.lite .nav-glass    { background: rgba(6, 11, 38, 0.97); }
+  html.lite .surface-1, html.lite .surface-2, html.lite .glass-pane,
+  html.lite .stage        { background: rgba(12, 20, 50, 0.92); }
+  html.lite .readout-bar  { background: rgba(6, 11, 38, 0.98); }
+  html.lite .health-banner{ background: rgba(10, 16, 46, 0.96); }
+  html.lite .dock-handle  { background: rgba(10, 16, 46, 0.97); }
+
+  /* 2. Remove the entire animated space backdrop + WebGL canvas. */
+  html.lite #starfield, html.lite .nebula, html.lite .shooter,
+  html.lite .warp-lines, html.lite .globe-canvas, html.lite .globe-backdrop {
+    display: none !important;
+  }
+
+  /* 3. Stop all continuous animations (keep tap-feedback transitions). */
+  html.lite *, html.lite *::before, html.lite *::after {
+    animation: none !important;
+  }
+
+  /* 4. Hero: drop the 100vh-overlap centering trick; flow naturally. */
+  html.lite #today {
+    min-height: auto; margin-top: 0;
+    padding-top: 1.25rem; padding-bottom: 1rem;
+  }
+  html.lite #today .globe-stage { margin-top: 0; }
+
+  /* 5. Globe → lightweight static CSS ring (WebGL canvas hidden). */
+  html.lite .globe-wrap {
+    max-width: 280px; margin: 0.5rem auto; cursor: default;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at center, rgba(var(--accent-rgb),0.07) 0%, transparent 62%);
+    border-radius: 50%;
+  }
+  html.lite .globe-wrap::before {
+    content: ''; position: absolute; inset: 6%; border-radius: 50%;
+    border: 1px solid rgba(var(--accent-rgb), 0.22);
+    box-shadow: inset 0 0 36px rgba(var(--accent-rgb), 0.10);
+  }
+  html.lite .globe-equity { font-size: clamp(54px, 15vw, 88px); }
+
+  /* 6. Reset parallax/tilt transforms; show revealed content instantly. */
+  html.lite .sat-tile { transform: none !important; translate: none !important; }
+  html.lite .glass-pane, html.lite .surface-1, html.lite .surface-2 { transform: none !important; }
+  html.lite .reveal, html.lite .reveal-stagger > * {
+    opacity: 1 !important; transform: none !important;
+  }
+
+  /* 7. Health banner: static in normal flow (not floating over hero). */
+  html.lite .health-wrap { position: static; padding: 1rem 1rem 0; }
+  html.lite .health-banner { max-width: 100%; border-radius: 16px; }
+  html.lite .health-line { white-space: normal; }
+
+  /* 8. Mobile spacing + no horizontal scroll + comfortable touch. */
+  html.lite { overflow-x: hidden; }
+  html.lite body { overflow-x: hidden; }
+  html.lite main { padding-left: 1rem !important; padding-right: 1rem !important; }
+  html.lite main > section { scroll-margin-top: 80px; }
+  html.lite .globe-grid { gap: 1.75rem; }
+  html.lite .section-title { font-size: clamp(34px, 9vw, 52px) !important; }
+  html.lite .nav-link { padding: 10px 12px; }
+  /* Tables: let wide tables scroll inside their card, not the page. */
+  html.lite table { display: block; overflow-x: auto; white-space: nowrap; }
 </style>
 </head>
 
@@ -2039,23 +2133,36 @@ tailwind.config = {
 <script id="paper-curve-data" type="application/json">{{ curve_data | tojson | safe }}</script>
 <script id="hwm-data" type="application/json">{{ hwm_points | tojson | safe }}</script>
 
-{# Lenis smooth scroll · applied with FORCE #}
+{# Smooth scroll — Lenis on desktop only; native scroll on mobile/lite #}
 <script type="module">
-  import Lenis from 'https://unpkg.com/lenis@1.1.13/dist/lenis.mjs';
-  window.__lenis = new Lenis({
-    duration: 2.0,
-    easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-    smoothWheel: true,
-    smoothTouch: false,
-    wheelMultiplier: 0.9,
-  });
-  function raf(time) { window.__lenis.raf(time); requestAnimationFrame(raf); }
-  requestAnimationFrame(raf);
+  // On phones, Lenis hijacks touch scrolling and runs a per-frame rAF
+  // loop that fights the browser's native (GPU-accelerated) scroll —
+  // the #1 cause of the janky, laggy feel. In lite mode we skip Lenis
+  // entirely and use native smooth scroll for anchor links.
+  if (!window.__LITE) {
+    const { default: Lenis } = await import('https://unpkg.com/lenis@1.1.13/dist/lenis.mjs');
+    window.__lenis = new Lenis({
+      duration: 2.0,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+      smoothTouch: false,
+      wheelMultiplier: 0.9,
+    });
+    function raf(time) { window.__lenis.raf(time); requestAnimationFrame(raf); }
+    requestAnimationFrame(raf);
+  }
   document.querySelectorAll('a[href^="#"]').forEach(a => {
     a.addEventListener('click', (e) => {
       const id = a.getAttribute('href').slice(1);
       const el = document.getElementById(id);
-      if (el) { e.preventDefault(); window.__lenis.scrollTo(el, { offset: -110 }); }
+      if (!el) return;
+      e.preventDefault();
+      if (window.__lenis) {
+        window.__lenis.scrollTo(el, { offset: -110 });
+      } else {
+        const y = el.getBoundingClientRect().top + window.scrollY - 96;
+        window.scrollTo({ top: y, behavior: 'smooth' });
+      }
     });
   });
 </script>
@@ -2065,6 +2172,10 @@ tailwind.config = {
 (function() {
   const ent = document.getElementById('entrance');
   if (!ent) return;
+
+  // Lite mode (mobile/reduced-motion): skip the 3.4s HUD boot entirely —
+  // show the dashboard instantly, no blur-out, no delay.
+  if (window.__LITE) { ent.remove(); return; }
 
   // Skip on internal navigation (mode toggle): only fire on reload or fresh visit.
   let isReloadOrFresh = false;
@@ -2191,6 +2302,7 @@ tailwind.config = {
 // the more the white-streaks overlay fades in. Decays smoothly when
 // scroll stops, so the field is calm at rest.
 (function() {
+  if (window.__LITE) return;   // no per-frame warp loop on mobile
   const el = document.getElementById('warp-lines');
   if (!el) return;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -2276,6 +2388,7 @@ tailwind.config = {
 
 // ─── STARFIELD — three parallax layers
 (function() {
+  if (window.__LITE) return;   // no 140-node animated star DOM on mobile
   const sf = document.getElementById('starfield');
   if (!sf) return;
   function makeLayer(count, mods, layerClass) {
@@ -2306,6 +2419,7 @@ tailwind.config = {
 // Lenis-driven update. So we poll Lenis (or fall back to native
 // scrollY) once per frame and write --p only when it changes.
 (function() {
+  if (window.__LITE) return;   // no per-frame parallax writes on mobile
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduceMotion) return;
 
@@ -2414,6 +2528,11 @@ tailwind.config = {
 
 // ─── WEBGL GLOBE · softer wires · SCROLL-DRIVEN rotation
 (function() {
+  // The single biggest mobile cost: a continuous WebGL render loop on a
+  // phone GPU. In lite mode we skip it entirely — the CSS gives the hero
+  // a lightweight static ring backdrop so the equity number still has a
+  // home, and the equity number itself is the real centerpiece.
+  if (window.__LITE) return;
   const wrap   = document.getElementById('globe-wrap');
   const canvas = document.getElementById('globe-canvas');
   if (!wrap || !canvas || typeof THREE === 'undefined') return;
