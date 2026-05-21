@@ -17,6 +17,7 @@ from thabrew.risk.manager import CONFIDENCE_TIERS, RiskConfig
 from thabrew.storage.models import (
     EquitySnapshot,
     LLMCall,
+    PolymarketPosition,
     Position,
     Signal,
     SystemEvent,
@@ -943,6 +944,150 @@ async def scan_funnel(
     )
 
 
+# ────────────────────────────────────────────────────────────────────────────
+# Polymarket overview — venue-toggle view so the operator can see the
+# prediction-market book + readiness and "kick off as soon as I get money".
+# Reads open polymarket_positions + the canonical Part-B caps (RiskConfig).
+# ────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class PMRule:
+    label: str
+    value: str
+    protects: str
+
+
+@dataclass(frozen=True)
+class PMStrategyRow:
+    name: str
+    detail: str
+
+
+@dataclass(frozen=True)
+class PMPositionRow:
+    question: str
+    outcome: str
+    shares: int
+    entry: float
+    usdc_in: float
+    mark: float | None
+    status: str
+
+
+@dataclass(frozen=True)
+class PMReadyStep:
+    label: str
+    done: bool
+    note: str
+
+
+@dataclass(frozen=True)
+class PolymarketOverview:
+    creds_present: bool
+    live: bool
+    open_count: int
+    exposure_usd: float
+    status_line: str
+    positions: list[PMPositionRow] = field(default_factory=list)
+    rules: list[PMRule] = field(default_factory=list)
+    strategies: list[PMStrategyRow] = field(default_factory=list)
+    readiness: list[PMReadyStep] = field(default_factory=list)
+
+
+async def polymarket_overview(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    creds_present: bool,
+    paper: bool,
+    cfg: RiskConfig | None = None,
+) -> PolymarketOverview:
+    """The Polymarket venue view: open positions, the Part-B risk caps, the
+    strategies, and a go-live readiness checklist. Read-only; empty-safe."""
+    c = cfg or RiskConfig()
+    async with session_factory() as session:
+        rows = (
+            await session.execute(
+                select(PolymarketPosition)
+                .where(PolymarketPosition.status == "open")
+                .where(PolymarketPosition.paper.is_(paper))
+                .order_by(PolymarketPosition.entry_time)
+            )
+        ).scalars().all()
+
+    positions = [
+        PMPositionRow(
+            question=r.market_question or r.market_slug,
+            outcome=(r.outcome or "").upper(),
+            shares=int(r.quantity or 0),
+            entry=float(r.entry_price or 0.0),
+            usdc_in=float(r.usdc_in or 0.0),
+            mark=(float(r.current_mark_price)
+                  if r.current_mark_price is not None else None),
+            status=r.status,
+        )
+        for r in rows
+    ]
+    exposure = sum(p.usdc_in for p in positions)
+
+    rules = [
+        PMRule("Max per bet", f"${c.polymarket_max_per_position_usd:.0f}",
+               "no single market can sink the book"),
+        PMRule("Max bets at once", f"{c.polymarket_max_positions}",
+               "keeps the prediction book diversified"),
+        PMRule("Max total exposure",
+               f"{c.polymarket_max_total_exposure_pct*100:.0f}% of capital",
+               "limits how much rides on Polymarket overall"),
+        PMRule("Min market volume",
+               f"${c.polymarket_min_market_volume_usd/1000:.0f}k / 24h",
+               "only markets liquid enough to exit cleanly"),
+        PMRule("Resolution window",
+               f"{c.polymarket_min_time_to_resolution_hours:.0f}h - "
+               f"{c.polymarket_max_time_to_resolution_days:.0f}d",
+               "avoids fee drag and capital lock-up traps"),
+        PMRule("Entry-price band",
+               f"${c.polymarket_min_entry_price:.2f} - "
+               f"${c.polymarket_max_entry_price:.2f}",
+               "skips near-certain and lottery-ticket odds"),
+        PMRule("Exit protection", "behavioral stops only",
+               "no exchange stops exist — worst case is the bet's cost"),
+    ]
+    strategies = [
+        PMStrategyRow(
+            "Asymmetric bets (AI router)",
+            "Claude surfaces mispriced YES/NO markets with big upside vs a "
+            "capped, known downside — same approval flow as the crypto book.",
+        ),
+        PMStrategyRow(
+            "Structural arbitrage scanner",
+            "Pure-math hunt for negative-spread / cross-market mispricing. "
+            "No AI, no approval — risk-checked, then executed deterministically.",
+        ),
+    ]
+    readiness = [
+        PMReadyStep("Code built & tested", True,
+                    "trading client, risk rules, scanner + execution shipped"),
+        PMReadyStep("Add credentials to config", creds_present,
+                    "POLYMARKET_PRIVATE_KEY + proxy address in .env.live"),
+        PMReadyStep("Deposit USDC on Polygon", False,
+                    "fund the Polymarket wallet"),
+        PMReadyStep("Restart → goes live", False,
+                    "the scanner + asymmetric bets switch on automatically"),
+    ]
+    live = bool(creds_present)
+    status_line = (
+        "Credentials detected — Polymarket is armed. Fund the wallet and it trades."
+        if live else
+        "Built and waiting. Add funds + credentials and restart to go live."
+    )
+    return PolymarketOverview(
+        creds_present=creds_present, live=live, open_count=len(positions),
+        exposure_usd=round(exposure, 2), status_line=status_line,
+        positions=positions, rules=rules, strategies=strategies,
+        readiness=readiness,
+    )
+
+
 __all__ = [
     "BrainDecision",
     "BrainOverview",
@@ -953,6 +1098,11 @@ __all__ = [
     "CostRow",
     "EquitySeries",
     "FunnelStep",
+    "PMPositionRow",
+    "PMReadyStep",
+    "PMRule",
+    "PMStrategyRow",
+    "PolymarketOverview",
     "SafetyRail",
     "ScanFunnel",
     "SizeTier",
@@ -963,6 +1113,7 @@ __all__ = [
     "equity_series",
     "llm_cost_breakdown",
     "plain_reason",
+    "polymarket_overview",
     "scan_funnel",
     "shape_calibration_board",
     "shape_equity_series",

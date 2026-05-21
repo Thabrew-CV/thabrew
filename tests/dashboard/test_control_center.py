@@ -225,72 +225,50 @@ def test_started_capital_is_71_and_total_return(seeded_factory):
     assert "$3.65" in body
 
 
-def _seed_history(sf, values=(71.0, 69.5, 68.0)):
-    """Add a handful of live equity snapshots so the chart has >= 2 points."""
-    import asyncio
-    from datetime import timedelta
-
-    from thabrew.storage.models import EquitySnapshot
-
-    async def _seed():
-        async with sf() as s:
-            for i, eq in enumerate(values):
-                s.add(EquitySnapshot(
-                    timestamp=datetime(2026, 5, 20, tzinfo=UTC) + timedelta(hours=i),
-                    equity=eq, available_balance=eq, unrealized_pnl=0.0,
-                    open_position_count=1, high_water_mark=71.0, paper=False,
-                ))
-            await s.commit()
-    asyncio.get_event_loop().run_until_complete(_seed())
-
-
-def test_equity_chart_renders_with_history(seeded_factory):
-    """With >= 2 snapshots the interactive equity chart renders: the chart
-    mount, the charting lib, range filters, and the embedded series JSON."""
-    sf = seeded_factory
-    _seed_history(sf)
-
-    client = TestClient(create_app(sf))
+def test_no_equity_graph_in_book(seeded_factory):
+    """The interactive equity graph was removed — the Book section is just
+    the money number + since-start return, no chart/range filters."""
+    client = TestClient(create_app(seeded_factory))
     body = client.get("/cc?mode=live&view=desktop").text
-    assert "data-cc-equity" in body                  # the chart mount
-    assert "lightweight-charts" in body              # the TradingView lib
-    assert "/static/cc_equity_chart.js" in body      # the init script
-    assert 'data-range="1d"' in body and 'data-range="all"' in body
-    assert 'id="cc-eq-data"' in body                 # embedded initial series
-    assert '"has_data": true' in body                # shipped with real data
-    assert '"points"' in body and '"markers"' in body
-    assert "your $71 start" in body                  # the baseline legend
+    assert "data-cc-equity" not in body
+    assert "lightweight-charts" not in body
+    assert "cc_equity_chart.js" not in body
+    assert "Your money right now" in body            # the section stays
 
 
-def test_equity_json_endpoint_serves_series(seeded_factory):
-    """The range-filter feed returns JSON (not the HTML tab fallback) with a
-    real series + a marker for the seeded open position."""
-    sf = seeded_factory
-    _seed_history(sf)
-
-    client = TestClient(create_app(sf))
-    r = client.get("/cc/equity.json?mode=live&range=all")
-    assert r.status_code == 200
-    assert r.headers["content-type"].startswith("application/json")
-    data = r.json()
-    assert data["has_data"] is True
-    assert data["start"] == 71.0
-    assert len(data["points"]) >= 2
-    # the seeded SOL position should surface as an entry arrow
-    assert any(
-        m["shape"] in ("arrowUp", "arrowDown") for m in data["markers"]
-    )
+def test_venue_toggle_present_both_views(seeded_factory):
+    client = TestClient(create_app(seeded_factory))
+    desktop = client.get("/cc?mode=live&view=desktop").text
+    assert "?venue=hl" in desktop and "?venue=pm" in desktop
+    mobile = client.get("/cc/book?mode=live&view=mobile").text
+    assert "?venue=hl" in mobile and "?venue=pm" in mobile
 
 
-def test_equity_json_range_filter_narrows_window(seeded_factory):
-    """A tight range returns no older points; 'all' returns them."""
-    sf = seeded_factory
-    _seed_history(sf)   # snapshots dated 2026-05-20 (the day before "now")
+def test_default_venue_is_hyperliquid(seeded_factory):
+    """No ?venue -> the Hyperliquid book with the money centerpiece."""
+    client = TestClient(create_app(seeded_factory))
+    body = client.get("/cc?mode=live&view=desktop").text
+    assert "Your money right now" in body
+    assert "Polymarket status" not in body
 
-    client = TestClient(create_app(sf))
-    all_pts = client.get("/cc/equity.json?mode=live&range=all").json()["points"]
-    day_pts = client.get("/cc/equity.json?mode=live&range=1d").json()["points"]
-    assert len(all_pts) >= len(day_pts)
+
+def test_polymarket_book_view_renders(seeded_factory):
+    """venue=pm shows the Polymarket book: status + readiness, and NOT the
+    Hyperliquid equity centerpiece."""
+    client = TestClient(create_app(seeded_factory))
+    body = client.get("/cc/book?mode=live&view=desktop&venue=pm").text
+    assert "Polymarket status" in body
+    assert "NOT LIVE YET" in body                    # no creds in test env
+    assert "Deposit USDC on Polygon" in body         # a readiness step
+    assert "Your money right now" not in body         # HL hero is gone in PM
+
+
+def test_polymarket_safety_shows_caps(seeded_factory):
+    client = TestClient(create_app(seeded_factory))
+    body = client.get("/cc/safety?mode=live&view=mobile&venue=pm").text
+    assert "Max per bet" in body
+    assert "$100" in body                            # per-position cap
+    assert "behavioral stops only" in body
 
 
 def test_desktop_has_bottom_nav_and_panels(seeded_factory):

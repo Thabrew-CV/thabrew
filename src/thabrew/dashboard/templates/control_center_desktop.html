@@ -12,7 +12,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 tailwind.config = { darkMode:'class', theme:{ extend:{
   colors:{ bg:'#040820', surface:'#0a1230', text:'#eaf5ff', text2:'#b9cfe5', muted:'#7d96b8' },
@@ -47,6 +46,18 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
   .caltbl{width:100%;border-collapse:collapse;font-size:13px}
   .caltbl th{padding:8px 10px;font-weight:600;color:#7d96b8;text-align:left;white-space:nowrap}
   .caltbl td{padding:11px 10px;border-top:1px solid rgba(255,255,255,.06);vertical-align:middle}
+  /* venue toggle (Hyperliquid / Polymarket) */
+  .vtoggle{display:flex;background:rgba(255,255,255,.05);border:1px solid var(--glass-border);border-radius:999px;padding:3px}
+  .vtoggle a{padding:7px 15px;border-radius:999px;font-size:12px;font-weight:700;color:#7d96b8;cursor:pointer;transition:all .15s var(--ease)}
+  .vtoggle a:hover{color:#eaf5ff}
+  .vtoggle a.on{background:var(--accent);color:#02121a;box-shadow:0 0 14px rgba(var(--accent-rgb),.30)}
+  /* polymarket readiness checklist */
+  .rdy{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.03);margin-bottom:8px}
+  .rdy .dot{flex:0 0 auto;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
+  .rdy .dot.done{background:rgba(16,255,125,.16);color:#10ff7d}
+  .rdy .dot.todo{background:rgba(255,255,255,.06);color:#7d96b8}
+  .rdy .txt b{font-weight:700;font-size:14px}
+  .rdy .txt div{font-size:12px;color:#7d96b8;margin-top:1px}
   html,body{background:#040820;color:#eaf5ff;min-height:100vh}
   body{font-family:'Inter',ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
   body::before{content:'';position:fixed;inset:-300px;z-index:0;pointer-events:none;
@@ -144,69 +155,76 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
 <body class="font-sans">
 <div id="starfield"></div>
 
-<header class="topbar max-w-[1500px] mx-auto px-8 lg:px-14 h-20 flex items-center justify-between">
+<header class="topbar max-w-[1500px] mx-auto px-8 lg:px-14 h-20 flex items-center justify-between gap-4">
   <div>
     <div class="num" style="font-size:20px;font-weight:800;letter-spacing:.5px">Thabrew</div>
     <div class="k">Control Center</div>
   </div>
-  <div class="glass" style="padding:8px 16px;border-radius:999px;color:var(--accent);font-weight:800;font-size:12px;letter-spacing:.6px;text-transform:uppercase">
-    {{ "live · mainnet" if mode == "live" else "paper" }}
+  <div class="flex items-center" style="gap:16px">
+    <!-- compact always-on equity (never lose sight of your money) -->
+    <div class="text-right" style="line-height:1.1">
+      <div class="num" style="font-size:22px;font-weight:800;color:#eaf5ff">${{ '%.2f'|format(account.equity_usd) }}</div>
+      <div class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-size:11px;font-weight:700">{{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</div>
+    </div>
+    <!-- venue toggle -->
+    <div class="vtoggle">
+      <a class="{{ 'on' if venue=='hl' else '' }}" href="/cc/{{ active_tab }}?venue=hl">Hyperliquid</a>
+      <a class="{{ 'on' if venue=='pm' else '' }}" href="/cc/{{ active_tab }}?venue=pm">Polymarket</a>
+    </div>
+    <div class="glass" style="padding:8px 14px;border-radius:999px;color:var(--accent);font-weight:800;font-size:11px;letter-spacing:.6px;text-transform:uppercase">
+      {{ "live" if mode == "live" else "paper" }}
+    </div>
   </div>
 </header>
 
 <main class="max-w-[1500px] mx-auto px-8 lg:px-14 pt-2 pb-32 space-y-24">
 
-  <!-- Money centerpiece -->
-  <section>
-    <div class="glass strong" style="padding:40px 36px;text-align:center">
+  <!-- § 01 THE BOOK -->
+  <section class="panel" data-panel="book">
+  {% if venue == 'pm' %}
+    <header class="section-head">
+      <div class="section-marker">§ 01 / The Polymarket Book</div>
+      <h2 class="section-title">Prediction bets.</h2>
+      <span class="section-sub">Your Polymarket positions, and what it takes to go live. Same lens as the crypto book — different venue.</span>
+    </header>
+    <div class="glass strong" style="padding:24px 28px;margin-bottom:22px">
+      <div class="flex" style="align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div class="k" style="margin:0">Polymarket status</div>
+        <span class="dir {{ 'l' if pm.live else 's' }}">{{ 'ARMED' if pm.live else 'NOT LIVE YET' }}</span>
+      </div>
+      <div style="color:#b9cfe5;font-size:15px;margin-top:10px;line-height:1.5">{{ pm.status_line }}</div>
+      <div style="margin-top:18px">
+        {% for r in pm.readiness %}
+        <div class="rdy"><div class="dot {{ 'done' if r.done else 'todo' }}">{{ '✓' if r.done else '•' }}</div>
+          <div class="txt"><b>{{ r.label }}</b><div>{{ r.note }}</div></div></div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if pm.positions %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {% for p in pm.positions %}
+      <div class="glass strong" style="padding:20px 24px">
+        <div class="flex items-center gap-3 mb-1"><span class="dir l">{{ p.outcome }}</span><span class="num" style="font-size:16px;font-weight:700">{{ p.shares }} shares</span></div>
+        <div style="color:#eaf5ff;font-size:14px;margin:8px 0">{{ p.question }}</div>
+        <div class="grid grid-cols-3 gap-3 mt-2">
+          <div class="stat"><div class="k">Entry</div><div class="v num">${{ '%.2f'|format(p.entry) }}</div></div>
+          <div class="stat"><div class="k">Cost</div><div class="v num">${{ '%.2f'|format(p.usdc_in) }}</div></div>
+          <div class="stat"><div class="k">Now</div><div class="v num">{% if p.mark is not none %}${{ '%.2f'|format(p.mark) }}{% else %}—{% endif %}</div></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5">No Polymarket positions yet. Once funded, your prediction-market bets appear here with their cost and current value.</div>
+    {% endif %}
+  {% else %}
+    <!-- Money centerpiece (Hyperliquid) — lives on the Book tab, not every tab -->
+    <div class="glass strong" style="padding:32px 36px;text-align:center;margin-bottom:24px">
       <div class="k" style="justify-content:center">Your money right now</div>
-      <div class="num" style="font-size:clamp(64px,9vw,128px);font-weight:800;letter-spacing:-2px;color:#eaf5ff;line-height:1;margin-top:6px">${{ '%.2f'|format(account.equity_usd) }}</div>
+      <div class="num" style="font-size:clamp(56px,8vw,116px);font-weight:800;letter-spacing:-2px;color:#eaf5ff;line-height:1;margin-top:6px">${{ '%.2f'|format(account.equity_usd) }}</div>
       <div style="color:#7d96b8;margin-top:12px;font-size:16px">started ${{ '%.0f'|format(start_equity) }} ·
         <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
     </div>
-  </section>
-
-  <!-- Equity chart — its own full-width centerpiece -->
-  <section>
-    {% if equity_initial.has_data %}
-    <div class="glass strong cc-eq-wrap" id="cc-eq-wrap" style="padding:24px 28px">
-      <div class="flex cc-eq-toolbar" style="align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap">
-        <div class="k" style="margin:0">Equity over time</div>
-        <div class="flex" style="gap:6px;align-items:center">
-          <div class="flex" id="eq-ranges-d" style="gap:6px">
-            <button class="eqr" data-range="1d">1D</button>
-            <button class="eqr" data-range="1w">1W</button>
-            <button class="eqr" data-range="1m">1M</button>
-            <button class="eqr" data-range="3m">3M</button>
-            <button class="eqr on" data-range="all">All</button>
-          </div>
-          <button class="eqr eqr-expand" id="cc-eq-expand" style="margin-left:8px">Full screen</button>
-        </div>
-      </div>
-      <div id="cc-eq-chart" data-cc-equity
-           data-mode="{{ mode }}" data-start="{{ start_equity }}"
-           data-acc="#00ffff" data-acc-rgb="0, 255, 255"
-           data-json="cc-eq-data" data-readout="cc-eq-readout"
-           data-range-btns="#eq-ranges-d .eqr"
-           data-wrap="#cc-eq-wrap" data-expand-btn="#cc-eq-expand"
-           style="width:100%;height:clamp(360px,46vh,540px)"></div>
-      <div id="cc-eq-readout" class="num" style="height:18px;font-size:13px;color:#9fb6d0;margin-top:10px;text-align:right"></div>
-      <div class="flex" style="justify-content:space-between;font-size:12px;color:#7d96b8;margin-top:2px;flex-wrap:wrap;gap:8px">
-        <span>↑↓ a bet opened (arrow = direction) · ● a bet closed (green win / red loss)</span>
-        <span>dashed line = your ${{ '%.0f'|format(start_equity) }} start · drag to pan, scroll to zoom</span>
-      </div>
-      <script type="application/json" id="cc-eq-data">{{ equity_initial | tojson }}</script>
-    </div>
-    {% else %}
-    <div class="glass strong" style="padding:24px 28px">
-      <div class="k">Equity over time</div>
-      <div class="mini" style="color:#7d96b8;margin-top:8px">📈 Your equity chart fills in as snapshots accumulate (one a minute) — check back soon.</div>
-    </div>
-    {% endif %}
-  </section>
-
-  <!-- § 01 THE BOOK -->
-  <section class="panel" data-panel="book">
     <header class="section-head">
       <div class="section-marker">§ 01 / The Book</div>
       <h2 class="section-title">Your trades.</h2>
@@ -255,6 +273,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     {% else %}
     <div class="glass" style="padding:40px;text-align:center;color:#b9cfe5">No open trades right now. When the AI takes one, it appears here with the numbers up front and the story a tap away.</div>
     {% endif %}
+  {% endif %}
   </section>
 
   <!-- § 02 SAFETY NET -->
@@ -264,6 +283,16 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       <h2 class="section-title">The rules that protect you.</h2>
       <span class="section-sub">Green means plenty of room; red means close to a limit. These never turn off.</span>
     </header>
+    {% if venue == 'pm' %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {% for r in pm.rules %}
+      <div class="glass" style="padding:20px 22px">
+        <div class="flex items-center gap-3"><span class="num" style="font-size:15px;font-weight:700">{{ r.label }}</span><span class="ml-auto num" style="font-weight:800;color:var(--accent)">{{ r.value }}</span></div>
+        <div class="mini" style="margin-top:8px">{{ r.protects }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {% for r in safety_rails %}
       <div class="glass" style="padding:20px 22px">
@@ -279,6 +308,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       </div>
       {% endfor %}
     </div>
+    {% endif %}
   </section>
 
   <!-- § 03 THE BRAIN -->
@@ -358,12 +388,28 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
         <div class="k mb-2">Philosophy</div>
         <div style="font-size:16px;line-height:1.65;color:#eaf5ff">We hunt a small number of high-conviction, <b>asymmetric</b> bets — where the upside dwarfs the downside — and size each by how confident the AI is. Losses are kept small; a few winners carry the book. Capital follows whatever proves it has an edge.</div>
         <div class="k mt-6 mb-2">How it sizes each bet</div>
+        {% if venue == 'pm' %}
+        {% for r in pm.rules %}
+        <div class="ladder-row"><span style="color:#b9cfe5">{{ r.label }}</span><span class="num" style="font-weight:800;font-size:15px">{{ r.value }}</span></div>
+        {% endfor %}
+        <div class="mini" style="margin-top:10px;color:#7d96b8">Polymarket sizes by a hard dollar cap per bet — the worst case is the bet's cost, since prediction markets have no stops.</div>
+        {% else %}
         {% for tier in ladder %}
         <div class="ladder-row"><span style="color:#b9cfe5">Confidence {{ tier.band }}</span><span class="num" style="font-weight:800;font-size:16px">{{ tier.pct_label }}</span></div>
         {% endfor %}
         <div class="mini" style="margin-top:10px;color:#7d96b8">More confident → bigger bet. Below 60%, the AI passes entirely.</div>
+        {% endif %}
       </div>
       <div class="space-y-5">
+        {% if venue == 'pm' %}
+        {% for st in pm.strategies %}
+        <div class="glass" style="padding:18px 22px">
+          <div class="flex items-center gap-3"><span class="num" style="font-size:16px;font-weight:700">{{ st.name }}</span>
+            <span class="{{ 'badge-on' if pm.live else 'badge-off' }} ml-auto">{{ 'ARMED' if pm.live else 'BUILT' }}</span></div>
+          <div class="mini" style="margin-top:7px">{{ st.detail }}</div>
+        </div>
+        {% endfor %}
+        {% else %}
         {% for st in strategies_cc %}
         <div class="glass" style="padding:18px 22px">
           <div class="flex items-center gap-3"><span class="num" style="font-size:16px;font-weight:700">{{ st.name }}</span>
@@ -371,6 +417,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
           <div class="mini" style="margin-top:7px">{{ st.detail }}</div>
         </div>
         {% endfor %}
+        {% endif %}
         <div class="grid grid-cols-2 gap-5">
           <div class="glass kpi"><div class="k">AI cost today</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(cost.today_usd) }}</div></div>
           <div class="glass kpi"><div class="k">Daily budget</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(cost.budget) }}</div></div>
@@ -482,18 +529,21 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
 
 </main>
 
+{% set vq = '?venue=pm' if venue == 'pm' else '' %}
 <nav class="dnav">
-  <a data-tab="book" href="/cc/book"><span class="ic">💼</span>Book</a>
-  <a data-tab="safety" href="/cc/safety"><span class="ic">🛡️</span>Safety Net</a>
-  <a data-tab="brain" href="/cc/brain"><span class="ic">🧠</span>Brain</a>
-  <a data-tab="playbook" href="/cc/playbook"><span class="ic">📖</span>Playbook</a>
-  <a data-tab="learn" href="/cc/learn"><span class="ic">🎓</span>Learn</a>
+  <a data-tab="book" href="/cc/book{{ vq }}"><span class="ic">💼</span>Book</a>
+  <a data-tab="safety" href="/cc/safety{{ vq }}"><span class="ic">🛡️</span>Safety Net</a>
+  <a data-tab="brain" href="/cc/brain{{ vq }}"><span class="ic">🧠</span>Brain</a>
+  <a data-tab="playbook" href="/cc/playbook{{ vq }}"><span class="ic">📖</span>Playbook</a>
+  <a data-tab="learn" href="/cc/learn{{ vq }}"><span class="ic">🎓</span>Learn</a>
 </nav>
 
 <script>
   // Bottom-nav tabbing — one pillar on screen at a time (no long scroll).
   (function(){
     var initial = {{ active_tab|tojson }};
+    var venue = {{ venue|tojson }};
+    var vq = (venue === 'pm') ? '?venue=pm' : '';
     var valid = ['book','safety','brain','playbook','learn'];
     function show(name){
       if (valid.indexOf(name) < 0) name = 'book';
@@ -503,7 +553,7 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       document.querySelectorAll('.dnav a').forEach(function(a){
         a.classList.toggle('on', a.dataset.tab === name);
       });
-      try { history.replaceState(null, '', '/cc/' + name); } catch (e) {}
+      try { history.replaceState(null, '', '/cc/' + name + vq); } catch (e) {}
       window.scrollTo(0, 0);
     }
     document.querySelectorAll('.dnav a').forEach(function(a){
@@ -551,6 +601,5 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     });
   })();
 </script>
-<script src="/static/cc_equity_chart.js"></script>
 </body>
 </html>

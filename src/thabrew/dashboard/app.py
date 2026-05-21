@@ -22,7 +22,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -558,20 +558,6 @@ def create_app(
         return templates.TemplateResponse(request, template, ctx)
 
     # ── Control center (docs/09) — operator learning instrument ──────────
-    @app.get("/cc/equity.json")
-    async def cc_equity_json(request: Request) -> Any:
-        """Time-ranged equity curve + trade markers for the control-center
-        chart. The browser hits this when the operator taps a range filter
-        (1D/1W/1M/3M/All). Read-only JSON; registered before /cc/{tab} so the
-        literal path wins over the tab catch-all."""
-        from thabrew.dashboard.cc_queries import equity_series
-        _mode, paper, start_equity = _cc_resolve_mode_start(request)
-        rng = (request.query_params.get("range") or "all").lower()
-        series = await equity_series(
-            session_factory, paper=paper, start=start_equity, range_key=rng,
-        )
-        return JSONResponse(series.to_dict())
-
     @app.get("/cc", response_class=HTMLResponse)
     @app.get("/cc/{tab}", response_class=HTMLResponse)
     async def control_center(request: Request, tab: str = "book") -> Any:
@@ -588,6 +574,11 @@ def create_app(
         tab = (tab or "book").lower()
         if tab not in ("book", "brain", "playbook", "safety", "learn"):
             tab = "book"
+
+        # Venue toggle: the crypto book (Hyperliquid) vs the prediction-market
+        # book (Polymarket). Default Hyperliquid — the only funded venue today.
+        venue = (request.query_params.get("venue") or "hl").lower()
+        venue = venue if venue in ("hl", "pm") else "hl"
 
         # Device selection: desktop gets the v2-styled single-page control
         # center (all pillars at once); phone keeps the bottom-tab app.
@@ -610,8 +601,8 @@ def create_app(
             build_safety_rails,
             calibration_board,
             confidence_ladder,
-            equity_series,
             llm_cost_breakdown,
+            polymarket_overview,
             scan_funnel,
         )
         from thabrew.risk.manager import RiskConfig
@@ -624,15 +615,6 @@ def create_app(
             llm_budget = 5.0
 
         account = await account_summary(session_factory)
-        # Interactive equity chart: ship the full-history series as the
-        # initial payload (default "All" range); the browser re-queries
-        # /cc/equity.json when the operator taps a different range filter.
-        equity_initial = (
-            await equity_series(
-                session_factory, paper=paper, start=start_equity,
-                range_key="all",
-            )
-        ).to_dict()
         total_return = round(account.equity_usd - start_equity, 2)
         total_return_pct = (
             (total_return / start_equity) if start_equity else 0.0
@@ -671,6 +653,14 @@ def create_app(
         cost = await llm_cost_breakdown(session_factory, budget=llm_budget)
         calib = await calibration_board(session_factory, paper=paper)
         funnel = await scan_funnel(session_factory, paper=paper)
+        pm_creds = bool(
+            _s is not None
+            and _s.polymarket_private_key
+            and _s.polymarket_proxy_address
+        )
+        pm = await polymarket_overview(
+            session_factory, creds_present=pm_creds, paper=paper,
+        )
         ladder = confidence_ladder()
         strategies_cc: list[dict[str, Any]] = []
         if _s is not None:
@@ -706,6 +696,8 @@ def create_app(
 
         ctx: dict[str, Any] = {
             "mode": mode,
+            "venue": venue,
+            "pm": pm,
             "active_tab": tab,
             "account": account,
             "open_stories": open_stories,
@@ -720,7 +712,6 @@ def create_app(
             "strategies_cc": strategies_cc,
             "llm_budget": llm_budget,
             "cost": cost,
-            "equity_initial": equity_initial,
             "total_return": total_return,
             "total_return_pct": total_return_pct,
         }

@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Thabrew · Control Center</title>
-  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
   <style>
     :root{
       --bg:#05060c; --panel:rgba(20,24,38,.72); --panel-edge:rgba(120,140,200,.14);
@@ -79,6 +78,12 @@
     .funnel-kpis{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-top:12px}
     .funnel-kpis>div{text-align:center;font-size:9px;color:var(--ink-faint);line-height:1.3}
     .funnel-kpis b{display:block;font-size:14px;color:var(--ink);font-weight:800}
+    /* venue toggle */
+    .vtoggle{display:flex;background:rgba(255,255,255,.05);border:1px solid var(--panel-edge);
+      border-radius:999px;padding:3px;margin-bottom:16px}
+    .vtoggle a{flex:1;text-align:center;padding:9px 8px;border-radius:999px;font-size:12px;
+      font-weight:700;color:var(--ink-dim);-webkit-tap-highlight-color:transparent}
+    .vtoggle a.on{background:var(--accent);color:#1a0e00}
 
     /* Tab content */
     .lead{font-size:13px;color:var(--ink-dim);margin:2px 2px 14px;line-height:1.5}
@@ -221,35 +226,32 @@
       <div class="big">${{ '%.2f'|format(account.equity_usd) }}</div>
       <div class="sub">started ${{ '%.0f'|format(start_equity) }} ·
         <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
-      {% if equity_initial.has_data %}
-      <div class="cc-eq-wrap" id="cc-eq-wrap-m" style="margin-top:12px">
-        <div style="display:flex;gap:6px;justify-content:space-between;align-items:center">
-          <div id="eq-ranges-m" style="display:flex;gap:5px">
-            <button class="eqr" data-range="1d">1D</button>
-            <button class="eqr" data-range="1w">1W</button>
-            <button class="eqr" data-range="1m">1M</button>
-            <button class="eqr" data-range="3m">3M</button>
-            <button class="eqr on" data-range="all">All</button>
-          </div>
-          <button class="eqr eqr-expand" id="cc-eq-expand-m">Full</button>
-        </div>
-        <div id="cc-eq-chart-m" data-cc-equity
-             data-mode="{{ mode }}" data-start="{{ start_equity }}"
-             data-acc="#ff8a00" data-acc-rgb="255, 138, 0"
-             data-json="cc-eq-data-m" data-readout="cc-eq-readout-m"
-             data-range-btns="#eq-ranges-m .eqr"
-             data-wrap="#cc-eq-wrap-m" data-expand-btn="#cc-eq-expand-m"
-             style="width:100%;height:200px;margin-top:8px"></div>
-        <div id="cc-eq-readout-m" style="height:14px;font-size:11px;color:var(--ink-dim);margin-top:6px;text-align:right"></div>
-        <div style="font-size:10px;color:var(--ink-faint);margin-top:3px;line-height:1.5">
-          ↑↓ a bet opened · ● a bet closed (green win / red loss) · dashed = your ${{ '%.0f'|format(start_equity) }} start. Pinch to zoom, drag to pan.
-        </div>
-      </div>
-      <script type="application/json" id="cc-eq-data-m">{{ equity_initial | tojson }}</script>
-      {% endif %}
+    </div>
+
+    <div class="vtoggle">
+      <a class="{{ 'on' if venue=='hl' else '' }}" href="/cc/{{ active_tab }}?venue=hl">Hyperliquid</a>
+      <a class="{{ 'on' if venue=='pm' else '' }}" href="/cc/{{ active_tab }}?venue=pm">Polymarket</a>
     </div>
 
     {% if active_tab == "book" %}
+      {% if venue == 'pm' %}
+      <div class="lead">Polymarket — your prediction-market book. Same idea as the crypto book, different venue.</div>
+      <div class="story">
+        <div class="head"><span class="sym" style="font-size:15px">Status</span><span class="{{ 'badge-on' if pm.live else 'badge-off' }}">{{ 'ARMED' if pm.live else 'NOT LIVE' }}</span></div>
+        <div class="mini">{{ pm.status_line }}</div>
+      </div>
+      {% for r in pm.readiness %}
+      <div class="story" style="padding:11px 14px"><div class="head"><span class="sym" style="font-size:14px">{{ '✓' if r.done else '○' }} {{ r.label }}</span></div><div class="mini">{{ r.note }}</div></div>
+      {% endfor %}
+      {% if pm.positions %}
+      <div class="section-h">Open Polymarket bets</div>
+      {% for p in pm.positions %}
+      <div class="story"><div class="head"><span class="sym">{{ p.outcome }}</span><div class="pnlbig"><div class="v">${{ '%.2f'|format(p.usdc_in) }}</div><div class="k">cost</div></div></div><div class="mini">{{ p.question }}</div></div>
+      {% endfor %}
+      {% else %}
+      <div class="empty"><span class="em">🔮</span>No Polymarket bets yet. Fund the wallet and they'll appear here.</div>
+      {% endif %}
+      {% else %}
       {% if open_stories %}
       <div class="kpis">
         <div class="kpi"><div class="k">P&amp;L now</div>
@@ -330,8 +332,18 @@
         </div>
         {% endfor %}
       {% endif %}
+      {% endif %}
 
     {% elif active_tab == "safety" %}
+      {% if venue == 'pm' %}
+      <div class="lead">The rules that keep your Polymarket bets safe. No exchange stops exist — the cap is the protection.</div>
+      {% for r in pm.rules %}
+      <div class="story" style="padding:13px 16px">
+        <div class="head"><span class="sym" style="font-size:15px">{{ r.label }}</span><span class="badge-on">{{ r.value }}</span></div>
+        <div class="mini">{{ r.protects }}</div>
+      </div>
+      {% endfor %}
+      {% else %}
       <div class="lead">The rules that protect your money. On the bars, <b>green = plenty of room</b>, red = close to a limit.</div>
       {% for r in safety_rails %}
         {% if r.kind == "gauge" %}
@@ -350,6 +362,7 @@
         </div>
         {% endif %}
       {% endfor %}
+      {% endif %}
 
     {% elif active_tab == "brain" %}
       <div class="lead">How the AI is thinking. <b>"Skipped" is normal</b> — it means a safety rule said no, not that anything broke.</div>
@@ -408,6 +421,22 @@
       <div class="lead">What we're doing, and why.</div>
       <div class="story"><div class="mini" style="font-size:14px;color:var(--ink)">We hunt a small number of high-conviction, <b>asymmetric</b> bets — where the upside dwarfs the downside — and size each one by how confident the AI is. Losses are kept small; a few winners carry the book. Capital follows whatever proves it has an edge.</div></div>
       <div class="section-h">Strategies running</div>
+      {% if venue == 'pm' %}
+      {% for st in pm.strategies %}
+      <div class="story" style="padding:12px 16px">
+        <div class="head"><span class="sym" style="font-size:15px">{{ st.name }}</span>
+          <span class="{{ 'badge-on' if pm.live else 'badge-off' }}">{{ 'ARMED' if pm.live else 'BUILT' }}</span></div>
+        <div class="mini">{{ st.detail }}</div>
+      </div>
+      {% endfor %}
+      <div class="section-h">How it sizes each bet</div>
+      <div class="story">
+        {% for r in pm.rules %}
+        <div class="ladder-row"><span class="b">{{ r.label }}</span><span class="p">{{ r.value }}</span></div>
+        {% endfor %}
+        <div class="mini" style="margin-top:10px;color:var(--ink-faint)">Polymarket sizes by a hard dollar cap per bet — worst case is the bet's cost (no stops).</div>
+      </div>
+      {% else %}
       {% for st in strategies_cc %}
       <div class="story" style="padding:12px 16px">
         <div class="head"><span class="sym" style="font-size:15px">{{ st.name }}</span>
@@ -422,6 +451,7 @@
         {% endfor %}
         <div class="mini" style="margin-top:10px;color:var(--ink-faint)">More confident → bigger bet. Below 60%, the AI passes entirely.</div>
       </div>
+      {% endif %}
       <div class="section-h">API spending — where the money goes</div>
       <div class="kpis">
         <div class="kpi"><div class="k">Today</div><div class="v">${{ '%.2f'|format(cost.today_usd) }}</div></div>
@@ -492,12 +522,13 @@
     {% endif %}
   </div>
 
+  {% set vq = '?venue=pm' if venue == 'pm' else '' %}
   <nav class="tabs">
-    <a class="tab {{ 'active' if active_tab=='book' else '' }}" href="/cc/book"><span class="ic">💼</span>Book</a>
-    <a class="tab {{ 'active' if active_tab=='brain' else '' }}" href="/cc/brain"><span class="ic">🧠</span>Brain</a>
-    <a class="tab {{ 'active' if active_tab=='playbook' else '' }}" href="/cc/playbook"><span class="ic">📖</span>Playbook</a>
-    <a class="tab {{ 'active' if active_tab=='safety' else '' }}" href="/cc/safety"><span class="ic">🛡️</span>Safety</a>
-    <a class="tab {{ 'active' if active_tab=='learn' else '' }}" href="/cc/learn"><span class="ic">🎓</span>Learn</a>
+    <a class="tab {{ 'active' if active_tab=='book' else '' }}" href="/cc/book{{ vq }}"><span class="ic">💼</span>Book</a>
+    <a class="tab {{ 'active' if active_tab=='brain' else '' }}" href="/cc/brain{{ vq }}"><span class="ic">🧠</span>Brain</a>
+    <a class="tab {{ 'active' if active_tab=='playbook' else '' }}" href="/cc/playbook{{ vq }}"><span class="ic">📖</span>Playbook</a>
+    <a class="tab {{ 'active' if active_tab=='safety' else '' }}" href="/cc/safety{{ vq }}"><span class="ic">🛡️</span>Safety</a>
+    <a class="tab {{ 'active' if active_tab=='learn' else '' }}" href="/cc/learn{{ vq }}"><span class="ic">🎓</span>Learn</a>
   </nav>
   <script>
   // Instant client-side filtering for the chip bars.
@@ -522,6 +553,5 @@
     });
   })();
   </script>
-  <script src="/static/cc_equity_chart.js"></script>
 </body>
 </html>
