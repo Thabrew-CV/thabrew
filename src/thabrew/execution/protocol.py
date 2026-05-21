@@ -17,7 +17,12 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Any, Protocol, runtime_checkable
 
-from thabrew.storage.schemas import Balance, ExchangePosition, OrderResult
+from thabrew.storage.schemas import (
+    Balance,
+    ExchangePosition,
+    OrderResult,
+    PolymarketOrderResult,
+)
 
 
 @runtime_checkable
@@ -91,7 +96,7 @@ class PolymarketClient(Protocol):
         shares: int,
         max_price: float,
         client_order_id: str,
-    ) -> OrderResult: ...
+    ) -> PolymarketOrderResult: ...
 
     async def get_market_price(self, market_slug: str, outcome: str) -> float: ...
 

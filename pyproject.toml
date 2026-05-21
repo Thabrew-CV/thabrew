@@ -55,6 +55,15 @@ dev = [
     "freezegun>=1.5",
     "respx>=0.21",                  # httpx mocking
 ]
+# Polymarket live trading (Phase 7.5). Optional: the bot's core (perps)
+# runs without it; the Polymarket execution client lazily imports these
+# only when constructed from live credentials. `py-clob-client` is the
+# official Polymarket SDK (note: archived upstream in favour of a v2
+# client — we isolate it behind an adapter to ease the future swap).
+polymarket = [
+    "py-clob-client>=0.17",
+    "web3>=6.0",                    # on-chain redemption (CTF) via Polygon RPC
+]
 
 [project.scripts]
 thabrew-backfill = "thabrew.scripts.backfill:main"

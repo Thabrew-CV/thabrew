@@ -312,6 +312,30 @@ class OrderResult(BaseModel):
     raw: dict[str, Any] = Field(default_factory=dict)  # venue-specific extras
 
 
+class PolymarketOrderResult(BaseModel):
+    """Result of a Polymarket CLOB order placement.
+
+    Distinct from the perp `OrderResult`: no leverage, no stop/tp legs,
+    `outcome` is yes/no rather than long/short, and there's no avg-fill
+    guarantee on a GTC limit (the CLOB may rest it). `status` reflects
+    what the CLOB returned; `filled_shares`/`avg_fill_price` are best-
+    effort and reconciled against on-chain state by the reconciliation
+    loop.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    venue: Literal["polymarket"] = "polymarket"
+    market_slug: str
+    outcome: Literal["yes", "no"]
+    token_id: str | None = None
+    order_id: str
+    status: Literal["filled", "resting", "cancelled", "failed"]
+    filled_shares: int = Field(ge=0, default=0)
+    avg_fill_price: float = Field(ge=0, default=0.0)  # per-share, 0 if unfilled
+    raw: dict[str, Any] = Field(default_factory=dict)
+
+
 class OrderPlacementError(Exception):
     """Raised by execution clients when an exchange rejects an order.
 
