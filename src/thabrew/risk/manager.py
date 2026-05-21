@@ -21,6 +21,7 @@ Phase 7.5; the public API will gain `evaluate_polymarket_order()` then.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from datetime import UTC
 from typing import Final
@@ -28,9 +29,13 @@ from typing import Final
 from thabrew.storage.schemas import (
     AccountState,
     ApprovedOrder,
+    ApprovedPolymarketOrder,
     OpenPositionView,
+    PolymarketAccountState,
     ProposedOrder,
+    ProposedPolymarketOrder,
     RejectedOrder,
+    RejectedPolymarketOrder,
 )
 
 _log = logging.getLogger(__name__)
@@ -60,6 +65,18 @@ REASON_CODES: Final = {
     # Sizing
     "BELOW_MIN_NOTIONAL": "BELOW_MIN_NOTIONAL",
     "ZERO_SIZE": "ZERO_SIZE",
+    # Polymarket (docs/03-risk-rules.md Part B). Global-state + LOW_CONFIDENCE
+    # are shared with perps above; these are the venue-specific codes.
+    "POLYMARKET_MAX_POSITIONS": "POLYMARKET_MAX_POSITIONS",
+    "POLYMARKET_EXPOSURE_LIMIT": "POLYMARKET_EXPOSURE_LIMIT",
+    "POLYMARKET_DUPLICATE": "POLYMARKET_DUPLICATE",
+    "POLYMARKET_SELF_HEDGE": "POLYMARKET_SELF_HEDGE",
+    "POLYMARKET_THIN_MARKET": "POLYMARKET_THIN_MARKET",
+    "POLYMARKET_RESOLUTION_OUT_OF_RANGE": "POLYMARKET_RESOLUTION_OUT_OF_RANGE",
+    "POLYMARKET_INSUFFICIENT_LIQUIDITY": "POLYMARKET_INSUFFICIENT_LIQUIDITY",
+    "POLYMARKET_PRICE_OUT_OF_RANGE": "POLYMARKET_PRICE_OUT_OF_RANGE",
+    "POLYMARKET_POSITION_TOO_LARGE": "POLYMARKET_POSITION_TOO_LARGE",
+    "POLYMARKET_BELOW_MIN_SHARES": "POLYMARKET_BELOW_MIN_SHARES",
 }
 
 
@@ -125,6 +142,10 @@ RISK_HARD_CAPS: Final = {
     "max_directional_exposure": 10.0,
     "daily_loss_limit": -0.30,            # -30% of starting-day equity
     "drawdown_halt": -0.70,               # -70% from high-water mark
+    # Polymarket hard caps (docs/03-risk-rules.md Part B).
+    "polymarket_max_per_position_usd": 200.0,
+    "polymarket_max_total_exposure_pct": 0.50,
+    "polymarket_max_positions": 10,
 }
 
 
@@ -176,6 +197,20 @@ class RiskConfig:
     min_perp_24h_volume_usd: float = 10_000_000.0
     max_size_pct_of_last_hour_volume: float = 0.005  # 0.5%
 
+    # ── Polymarket (docs/03-risk-rules.md Part B) ───────────────────────
+    polymarket_max_per_position_usd: float = 100.0
+    polymarket_max_total_exposure_pct: float = 0.40   # of active capital
+    polymarket_max_positions: int = 7
+    polymarket_min_market_volume_usd: float = 50_000.0
+    polymarket_min_time_to_resolution_hours: float = 1.0
+    polymarket_max_time_to_resolution_days: float = 180.0
+    polymarket_min_entry_price: float = 0.05
+    polymarket_max_entry_price: float = 0.95
+    polymarket_min_shares: int = 5                     # protocol minimum
+    # Pre-trade liquidity: our size must be ≤ this fraction of last-hour
+    # volume (when last-hour volume context is available).
+    polymarket_max_size_pct_of_last_hour_volume: float = 0.05  # 5%
+
     def __post_init__(self) -> None:
         """Refuse to instantiate a config that loosens past a hard cap.
 
@@ -210,6 +245,27 @@ class RiskConfig:
         if self.drawdown_halt < RISK_HARD_CAPS["drawdown_halt"]:
             violations.append(
                 f"drawdown_halt looser than cap {RISK_HARD_CAPS['drawdown_halt']}"
+            )
+        if (
+            self.polymarket_max_per_position_usd
+            > RISK_HARD_CAPS["polymarket_max_per_position_usd"]
+        ):
+            violations.append(
+                f"polymarket_max_per_position_usd > cap "
+                f"{RISK_HARD_CAPS['polymarket_max_per_position_usd']}"
+            )
+        if (
+            self.polymarket_max_total_exposure_pct
+            > RISK_HARD_CAPS["polymarket_max_total_exposure_pct"]
+        ):
+            violations.append(
+                f"polymarket_max_total_exposure_pct > cap "
+                f"{RISK_HARD_CAPS['polymarket_max_total_exposure_pct']}"
+            )
+        if self.polymarket_max_positions > RISK_HARD_CAPS["polymarket_max_positions"]:
+            violations.append(
+                f"polymarket_max_positions > cap "
+                f"{RISK_HARD_CAPS['polymarket_max_positions']}"
             )
         if violations:
             raise ValueError(
@@ -370,6 +426,174 @@ def evaluate_perp_order(
 
 
 # ────────────────────────────────────────────────────────────────────────────
+# Polymarket entry point (docs/03-risk-rules.md Part B). Prediction-market
+# venue: binary YES/NO shares, no leverage, no exchange stop, capped loss =
+# entry cost. Checks run in the documented order so the first failing rule
+# is the one surfaced.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def evaluate_polymarket_order(
+    proposed: ProposedPolymarketOrder,
+    account: PolymarketAccountState,
+    config: RiskConfig | None = None,
+) -> ApprovedPolymarketOrder | RejectedPolymarketOrder:
+    """Evaluate a proposed Polymarket order against the Part-B rule chain.
+
+    Returns an `ApprovedPolymarketOrder` with the whole-share count
+    computed (`floor(position_size_usd / max_entry_price)`), or a
+    `RejectedPolymarketOrder` carrying a `REASON_CODES` value. Order of
+    checks follows docs/03-risk-rules.md → "Pre-trade checks — Polymarket".
+    Fail-closed: any ambiguous/missing input rejects.
+    """
+    cfg = config or RiskConfig()
+
+    # 1. Global state (shared with perps; combined-portfolio HWM/daily).
+    if account.bot_status != "running":
+        return _reject_pm(proposed, "BOT_HALTED",
+                          f"bot status is {account.bot_status}")
+    drawdown = (account.equity - account.high_water_mark) / account.high_water_mark
+    if drawdown <= cfg.drawdown_halt:
+        return _reject_pm(proposed, "DRAWDOWN_LIMIT_REACHED",
+                          f"drawdown {drawdown:.4f} ≤ halt {cfg.drawdown_halt}")
+    daily_pnl_pct = (
+        (account.equity - account.daily_starting_equity) / account.daily_starting_equity
+    )
+    if daily_pnl_pct <= cfg.daily_loss_limit:
+        return _reject_pm(proposed, "DAILY_LOSS_LIMIT_REACHED",
+                          f"daily pnl {daily_pnl_pct:.4f} ≤ limit {cfg.daily_loss_limit}")
+
+    # 2. Confidence floor.
+    if proposed.confidence < cfg.min_confidence_for_entry:
+        return _reject_pm(
+            proposed, "LOW_CONFIDENCE",
+            f"confidence={proposed.confidence:.3f} < floor "
+            f"{cfg.min_confidence_for_entry}",
+        )
+
+    # 3. Portfolio checks.
+    if len(account.open_polymarket_positions) >= cfg.polymarket_max_positions:
+        return _reject_pm(
+            proposed, "POLYMARKET_MAX_POSITIONS",
+            f"open={len(account.open_polymarket_positions)} "
+            f"cap={cfg.polymarket_max_positions}",
+        )
+    current_exposure = sum(
+        p.usdc_in for p in account.open_polymarket_positions
+    )
+    projected_exposure = current_exposure + proposed.position_size_usd
+    exposure_cap = cfg.polymarket_max_total_exposure_pct * account.active_capital_usd
+    if projected_exposure > exposure_cap:
+        return _reject_pm(
+            proposed, "POLYMARKET_EXPOSURE_LIMIT",
+            f"projected={projected_exposure:.2f} cap={exposure_cap:.2f}",
+        )
+    for pos in account.open_polymarket_positions:
+        if pos.market_slug == proposed.market_slug:
+            if pos.outcome == proposed.outcome:
+                return _reject_pm(
+                    proposed, "POLYMARKET_DUPLICATE",
+                    f"existing {pos.outcome} on {pos.market_slug}",
+                )
+            # Opposite outcome on the same market — a self-hedge. Allowed
+            # only when this proposal is an explicit hedge leg.
+            if not proposed.is_hedge_leg:
+                return _reject_pm(
+                    proposed, "POLYMARKET_SELF_HEDGE",
+                    f"existing {pos.outcome} on {pos.market_slug}, "
+                    f"proposed {proposed.outcome} not flagged as hedge",
+                )
+
+    # 4. Market-level checks.
+    if account.market_24h_volume_usd < cfg.polymarket_min_market_volume_usd:
+        return _reject_pm(
+            proposed, "POLYMARKET_THIN_MARKET",
+            f"24h_vol_usd={account.market_24h_volume_usd:.0f} < "
+            f"{cfg.polymarket_min_market_volume_usd:.0f}",
+        )
+    min_secs = cfg.polymarket_min_time_to_resolution_hours * 3600.0
+    max_secs = cfg.polymarket_max_time_to_resolution_days * 86400.0
+    if not (min_secs <= account.seconds_to_resolution <= max_secs):
+        return _reject_pm(
+            proposed, "POLYMARKET_RESOLUTION_OUT_OF_RANGE",
+            f"seconds_to_resolution={account.seconds_to_resolution:.0f} outside "
+            f"[{min_secs:.0f}, {max_secs:.0f}]",
+        )
+    # Order-book depth at/below our max entry price must cover the position.
+    if account.book_depth_usd_at_max_price < proposed.position_size_usd:
+        return _reject_pm(
+            proposed, "POLYMARKET_INSUFFICIENT_LIQUIDITY",
+            f"book_depth_usd={account.book_depth_usd_at_max_price:.2f} < "
+            f"position_size_usd={proposed.position_size_usd:.2f}",
+        )
+    # Our size must be a small fraction of last-hour volume (when known).
+    if account.market_last_hour_volume_usd > 0.0:
+        max_our_size = (
+            account.market_last_hour_volume_usd
+            * cfg.polymarket_max_size_pct_of_last_hour_volume
+        )
+        if proposed.position_size_usd > max_our_size:
+            return _reject_pm(
+                proposed, "POLYMARKET_INSUFFICIENT_LIQUIDITY",
+                f"position_size_usd={proposed.position_size_usd:.2f} > "
+                f"{cfg.polymarket_max_size_pct_of_last_hour_volume:.4f} x "
+                f"last-hour vol ({max_our_size:.2f})",
+            )
+
+    # 5. Position-level checks.
+    if not (
+        cfg.polymarket_min_entry_price
+        <= proposed.max_entry_price
+        <= cfg.polymarket_max_entry_price
+    ):
+        return _reject_pm(
+            proposed, "POLYMARKET_PRICE_OUT_OF_RANGE",
+            f"max_entry_price={proposed.max_entry_price} outside "
+            f"[{cfg.polymarket_min_entry_price}, {cfg.polymarket_max_entry_price}]",
+        )
+    if proposed.position_size_usd > cfg.polymarket_max_per_position_usd:
+        return _reject_pm(
+            proposed, "POLYMARKET_POSITION_TOO_LARGE",
+            f"position_size_usd={proposed.position_size_usd:.2f} > "
+            f"cap {cfg.polymarket_max_per_position_usd:.2f}",
+        )
+    shares = math.floor(proposed.position_size_usd / proposed.max_entry_price)
+    if shares < cfg.polymarket_min_shares:
+        return _reject_pm(
+            proposed, "POLYMARKET_BELOW_MIN_SHARES",
+            f"shares={shares} < min {cfg.polymarket_min_shares}",
+        )
+
+    usdc_cost = shares * proposed.max_entry_price
+    approved = ApprovedPolymarketOrder(
+        proposed=proposed,
+        shares=shares,
+        max_entry_price=proposed.max_entry_price,
+        target_exit_price=proposed.target_exit_price,
+        usdc_cost_estimate=usdc_cost,
+    )
+    _log.info(
+        "polymarket_risk_approved market=%s outcome=%s shares=%d "
+        "max_px=%.4f target_px=%.4f usdc=%.2f conf=%.3f",
+        proposed.market_slug, proposed.outcome, shares,
+        proposed.max_entry_price, proposed.target_exit_price,
+        usdc_cost, proposed.confidence,
+    )
+    return approved
+
+
+def _reject_pm(
+    proposed: ProposedPolymarketOrder, reason_key: str, detail: str | None = None
+) -> RejectedPolymarketOrder:
+    reason = REASON_CODES[reason_key]
+    _log.info(
+        "polymarket_risk_rejected market=%s outcome=%s reason=%s detail=%s",
+        proposed.market_slug, proposed.outcome, reason, detail or "",
+    )
+    return RejectedPolymarketOrder(proposed=proposed, reason=reason, detail=detail)
+
+
+# ────────────────────────────────────────────────────────────────────────────
 # Sizing — internal helper. Returns a result object so the caller can use the
 # notional in directional-exposure and liquidity checks before approval.
 # ────────────────────────────────────────────────────────────────────────────
@@ -495,10 +719,15 @@ __all__ = [
     "RISK_HARD_CAPS",
     "AccountState",
     "ApprovedOrder",
+    "ApprovedPolymarketOrder",
     "OpenPositionView",
+    "PolymarketAccountState",
     "ProposedOrder",
+    "ProposedPolymarketOrder",
     "RejectedOrder",
+    "RejectedPolymarketOrder",
     "RiskConfig",
     "evaluate_perp_order",
+    "evaluate_polymarket_order",
     "tier_for_confidence",
 ]

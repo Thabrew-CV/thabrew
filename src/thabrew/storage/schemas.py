@@ -154,6 +154,110 @@ class RejectedOrder(BaseModel):
 
 
 # ────────────────────────────────────────────────────────────────────────────
+# Polymarket risk-manager contracts (Phase 7.5, docs/03-risk-rules.md Part B)
+#
+# Polymarket is a prediction-market venue: binary YES/NO outcome shares,
+# no leverage, no exchange stop, capped loss = entry cost. The perp
+# contracts above (long/short, stop/tp, margin/leverage) don't fit, so
+# Polymarket gets its own parallel set of frozen models and a dedicated
+# `evaluate_polymarket_order()` in `thabrew.risk.manager`.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+class ProposedPolymarketOrder(BaseModel):
+    """Input to `evaluate_polymarket_order`. Built from an LLM event-router
+    proposal (venue="polymarket") or the structural-arb scanner.
+
+    `max_entry_price` / `target_exit_price` are per-share prices in (0, 1).
+    `position_size_usd` is the USD the strategy wants to deploy; the risk
+    manager converts it to whole shares (`floor(size / max_entry_price)`).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    signal_id: str
+    market_slug: str
+    outcome: Literal["yes", "no"]
+    max_entry_price: float = Field(gt=0, lt=1.0)   # per-share buy cap
+    target_exit_price: float = Field(gt=0, le=1.0)  # per-share profit target
+    position_size_usd: float = Field(gt=0)
+    source_strategy: Literal["event", "polymarket_arb"]
+    confidence: float = Field(ge=0.0, le=1.0, default=0.65)
+    # On-chain / metadata identifiers (carried through to the position row).
+    condition_id: str | None = None
+    token_id: str | None = None
+    market_question: str | None = None
+    # When True the proposal is one leg of an explicit hedge, so the
+    # "no opposite outcome on the same market" self-hedge guard is waived.
+    is_hedge_leg: bool = False
+
+
+class OpenPolymarketPositionView(BaseModel):
+    """Just the fields the risk manager needs about an open Polymarket
+    position when scoring a new proposal."""
+
+    model_config = ConfigDict(frozen=True)
+
+    market_slug: str
+    outcome: Literal["yes", "no"]
+    usdc_in: float = Field(gt=0)   # cost basis (USD deployed)
+
+
+class PolymarketAccountState(BaseModel):
+    """Snapshot `evaluate_polymarket_order` evaluates against. Carries the
+    shared global-state fields (combined-portfolio equity/HWM/daily, bot
+    status) plus Polymarket-specific portfolio + market context for the
+    proposed market.
+
+    `seconds_to_resolution` is computed by the caller (market resolution
+    time minus now). `book_depth_usd_at_max_price` is the USD of asks
+    available at or below `max_entry_price` (from the CLOB L2 book).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    # Shared global state (combined portfolio, USD).
+    equity: float = Field(gt=0)
+    high_water_mark: float = Field(gt=0)
+    daily_starting_equity: float = Field(gt=0)
+    bot_status: Literal[
+        "running", "halted_drawdown", "halted_daily_loss", "halted_manual"
+    ]
+    # Base for the total-exposure-percentage cap (USD allocated to trading).
+    active_capital_usd: float = Field(gt=0)
+    open_polymarket_positions: list[OpenPolymarketPositionView] = Field(
+        default_factory=list
+    )
+    # Market context for the proposed market.
+    market_24h_volume_usd: float = Field(ge=0)
+    market_last_hour_volume_usd: float = Field(ge=0, default=0.0)
+    book_depth_usd_at_max_price: float = Field(ge=0, default=0.0)
+    seconds_to_resolution: float = Field(default=0.0)
+
+
+class ApprovedPolymarketOrder(BaseModel):
+    """Output when `evaluate_polymarket_order` approves a proposal."""
+
+    model_config = ConfigDict(frozen=True)
+
+    proposed: ProposedPolymarketOrder
+    shares: int = Field(gt=0)
+    max_entry_price: float = Field(gt=0, lt=1.0)
+    target_exit_price: float = Field(gt=0, le=1.0)
+    usdc_cost_estimate: float = Field(gt=0)   # shares * max_entry_price
+
+
+class RejectedPolymarketOrder(BaseModel):
+    """Output when `evaluate_polymarket_order` rejects a proposal."""
+
+    model_config = ConfigDict(frozen=True)
+
+    proposed: ProposedPolymarketOrder
+    reason: str           # one of the documented reason-code constants
+    detail: str | None = None
+
+
+# ────────────────────────────────────────────────────────────────────────────
 # Execution-layer contracts (Phase 3)
 # ────────────────────────────────────────────────────────────────────────────
 
