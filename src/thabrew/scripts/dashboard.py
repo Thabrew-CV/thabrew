@@ -55,7 +55,18 @@ def main(host: str, port: int, log_level: str) -> None:
     create_engine(settings.database_url)
     session_factory = get_session_factory()
 
-    app = create_app(session_factory)
+    # Wire a public Hyperliquid read client as the price feed so the
+    # dashboard can show live marks + unrealized P&L on open positions
+    # (no API keys needed — reads are public). Without this, current_mark
+    # is always None and the control center's live-price line never shows.
+    mid_provider = None
+    try:
+        from thabrew.data.hyperliquid_client import HyperliquidReadClient
+        mid_provider = HyperliquidReadClient(testnet=settings.hyperliquid_testnet)
+    except Exception as exc:  # pragma: no cover - defensive
+        click.echo(f"[dashboard] live-price feed unavailable: {exc}")
+
+    app = create_app(session_factory, mid_provider=mid_provider)
 
     click.echo(
         f"Thabrew dashboard listening on http://{host}:{port}/  "
