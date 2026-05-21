@@ -45,6 +45,7 @@ from thabrew.dashboard.queries_v2 import (
     paper_equity_sparkline,
     phase9_progress,
     right_now,
+    trade_feed,
     whats_at_risk,
 )
 
@@ -376,6 +377,7 @@ def create_app(
         # v2-specific.
         p9        = await phase9_progress(session_factory)
         events    = await event_log(session_factory)
+        tfeed     = await trade_feed(session_factory, paper=(mode == "paper"))
         rn        = await right_now(session_factory)
         risk      = whats_at_risk(positions)
         curve     = await paper_equity_sparkline(
@@ -421,6 +423,7 @@ def create_app(
                 "paper_starting_equity": paper_starting_equity,
                 "llm_daily_budget_usd": llm_daily_budget_usd,
                 "capital": capital,
+                "trade_feed": tfeed,
                 "hx_request": False,
             },
         )

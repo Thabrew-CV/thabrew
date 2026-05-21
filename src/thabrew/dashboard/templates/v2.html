@@ -1589,14 +1589,63 @@ tailwind.config = {
     </article>
 
     {% else %}
-    <article class="surface-2 glow-live p-12">
-      <span class="pill pill-gated mb-5">phase 9 gate</span>
-      <div class="section-title text-5xl mb-4 mt-3">No live operations.</div>
-      <p class="body-l text-muted max-w-prose mt-2">
-        The bot is running, scanning, and producing proposals. The dispatcher refuses to route to a live venue until the centerpiece's Phase-9 ring completes. Flip back to PAPER to see today's activity.
-      </p>
-    </article>
+    {# Live operations — real data (Phase 9 unlocked). #}
+    <div class="stage grid grid-cols-1 xl:grid-cols-2 gap-8">
+      <article class="surface-1 p-9">
+        <span class="label-cap">live activity</span>
+        <div class="display text-4xl mt-3 leading-tight">
+          {% if account.live_position_count > 0 %}Watching {{ account.live_position_count }} open live position{{ '' if account.live_position_count == 1 else 's' }} against stops &amp; TPs.
+          {% else %}Idle — no open positions. Scanning continuously.{% endif %}
+        </div>
+        <div class="grid grid-cols-3 gap-4 mt-9">
+          <div class="surface-1 p-6"><span class="label-cap block">items polled</span><span class="num stat-xl mt-3 inline-block">{{ right_now.last_scan_items_polled }}</span><span class="micro block mt-1">last scan</span></div>
+          <div class="surface-1 p-6"><span class="label-cap block">filter kept</span><span class="num stat-xl mt-3 inline-block">{{ right_now.last_scan_items_kept }}</span><span class="micro block mt-1">past pre-filter</span></div>
+          <div class="surface-1 p-6"><span class="label-cap block">LLM cost</span><span class="num stat-xl mt-3 inline-block">${{ "%.4f"|format(right_now.last_llm_cost_usd) }}</span><span class="micro block mt-1">last call</span></div>
+        </div>
+      </article>
+      <article class="surface-1 p-9">
+        <span class="label-cap">what's at risk right now</span>
+        <div class="grid grid-cols-2 gap-8 mt-3">
+          <div>
+            <span class="label-cap block">if every stop fires</span>
+            <span class="num stat-2xl text-neg mt-3 inline-block">${{ "%.2f"|format(risk.worst_case_usd) }}</span>
+            <p class="micro mt-3">{% if account.equity_usd > 0 %}{{ "%.1f"|format((risk.worst_case_usd|abs / account.equity_usd) * 100) }}%{% else %}—{% endif %} of live equity</p>
+          </div>
+          <div>
+            <span class="label-cap block">if every TP fires</span>
+            <span class="num stat-2xl delta-pos mt-3 inline-block">+${{ "%.2f"|format(risk.best_case_usd) }}</span>
+            <p class="micro mt-3">best-case outcome today</p>
+          </div>
+        </div>
+      </article>
+    </div>
     {% endif %}
+
+    {# ── Trade-activity feed · mirrors the Telegram notifications ── #}
+    <article class="surface-1 p-9 mt-8">
+      <div class="flex items-center justify-between mb-5">
+        <span class="label-cap">trade activity · live feed</span>
+        <span class="num text-sm text-muted">last {{ trade_feed|length }}</span>
+      </div>
+      {% if trade_feed %}
+      <div class="divide-y hairline">
+        {% for e in trade_feed %}
+        <div class="py-4 first:pt-0 last:pb-0 flex items-start gap-4">
+          <span style="font-size:20px; line-height:1.2;">{{ e.icon }}</span>
+          <div class="flex-1">
+            <div class="flex items-center justify-between">
+              <span class="body-l {% if e.tone == 'pos' %}delta-pos{% elif e.tone == 'neg' %}delta-neg{% endif %}">{{ e.headline }}</span>
+              <span class="num text-sm text-muted">{{ e.ts | local('%m-%d %H:%M') }}</span>
+            </div>
+            <div class="text-sm text-muted mt-1 num">{{ e.detail }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="body-l text-muted">No trades yet. When the bot opens or closes a position, it appears here instantly — the same notification you get on Telegram.</p>
+      {% endif %}
+    </article>
   </section>
 
   {# ═══ §2 PROPOSALS ═══ #}

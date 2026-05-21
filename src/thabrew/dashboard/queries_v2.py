@@ -29,6 +29,7 @@ from thabrew.dashboard.queries import OpenPositionRow
 from thabrew.storage.models import (
     EquitySnapshot,
     LLMCall,
+    Position,
     SystemEvent,
     Trade,
 )
@@ -280,6 +281,105 @@ async def event_log(
         ))
     merged.sort(key=lambda e: e.ts, reverse=True)
     return merged[:limit]
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# v2 § Trade-activity feed — mirrors the Telegram trade notifications
+# ────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class TradeFeedEntry:
+    """One Telegram-style trade-activity line for the dashboard feed."""
+
+    ts: datetime
+    icon: str            # emoji matching the Telegram style
+    headline: str        # e.g. "Opened LONG BTC"
+    detail: str          # e.g. "entry $80,150 · conf 0.82"
+    tone: str            # "pos" | "neg" | "neutral"
+
+
+async def trade_feed(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    paper: bool,
+    limit: int = 20,
+) -> list[TradeFeedEntry]:
+    """Telegram-mirror feed: opens (current positions), closes (trades),
+    and halt/auto-execute system events, newest first.
+
+    `paper` selects the book so the live dashboard shows live trades and
+    the paper dashboard shows paper trades.
+    """
+    entries: list[TradeFeedEntry] = []
+    async with session_factory() as session:
+        open_rows = (
+            await session.execute(
+                select(Position)
+                .where(Position.paper.is_(paper))
+                .order_by(desc(Position.entry_time))
+                .limit(limit)
+            )
+        ).scalars().all()
+        closed_rows = (
+            await session.execute(
+                select(Trade)
+                .where(Trade.paper.is_(paper))
+                .order_by(desc(Trade.exit_time))
+                .limit(limit)
+            )
+        ).scalars().all()
+        # Halt / auto-execute / risk system events.
+        sys_rows = (
+            await session.execute(
+                select(SystemEvent)
+                .where(SystemEvent.kind.in_(
+                    ("halt", "drawdown", "daily_loss", "auto_execute", "alert")
+                ))
+                .order_by(desc(SystemEvent.ts))
+                .limit(limit)
+            )
+        ).scalars().all()
+
+    for p in open_rows:
+        side = str(p.side).upper()
+        entries.append(TradeFeedEntry(
+            ts=p.entry_time,
+            icon="\U0001F7E2" if p.side == "long" else "\U0001F534",  # 🟢/🔴
+            headline=f"Opened {side} {p.symbol}",
+            detail=(
+                f"entry ${float(p.entry_price):,.2f} · {float(p.leverage):.0f}x"
+                f" · stop ${float(p.current_stop_price):,.2f}"
+                if p.current_stop_price else
+                f"entry ${float(p.entry_price):,.2f} · {float(p.leverage):.0f}x"
+            ),
+            tone="pos" if p.side == "long" else "neg",
+        ))
+
+    for t in closed_rows:
+        pnl = float(t.realized_pnl or 0.0)
+        sign = "+" if pnl >= 0 else "-"
+        entries.append(TradeFeedEntry(
+            ts=t.exit_time,
+            icon="✅" if pnl >= 0 else "\U0001F6D1",  # ✅/🛑
+            headline=f"Closed {t.symbol} {str(t.side).upper()}",
+            detail=f"{t.exit_reason} · {sign}${abs(pnl):,.2f}",
+            tone="pos" if pnl >= 0 else "neg",
+        ))
+
+    for s in sys_rows:
+        payload = s.payload if isinstance(s.payload, dict) else {}
+        msg = str(payload.get("message") or f"{s.kind}")
+        entries.append(TradeFeedEntry(
+            ts=s.ts,
+            icon="⚠️",  # ⚠️
+            headline=msg[:80],
+            detail=s.kind,
+            tone="neg" if s.severity == "error" else "neutral",
+        ))
+
+    entries.sort(key=lambda e: e.ts, reverse=True)
+    return entries[:limit]
 
 
 # ────────────────────────────────────────────────────────────────────────────
