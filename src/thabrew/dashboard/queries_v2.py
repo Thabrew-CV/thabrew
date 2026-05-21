@@ -329,13 +329,15 @@ async def trade_feed(
                 .limit(limit)
             )
         ).scalars().all()
-        # Halt / auto-execute / risk system events.
+        # Only genuine safety-halt events belong in the operator's trade
+        # feed. Internal 'alert' chatter (approval_recheck_failed,
+        # auto_executing pre-flight, budget warnings) is noise here —
+        # actual executions surface as "Opened" rows from `positions`
+        # and "Closed" rows from `trades`, which is the truthful source.
         sys_rows = (
             await session.execute(
                 select(SystemEvent)
-                .where(SystemEvent.kind.in_(
-                    ("halt", "drawdown", "daily_loss", "auto_execute", "alert")
-                ))
+                .where(SystemEvent.kind.in_(("halt", "drawdown", "daily_loss")))
                 .order_by(desc(SystemEvent.ts))
                 .limit(limit)
             )
