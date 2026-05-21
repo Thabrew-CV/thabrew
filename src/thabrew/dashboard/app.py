@@ -560,7 +560,7 @@ def create_app(
     # ── Control center (docs/09) — operator learning instrument ──────────
     @app.get("/cc", response_class=HTMLResponse)
     @app.get("/cc/{tab}", response_class=HTMLResponse)
-    async def control_center(request: Request, tab: str = "book") -> Any:
+    async def control_center(request: Request, tab: str = "overview") -> Any:
         """The learning-first control center. 5 tabs (Book/Brain/Playbook/
         Safety Net/Learn); The Book is built, the rest are staged. Reuses
         the per-trade story spine (docs/09)."""
@@ -571,9 +571,9 @@ def create_app(
 
         mode, paper, start_equity = _cc_resolve_mode_start(request)
 
-        tab = (tab or "book").lower()
-        if tab not in ("book", "brain", "playbook", "safety", "learn"):
-            tab = "book"
+        tab = (tab or "overview").lower()
+        if tab not in ("overview", "trades", "guardrails", "usage", "playbook"):
+            tab = "overview"
 
         # Venue toggle: the crypto book (Hyperliquid) vs the prediction-market
         # book (Polymarket). Default Hyperliquid — the only funded venue today.

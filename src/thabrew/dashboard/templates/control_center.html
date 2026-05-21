@@ -219,13 +219,13 @@
   <div class="wrap">
     <div class="top">
       <div class="brand">Thabrew<small>Control Center</small></div>
-      <div class="modepill">{{ "live · mainnet" if mode == "live" else "paper" }}</div>
-    </div>
-
-    <div class="equity">
-      <div class="big">${{ '%.2f'|format(account.equity_usd) }}</div>
-      <div class="sub">started ${{ '%.0f'|format(start_equity) }} ·
-        <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="text-align:right;line-height:1.1">
+          <div style="font-weight:800;font-size:15px">${{ '%.2f'|format(account.equity_usd) }}</div>
+          <div class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-size:10px;font-weight:700">{{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }}</div>
+        </div>
+        <div class="modepill">{{ "live" if mode == "live" else "paper" }}</div>
+      </div>
     </div>
 
     <div class="vtoggle">
@@ -233,9 +233,9 @@
       <a class="{{ 'on' if venue=='pm' else '' }}" href="/cc/{{ active_tab }}?venue=pm">Polymarket</a>
     </div>
 
-    {% if active_tab == "book" %}
+    {% if active_tab == "overview" %}
       {% if venue == 'pm' %}
-      <div class="lead">Polymarket — your prediction-market book. Same idea as the crypto book, different venue.</div>
+      <div class="lead">Polymarket — your prediction-market venue. Here's the status and what it takes to go live.</div>
       <div class="story">
         <div class="head"><span class="sym" style="font-size:15px">Status</span><span class="{{ 'badge-on' if pm.live else 'badge-off' }}">{{ 'ARMED' if pm.live else 'NOT LIVE' }}</span></div>
         <div class="mini">{{ pm.status_line }}</div>
@@ -243,98 +243,116 @@
       {% for r in pm.readiness %}
       <div class="story" style="padding:11px 14px"><div class="head"><span class="sym" style="font-size:14px">{{ '✓' if r.done else '○' }} {{ r.label }}</span></div><div class="mini">{{ r.note }}</div></div>
       {% endfor %}
+      {% else %}
+      <div class="equity">
+        <div class="big">${{ '%.2f'|format(account.equity_usd) }}</div>
+        <div class="sub">started ${{ '%.0f'|format(start_equity) }} ·
+          <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">Open trades</div><div class="v">{{ open_stories|length }}</div></div>
+        <div class="kpi"><div class="k">Unrealised P&amp;L</div>{% if book_kpi.pnl_known %}<div class="v {{ 'up' if book_kpi.pnl_now >= 0 else 'down' }}">{{ '+' if book_kpi.pnl_now >= 0 else '-' }}${{ '%.2f'|format(book_kpi.pnl_now|abs) }}</div>{% else %}<div class="v">—</div>{% endif %}</div>
+        <div class="kpi"><div class="k">AI today</div><div class="v">${{ '%.2f'|format(brain.llm_cost_today) }}</div></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">If all stops fire</div><div class="v warn">${{ '%.2f'|format(book_kpi.at_risk) }}</div></div>
+        <div class="kpi"><div class="k">If all targets hit</div><div class="v good">+${{ '%.2f'|format(book_kpi.potential) }}</div></div>
+        <div class="kpi"><div class="k">Peak</div><div class="v">${{ '%.2f'|format(account.high_water_mark_usd) }}</div></div>
+      </div>
+      {% endif %}
+
+    {% elif active_tab == "trades" %}
+      {% if venue == 'pm' %}
+      <div class="lead">Your open Polymarket positions.</div>
       {% if pm.positions %}
-      <div class="section-h">Open Polymarket bets</div>
       {% for p in pm.positions %}
       <div class="story"><div class="head"><span class="sym">{{ p.outcome }}</span><div class="pnlbig"><div class="v">${{ '%.2f'|format(p.usdc_in) }}</div><div class="k">cost</div></div></div><div class="mini">{{ p.question }}</div></div>
       {% endfor %}
       {% else %}
-      <div class="empty"><span class="em">🔮</span>No Polymarket bets yet. Fund the wallet and they'll appear here.</div>
+      <div class="empty"><span class="em">🔮</span>No Polymarket bets yet. Fund the wallet (see Overview) and they'll appear here.</div>
       {% endif %}
       {% else %}
       {% if open_stories %}
       <div class="kpis">
         <div class="kpi"><div class="k">P&amp;L now</div>
-          {% if book_kpi.pnl_known %}
-          <div class="v {{ 'up' if book_kpi.pnl_now >= 0 else 'down' }}">{{ '+' if book_kpi.pnl_now >= 0 else '-' }}${{ '%.2f'|format(book_kpi.pnl_now|abs) }}</div>
-          {% else %}<div class="v">—</div>{% endif %}
+          {% if book_kpi.pnl_known %}<div class="v {{ 'up' if book_kpi.pnl_now >= 0 else 'down' }}">{{ '+' if book_kpi.pnl_now >= 0 else '-' }}${{ '%.2f'|format(book_kpi.pnl_now|abs) }}</div>{% else %}<div class="v">—</div>{% endif %}
         </div>
-        <div class="kpi"><div class="k">If all stops fire</div>
-          <div class="v warn">${{ '%.2f'|format(book_kpi.at_risk) }}</div></div>
-        <div class="kpi"><div class="k">If all targets hit</div>
-          <div class="v good">+${{ '%.2f'|format(book_kpi.potential) }}</div></div>
+        <div class="kpi"><div class="k">If all stops fire</div><div class="v warn">${{ '%.2f'|format(book_kpi.at_risk) }}</div></div>
+        <div class="kpi"><div class="k">If all targets hit</div><div class="v good">+${{ '%.2f'|format(book_kpi.potential) }}</div></div>
       </div>
-      {% endif %}
-
-      {% if open_stories %}
-        <div class="section-h">Open right now — {{ open_stories|length }}</div>
-        <div class="chips" data-target="#m-book" data-attr="dir">
-          <button class="chip on" data-val="all">All {{ open_stories|length }}</button>
-          <button class="chip" data-val="long">Up</button>
-          <button class="chip" data-val="short">Down</button>
-        </div>
-        <div id="m-book">
-        {% for s in open_stories %}
-        <div class="story filt" data-dir="{{ s.direction }}">
-          <div class="head">
-            <span class="sym">{{ s.symbol }}</span>
-            <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'UP' if s.direction == 'long' else 'DOWN' }}</span>
-            <div class="pnlbig">
-              {% if s.current_pnl_usd is not none %}
-              <div class="v {{ 'up' if s.current_pnl_usd >= 0 else 'down' }}">{{ '+' if s.current_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(s.current_pnl_usd|abs) }}</div>
-              <div class="k">P&amp;L now</div>
-              {% else %}<div class="v">—</div><div class="k">no live price</div>{% endif %}
-            </div>
+      <div class="section-h">Open right now — {{ open_stories|length }}</div>
+      <div class="chips" data-target="#m-book" data-attr="dir">
+        <button class="chip on" data-val="all">All {{ open_stories|length }}</button>
+        <button class="chip" data-val="long">Up</button>
+        <button class="chip" data-val="short">Down</button>
+      </div>
+      <div id="m-book">
+      {% for s in open_stories %}
+      <div class="story filt" data-dir="{{ s.direction }}">
+        <div class="head">
+          <span class="sym">{{ s.symbol }}</span>
+          <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'UP' if s.direction == 'long' else 'DOWN' }}</span>
+          <div class="pnlbig">
+            {% if s.current_pnl_usd is not none %}
+            <div class="v {{ 'up' if s.current_pnl_usd >= 0 else 'down' }}">{{ '+' if s.current_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(s.current_pnl_usd|abs) }}</div>
+            <div class="k">P&amp;L now</div>
+            {% else %}<div class="v">—</div><div class="k">no live price</div>{% endif %}
           </div>
-          {% if s.current_mark is not none %}
-          <div class="nowline">Now <span class="pr">{{ s.current_mark|price }}</span> · entry {{ s.entry_price|price }}
-            <span class="mv {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}">{{ '▲' if s.current_mark >= s.entry_price else '▼' }} {{ '%.2f'|format(((s.current_mark - s.entry_price)/s.entry_price*100)|abs) }}%</span></div>
-          {% endif %}
-          {% if s.progress_to_tp is not none %}
-          <div class="gauge">
-            <div class="track"><div class="mark" style="left:{{ '%.1f'|format(s.progress_to_tp*100) }}%"></div></div>
-            <div class="ends"><span class="lo">stop <b>{{ s.stop_price|price }}</b></span><span class="hi"><b>{{ s.tp_price|price }}</b> target</span></div>
-          </div>
-          {% endif %}
-          <div class="stats">
-            <div class="stat"><div class="k">If it wins</div><div class="v up">+${{ '%.2f'|format(s.win_usd) }}</div></div>
-            <div class="stat"><div class="k">Max loss</div><div class="v down">${{ '%.2f'|format(s.max_loss_usd) }}</div></div>
-            <div class="stat"><div class="k">Confidence</div><div class="v">{{ '%.0f'|format(s.confidence*100) if s.confidence is not none else '—' }}%</div></div>
-          </div>
-          <details class="more">
-            <summary>Why we took this</summary>
-            <div class="body"><div class="why">{{ s.beat_why }}</div></div>
-          </details>
         </div>
-        {% endfor %}
-        <div class="filt-empty">No trades match this filter.</div>
+        {% if s.current_mark is not none %}
+        <div class="nowline">Now <span class="pr">{{ s.current_mark|price }}</span> · entry {{ s.entry_price|price }}
+          <span class="mv {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}">{{ '▲' if s.current_mark >= s.entry_price else '▼' }} {{ '%.2f'|format(((s.current_mark - s.entry_price)/s.entry_price*100)|abs) }}%</span></div>
+        {% endif %}
+        {% if s.progress_to_tp is not none %}
+        <div class="gauge">
+          <div class="track"><div class="mark" style="left:{{ '%.1f'|format(s.progress_to_tp*100) }}%"></div></div>
+          <div class="ends"><span class="lo">stop <b>{{ s.stop_price|price }}</b></span><span class="hi"><b>{{ s.tp_price|price }}</b> target</span></div>
         </div>
+        {% endif %}
+        <div class="stats">
+          <div class="stat"><div class="k">If it wins</div><div class="v up">+${{ '%.2f'|format(s.win_usd) }}</div></div>
+          <div class="stat"><div class="k">Max loss</div><div class="v down">${{ '%.2f'|format(s.max_loss_usd) }}</div></div>
+          <div class="stat"><div class="k">Confidence</div><div class="v">{{ '%.0f'|format(s.confidence*100) if s.confidence is not none else '—' }}%</div></div>
+        </div>
+        <details class="more">
+          <summary>Why we took this</summary>
+          <div class="body"><div class="why">{{ s.beat_why }}</div></div>
+        </details>
+      </div>
+      {% endfor %}
+      <div class="filt-empty">No trades match this filter.</div>
+      </div>
       {% else %}
-        <div class="empty"><span class="em">🕊️</span>No open trades right now. When the AI takes one, you'll see the numbers here at a glance — and can tap for the full story.</div>
+      <div class="empty"><span class="em">🕊️</span>No open trades right now. When the AI takes one, you'll see the numbers here at a glance — and can tap for the full story.</div>
       {% endif %}
 
       {% if closed_stories %}
-        <div class="section-h">Recently closed</div>
-        {% for s in closed_stories %}
-        <div class="story">
-          <div class="head">
-            <span class="sym">{{ s.symbol }}</span>
-            <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'UP-BET' if s.direction == 'long' else 'DOWN-BET' }}</span>
-            <div class="pnlbig">
-              <div class="v {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}">{{ '+' if (s.current_pnl_usd or 0) >= 0 else '-' }}${{ '%.2f'|format((s.current_pnl_usd or 0)|abs) }}</div>
-              <div class="k">result</div>
-            </div>
-          </div>
-          <details class="more">
-            <summary>What happened &amp; why</summary>
-            <div class="body"><div class="why">{{ s.beat_why }}</div><div style="margin-top:8px">{{ s.beat_outcome }}</div><div class="lesson" style="margin-top:8px;color:var(--accent);font-weight:600;font-size:12.5px">{{ s.beat_takeaway }}</div></div>
-          </details>
+      <div class="section-h">Closed trades</div>
+      <div class="chips" data-target="#m-learn" data-attr="result">
+        <button class="chip on" data-val="all">All {{ closed_stories|length }}</button>
+        <button class="chip" data-val="win">Wins</button>
+        <button class="chip" data-val="loss">Losses</button>
+      </div>
+      <div id="m-learn">
+      {% for s in closed_stories %}
+      <div class="story filt" data-result="{{ 'win' if (s.current_pnl_usd or 0) >= 0 else 'loss' }}">
+        <div class="head">
+          <span class="sym">{{ s.symbol }}</span>
+          <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'UP-BET' if s.direction == 'long' else 'DOWN-BET' }}</span>
+          <div class="pnlbig"><div class="v {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}">{{ '+' if (s.current_pnl_usd or 0) >= 0 else '-' }}${{ '%.2f'|format((s.current_pnl_usd or 0)|abs) }}</div><div class="k">result</div></div>
         </div>
-        {% endfor %}
+        <div class="mini" style="color:var(--accent);font-weight:600">{{ s.beat_takeaway }}</div>
+        <details class="more"><summary>The full story</summary>
+          <div class="body"><div class="why">{{ s.beat_why }}</div><div style="margin-top:8px">{{ s.beat_outcome }}</div></div>
+        </details>
+      </div>
+      {% endfor %}
+      <div class="filt-empty">No trades match this filter.</div>
+      </div>
       {% endif %}
       {% endif %}
 
-    {% elif active_tab == "safety" %}
+    {% elif active_tab == "guardrails" %}
       {% if venue == 'pm' %}
       <div class="lead">The rules that keep your Polymarket bets safe. No exchange stops exist — the cap is the protection.</div>
       {% for r in pm.rules %}
@@ -364,8 +382,8 @@
       {% endfor %}
       {% endif %}
 
-    {% elif active_tab == "brain" %}
-      <div class="lead">How the AI is thinking. <b>"Skipped" is normal</b> — it means a safety rule said no, not that anything broke.</div>
+    {% elif active_tab == "usage" %}
+      <div class="lead">What the AI looked at, what it cost, and how efficiently leads turn into trades. <b>"Skipped" is normal.</b></div>
       <div class="kpis">
         <div class="kpi"><div class="k">Proposals today</div><div class="v">{{ brain.proposals_today }}</div></div>
         <div class="kpi"><div class="k">Taken</div><div class="v good">{{ brain.taken_today }}</div></div>
@@ -376,7 +394,6 @@
         <div class="kpi"><div class="k">Daily budget</div><div class="v">${{ '%.2f'|format(brain.llm_budget) }}</div></div>
       </div>
 
-      <!-- Headline -> trade funnel + cost efficiency -->
       <div class="funnel">
         <div class="funnel-h">Headline → trade, and the cost</div>
         <div class="funnel-sub">{{ funnel.headline }}</div>
@@ -415,10 +432,26 @@
       {% else %}
         <div class="empty"><span class="em">🧠</span>No decisions logged yet. As the AI weighs each setup, you'll see it here — taken or skipped, with the reason in plain words.</div>
       {% endif %}
-      <div class="soon" style="margin-top:16px"><span class="em">🎯</span><h2>Is the AI honest with itself?</h2><p>Once trades start closing, this is where you'll see whether its "72% confident" bets actually win about 72% of the time. Building up as the book matures.</p></div>
+
+      <div class="section-h">API spending — where the money goes</div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">Today</div><div class="v">${{ '%.2f'|format(cost.today_usd) }}</div></div>
+        <div class="kpi"><div class="k">7 days</div><div class="v">${{ '%.2f'|format(cost.last7_usd) }}</div></div>
+        <div class="kpi"><div class="k">Budget/day</div><div class="v">${{ '%.2f'|format(cost.budget) }}</div></div>
+      </div>
+      <div class="story">
+        <div class="k" style="margin-bottom:9px">By purpose · last 7 days</div>
+        {% for c in cost.by_category %}
+        <div class="barrow"><span class="lbl">{{ c.label }}</span><span class="bar"><i style="width:{{ '%.0f'|format(c.pct*100) }}%"></i></span><span class="amt">${{ '%.2f'|format(c.usd) }}<small>{{ c.calls }} calls</small></span></div>
+        {% else %}<div class="mini">No spend in the last 7 days.</div>{% endfor %}
+      </div>
+      <div class="story">
+        <div class="k" style="margin-bottom:9px">Daily spend · last 7 days</div>
+        <div class="daybars">{% for d in cost.daily %}<div class="d" title="${{ '%.2f'|format(d.usd) }}"><div class="col" style="height:{{ '%.0f'|format(d.frac*100) }}%"></div><div class="cap">{{ d.label }}</div></div>{% endfor %}</div>
+      </div>
 
     {% elif active_tab == "playbook" %}
-      <div class="lead">What we're doing, and why.</div>
+      <div class="lead">What we're doing, why — and whether it's working.</div>
       <div class="story"><div class="mini" style="font-size:14px;color:var(--ink)">We hunt a small number of high-conviction, <b>asymmetric</b> bets — where the upside dwarfs the downside — and size each one by how confident the AI is. Losses are kept small; a few winners carry the book. Capital follows whatever proves it has an edge.</div></div>
       <div class="section-h">Strategies running</div>
       {% if venue == 'pm' %}
@@ -452,29 +485,9 @@
         <div class="mini" style="margin-top:10px;color:var(--ink-faint)">More confident → bigger bet. Below 60%, the AI passes entirely.</div>
       </div>
       {% endif %}
-      <div class="section-h">API spending — where the money goes</div>
-      <div class="kpis">
-        <div class="kpi"><div class="k">Today</div><div class="v">${{ '%.2f'|format(cost.today_usd) }}</div></div>
-        <div class="kpi"><div class="k">7 days</div><div class="v">${{ '%.2f'|format(cost.last7_usd) }}</div></div>
-        <div class="kpi"><div class="k">Budget/day</div><div class="v">${{ '%.2f'|format(cost.budget) }}</div></div>
-      </div>
-      <div class="story">
-        <div class="k" style="margin-bottom:9px">By purpose · last 7 days</div>
-        {% for c in cost.by_category %}
-        <div class="barrow"><span class="lbl">{{ c.label }}</span><span class="bar"><i style="width:{{ '%.0f'|format(c.pct*100) }}%"></i></span><span class="amt">${{ '%.2f'|format(c.usd) }}<small>{{ c.calls }} calls</small></span></div>
-        {% else %}<div class="mini">No spend in the last 7 days.</div>{% endfor %}
-      </div>
-      <div class="story">
-        <div class="k" style="margin-bottom:9px">Daily spend · last 7 days</div>
-        <div class="daybars">{% for d in cost.daily %}<div class="d" title="${{ '%.2f'|format(d.usd) }}"><div class="col" style="height:{{ '%.0f'|format(d.frac*100) }}%"></div><div class="cap">{{ d.label }}</div></div>{% endfor %}</div>
-      </div>
 
-    {% elif active_tab == "learn" %}
-      <div class="lead">Your trading journal — every closed trade as a short story with its lesson. The more it trades, the more you learn.</div>
-
-      <!-- Calibration scoreboard: is the AI's confidence honest? -->
+      <div class="section-h">Is the AI's confidence honest?</div>
       <div class="calib">
-        <div class="calib-h">Is the AI's confidence honest?</div>
         <div class="calib-sub">{{ calib.headline }}</div>
         {% if not calib.ready %}
         <div class="calib-bar"><div style="width:{{ ((calib.total_closed / calib.min_for_signal) * 100)|round if calib.min_for_signal else 0 }}%"></div></div>
@@ -493,42 +506,16 @@
         </div>
         {% endfor %}
       </div>
-
-      {% if closed_stories %}
-        <div class="chips" data-target="#m-learn" data-attr="result">
-          <button class="chip on" data-val="all">All {{ closed_stories|length }}</button>
-          <button class="chip" data-val="win">Wins</button>
-          <button class="chip" data-val="loss">Losses</button>
-        </div>
-        <div id="m-learn">
-        {% for s in closed_stories %}
-        <div class="story filt" data-result="{{ 'win' if (s.current_pnl_usd or 0) >= 0 else 'loss' }}">
-          <div class="head">
-            <span class="sym">{{ s.symbol }}</span>
-            <span class="dir {{ 'up' if s.direction == 'long' else 'down' }}">{{ 'UP-BET' if s.direction == 'long' else 'DOWN-BET' }}</span>
-            <div class="pnlbig"><div class="v {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}">{{ '+' if (s.current_pnl_usd or 0) >= 0 else '-' }}${{ '%.2f'|format((s.current_pnl_usd or 0)|abs) }}</div><div class="k">result</div></div>
-          </div>
-          <div class="mini" style="color:var(--accent);font-weight:600">{{ s.beat_takeaway }}</div>
-          <details class="more"><summary>The full story</summary>
-            <div class="body"><div class="why">{{ s.beat_why }}</div><div style="margin-top:8px">{{ s.beat_outcome }}</div></div>
-          </details>
-        </div>
-        {% endfor %}
-        <div class="filt-empty">No trades match this filter.</div>
-        </div>
-      {% else %}
-        <div class="empty"><span class="em">🎓</span>No trades have closed yet, so your journal is empty for now. The moment a trade finishes — hits its target or its stop — it lands here as a short story with the lesson it taught. Check back as the book matures.</div>
-      {% endif %}
     {% endif %}
   </div>
 
   {% set vq = '?venue=pm' if venue == 'pm' else '' %}
   <nav class="tabs">
-    <a class="tab {{ 'active' if active_tab=='book' else '' }}" href="/cc/book{{ vq }}"><span class="ic">💼</span>Book</a>
-    <a class="tab {{ 'active' if active_tab=='brain' else '' }}" href="/cc/brain{{ vq }}"><span class="ic">🧠</span>Brain</a>
+    <a class="tab {{ 'active' if active_tab=='overview' else '' }}" href="/cc/overview{{ vq }}"><span class="ic">🏠</span>Overview</a>
+    <a class="tab {{ 'active' if active_tab=='trades' else '' }}" href="/cc/trades{{ vq }}"><span class="ic">💼</span>Trades</a>
+    <a class="tab {{ 'active' if active_tab=='guardrails' else '' }}" href="/cc/guardrails{{ vq }}"><span class="ic">🛡️</span>Guards</a>
+    <a class="tab {{ 'active' if active_tab=='usage' else '' }}" href="/cc/usage{{ vq }}"><span class="ic">📊</span>Usage</a>
     <a class="tab {{ 'active' if active_tab=='playbook' else '' }}" href="/cc/playbook{{ vq }}"><span class="ic">📖</span>Playbook</a>
-    <a class="tab {{ 'active' if active_tab=='safety' else '' }}" href="/cc/safety{{ vq }}"><span class="ic">🛡️</span>Safety</a>
-    <a class="tab {{ 'active' if active_tab=='learn' else '' }}" href="/cc/learn{{ vq }}"><span class="ic">🎓</span>Learn</a>
   </nav>
   <script>
   // Instant client-side filtering for the chip bars.

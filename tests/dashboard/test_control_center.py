@@ -1,4 +1,7 @@
-"""Smoke tests for the /cc control center (docs/09) — The Book tab."""
+"""Smoke tests for the /cc control center (docs/09).
+
+Tabs: Overview · Trades · Guardrails · Usage · Playbook.
+"""
 
 from __future__ import annotations
 
@@ -60,13 +63,13 @@ async def empty_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     await engine.dispose()
 
 
-def test_book_renders_position_as_story(seeded_factory):
+def test_trades_renders_position_as_story(seeded_factory):
     client = TestClient(create_app(seeded_factory))
-    r = client.get("/cc/book?mode=live&view=mobile")
+    r = client.get("/cc/trades?mode=live&view=mobile")
     assert r.status_code == 200
     body = r.text
-    # The 5-tab shell.
-    for tab in ("Book", "Brain", "Playbook", "Safety", "Learn"):
+    # The 5-tab shell with the simpler names.
+    for tab in ("Overview", "Trades", "Guards", "Usage", "Playbook"):
         assert f">{tab}</a>" in body
     # Glance-first: KPI band + big stats + gauge, story behind a tap.
     assert "SOL" in body
@@ -77,44 +80,52 @@ def test_book_renders_position_as_story(seeded_factory):
     assert "Confidence" in body and "72%" in body
     assert "target" in body                     # the stop->TP gauge
     assert "Why we took this" in body           # progressive-disclosure summary
-    # The AI thesis is present (inside the expandable), not at the glance.
     assert "momentum continuation on a volume breakout" in body
-    # Equity headline from the snapshot.
+    # Compact equity in the top bar.
     assert "$67.35" in body
 
 
-def test_book_empty_state(empty_factory):
+def test_trades_empty_state(empty_factory):
     client = TestClient(create_app(empty_factory))
-    r = client.get("/cc/book?mode=live&view=mobile")
+    r = client.get("/cc/trades?mode=live&view=mobile")
     assert r.status_code == 200
     assert "No open trades right now" in r.text
 
 
-def test_safety_tab_renders_rails(seeded_factory):
+def test_overview_money_hero(seeded_factory):
+    """Overview leads with 'Your money right now' + the glance KPIs."""
     client = TestClient(create_app(seeded_factory))
-    r = client.get("/cc/safety?mode=live&view=mobile")
+    body = client.get("/cc/overview?mode=live&view=mobile").text
+    assert "$67.35" in body                       # equity hero
+    assert "started $71" in body                  # baseline
+    assert "Open trades" in body                  # a glance KPI
+
+
+def test_guardrails_tab_renders_rails(seeded_factory):
+    client = TestClient(create_app(seeded_factory))
+    r = client.get("/cc/guardrails?mode=live&view=mobile")
     assert r.status_code == 200
     body = r.text
     for marker in ("Drawdown", "Open trades",
                    "Stop-loss on every trade", "Isolated margin only",
                    "halt at -60%"):
-        assert marker in body, f"missing safety marker: {marker!r}"
+        assert marker in body, f"missing guardrails marker: {marker!r}"
 
 
-def test_brain_tab_renders(empty_factory):
+def test_usage_tab_renders(empty_factory):
     client = TestClient(create_app(empty_factory))
-    r = client.get("/cc/brain?view=mobile")
+    r = client.get("/cc/usage?view=mobile")
     assert r.status_code == 200
     body = r.text
     assert "Proposals today" in body
     assert "Recent decisions" in body
-    assert "Skipped" in body  # KPI label / explanation
+    assert "Skipped" in body
+    assert "API spending" in body                 # cost breakdown moved here
 
 
-def test_brain_tab_shows_scan_funnel(empty_factory):
-    """The Brain tab shows the leads->proposals->trades funnel + cost."""
+def test_usage_tab_shows_scan_funnel(empty_factory):
     client = TestClient(create_app(empty_factory))
-    body = client.get("/cc/brain?view=mobile").text
+    body = client.get("/cc/usage?view=mobile").text
     assert "trade, and the cost" in body          # funnel heading
     assert "Reached the AI" in body               # a funnel step label
     assert "/proposal" in body                    # cost-efficiency KPI
@@ -134,66 +145,54 @@ def test_playbook_tab_renders(empty_factory):
     body = r.text
     assert "Strategies running" in body
     assert "How it sizes each bet" in body
-    assert "Confidence 60-70%" in body          # the sizing ladder
+    assert "Confidence 60-70%" in body            # the sizing ladder
     assert "5% of equity" in body
 
 
-def test_learn_tab_empty_state(empty_factory):
+def test_playbook_shows_calibration_scoreboard(empty_factory):
+    """The calibration scoreboard now lives under Playbook."""
     client = TestClient(create_app(empty_factory))
-    r = client.get("/cc/learn?view=mobile")
-    assert r.status_code == 200
-    assert "trading journal" in r.text
-    assert "No trades have closed yet" in r.text
-
-
-def test_learn_tab_shows_calibration_scoreboard(empty_factory):
-    """The Learn tab leads with the 'is the AI honest?' scoreboard, even
-    before any trade closes — it shows the framework + how many to go."""
-    client = TestClient(create_app(empty_factory))
-    body = client.get("/cc/learn?view=mobile").text
+    body = client.get("/cc/playbook?view=mobile").text
     assert "Is the AI's confidence honest?" in body
     assert "No bets have closed yet" in body          # empty-state headline
-    assert "Small bets" in body and "60-70% sure" in body  # tier rows render
+    assert "Small bets" in body and "60-70% sure" in body
 
 
 def test_desktop_calibration_scoreboard_present(seeded_factory):
-    """Desktop renders the calibration scoreboard in the Learn panel."""
     client = TestClient(create_app(seeded_factory))
     body = client.get("/cc?mode=live&view=desktop").text
     assert "Is the AI's confidence honest?" in body
     assert "AI says it wins" in body                  # the table header
 
 
-def test_unknown_tab_falls_back_to_book(empty_factory):
+def test_unknown_tab_falls_back_to_overview(empty_factory):
     client = TestClient(create_app(empty_factory))
     r = client.get("/cc/garbage?view=mobile")
     assert r.status_code == 200
-    assert "No open trades right now" in r.text  # book empty state
+    assert "If all stops fire" in r.text              # overview glance KPI
 
 
-def test_bare_cc_defaults_to_book(empty_factory):
+def test_bare_cc_defaults_to_overview(empty_factory):
     client = TestClient(create_app(empty_factory))
     r = client.get("/cc?view=mobile")
     assert r.status_code == 200
-    assert 'href="/cc/book"' in r.text
+    assert 'href="/cc/overview"' in r.text
 
 
 def test_desktop_renders_all_pillars(seeded_factory):
-    """Desktop view (v2-styled single page) shows all 5 pillars at once,
-    not the bottom-tab app. v2.html is untouched."""
+    """Desktop view (v2-styled single page) shows all 5 pillars at once."""
     client = TestClient(create_app(seeded_factory))
     r = client.get("/cc?mode=live&view=desktop")
     assert r.status_code == 200
     body = r.text
-    # The five §-section headers (v2's signature marker style).
-    for marker in ("§ 01 / The Book", "§ 02 / Safety Net",
-                   "§ 03 / The Brain", "§ 04 / The Playbook",
-                   "§ 05 / Learn"):
+    for marker in ("01 / Overview", "02 / Trades",
+                   "03 / Guardrails", "04 / Usage",
+                   "05 / Playbook"):
         assert marker in body, f"missing desktop section: {marker!r}"
-    # The seeded position renders as a story card.
+    # The seeded position renders as a story card (Trades panel).
     assert "SOL" in body
     assert "BETTING UP" in body
-    # v2 look-and-feel markers: Space Grotesk + the starfield + cyan token.
+    # v2 look-and-feel markers.
     assert "Space+Grotesk" in body
     assert 'id="starfield"' in body
 
@@ -204,30 +203,26 @@ class _FakeMid:
 
 
 def test_desktop_shows_live_price_and_move(seeded_factory):
-    """Each open position shows its live price + move since entry."""
     client = TestClient(create_app(seeded_factory, mid_provider=_FakeMid()))
     r = client.get("/cc?mode=live&view=desktop")
     assert r.status_code == 200
     body = r.text
     assert "$88.00" in body          # the live mark
-    assert "entry $86.78" in body    # entry reference on the same line
+    assert "entry $86.78" in body
     assert "nowline" in body
 
 
 def test_started_capital_is_71_and_total_return(seeded_factory):
-    """Baseline is the real $71 deposited capital (not the $56 mid-deposit
-    snapshot), and since-start profitability is shown."""
+    """Baseline is the real $71 deposited capital, with since-start return."""
     client = TestClient(create_app(seeded_factory))
     body = client.get("/cc?mode=live&view=desktop").text
     assert "started $71" in body
-    assert "$56" not in body                      # the old wrong baseline is gone
-    # equity 67.35 vs 71 start -> total -$3.65.
-    assert "$3.65" in body
+    assert "$56" not in body
+    assert "$3.65" in body            # 67.35 vs 71 -> -$3.65
 
 
-def test_no_equity_graph_in_book(seeded_factory):
-    """The interactive equity graph was removed — the Book section is just
-    the money number + since-start return, no chart/range filters."""
+def test_no_equity_graph(seeded_factory):
+    """The interactive equity graph was removed."""
     client = TestClient(create_app(seeded_factory))
     body = client.get("/cc?mode=live&view=desktop").text
     assert "data-cc-equity" not in body
@@ -240,52 +235,48 @@ def test_venue_toggle_present_both_views(seeded_factory):
     client = TestClient(create_app(seeded_factory))
     desktop = client.get("/cc?mode=live&view=desktop").text
     assert "?venue=hl" in desktop and "?venue=pm" in desktop
-    mobile = client.get("/cc/book?mode=live&view=mobile").text
+    mobile = client.get("/cc/overview?mode=live&view=mobile").text
     assert "?venue=hl" in mobile and "?venue=pm" in mobile
 
 
 def test_default_venue_is_hyperliquid(seeded_factory):
-    """No ?venue -> the Hyperliquid book with the money centerpiece."""
     client = TestClient(create_app(seeded_factory))
     body = client.get("/cc?mode=live&view=desktop").text
     assert "Your money right now" in body
     assert "Polymarket status" not in body
 
 
-def test_polymarket_book_view_renders(seeded_factory):
-    """venue=pm shows the Polymarket book: status + readiness, and NOT the
-    Hyperliquid equity centerpiece."""
+def test_polymarket_overview_renders(seeded_factory):
+    """venue=pm shows the Polymarket status + readiness on Overview, not the
+    Hyperliquid equity hero."""
     client = TestClient(create_app(seeded_factory))
-    body = client.get("/cc/book?mode=live&view=desktop&venue=pm").text
+    body = client.get("/cc/overview?mode=live&view=desktop&venue=pm").text
     assert "Polymarket status" in body
-    assert "NOT LIVE YET" in body                    # no creds in test env
-    assert "Deposit USDC on Polygon" in body         # a readiness step
-    assert "Your money right now" not in body         # HL hero is gone in PM
+    assert "NOT LIVE YET" in body
+    assert "Deposit USDC on Polygon" in body
+    assert "Your money right now" not in body
 
 
-def test_polymarket_safety_shows_caps(seeded_factory):
+def test_polymarket_guardrails_shows_caps(seeded_factory):
     client = TestClient(create_app(seeded_factory))
-    body = client.get("/cc/safety?mode=live&view=mobile&venue=pm").text
+    body = client.get("/cc/guardrails?mode=live&view=mobile&venue=pm").text
     assert "Max per bet" in body
-    assert "$100" in body                            # per-position cap
+    assert "$100" in body
     assert "behavioral stops only" in body
 
 
 def test_desktop_has_bottom_nav_and_panels(seeded_factory):
-    """Desktop is tabbed (bottom nav), not a long scroll — each pillar is
-    a switchable panel."""
     client = TestClient(create_app(seeded_factory))
     body = client.get("/cc?mode=live&view=desktop").text
     assert 'class="dnav"' in body
-    for tab in ("book", "safety", "brain", "playbook", "learn"):
+    for tab in ("overview", "trades", "guardrails", "usage", "playbook"):
         assert f'data-tab="{tab}"' in body
         assert f'data-panel="{tab}"' in body
 
 
 def test_desktop_cost_breakdown_present(seeded_factory):
     client = TestClient(create_app(seeded_factory))
-    r = client.get("/cc?mode=live&view=desktop")
-    body = r.text
+    body = client.get("/cc?mode=live&view=desktop").text
     assert "API spending" in body
     assert "By purpose" in body
     assert "Daily spend" in body
@@ -294,19 +285,17 @@ def test_desktop_cost_breakdown_present(seeded_factory):
 def test_filters_present_both_views(seeded_factory):
     client = TestClient(create_app(seeded_factory))
     desktop = client.get("/cc?mode=live&view=desktop").text
-    assert 'data-attr="dir"' in desktop       # Book filter
-    assert 'class="chip on"' in desktop or 'class="chip on' in desktop
-    mobile = client.get("/cc/book?mode=live&view=mobile").text
+    assert 'data-attr="dir"' in desktop       # Trades filter
+    assert 'class="chip on"' in desktop
+    mobile = client.get("/cc/trades?mode=live&view=mobile").text
     assert 'data-attr="dir"' in mobile
 
 
 def test_desktop_is_default_for_non_mobile_ua(seeded_factory):
-    """A desktop user-agent (no ?view) gets the desktop page; a phone UA
-    gets the tab app."""
     client = TestClient(create_app(seeded_factory))
     desktop_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     r = client.get("/cc?mode=live", headers={"user-agent": desktop_ua})
-    assert "§ 01 / The Book" in r.text          # desktop single-page
+    assert "01 / Overview" in r.text
     iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"
     r2 = client.get("/cc?mode=live", headers={"user-agent": iphone})
-    assert 'href="/cc/book"' in r2.text          # mobile tab nav
+    assert 'href="/cc/overview"' in r2.text

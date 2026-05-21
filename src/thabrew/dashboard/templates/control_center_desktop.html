@@ -179,15 +179,15 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
 
 <main class="max-w-[1500px] mx-auto px-8 lg:px-14 pt-2 pb-32 space-y-24">
 
-  <!-- § 01 THE BOOK -->
-  <section class="panel" data-panel="book">
+  <!-- § 01 OVERVIEW -->
+  <section class="panel" data-panel="overview">
   {% if venue == 'pm' %}
     <header class="section-head">
-      <div class="section-marker">§ 01 / The Polymarket Book</div>
-      <h2 class="section-title">Prediction bets.</h2>
-      <span class="section-sub">Your Polymarket positions, and what it takes to go live. Same lens as the crypto book — different venue.</span>
+      <div class="section-marker">§ 01 / Overview</div>
+      <h2 class="section-title">Polymarket.</h2>
+      <span class="section-sub">Your prediction-market venue at a glance — and what it takes to go live.</span>
     </header>
-    <div class="glass strong" style="padding:24px 28px;margin-bottom:22px">
+    <div class="glass strong" style="padding:28px 32px">
       <div class="flex" style="align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <div class="k" style="margin:0">Polymarket status</div>
         <span class="dir {{ 'l' if pm.live else 's' }}">{{ 'ARMED' if pm.live else 'NOT LIVE YET' }}</span>
@@ -200,6 +200,41 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
         {% endfor %}
       </div>
     </div>
+  {% else %}
+    <header class="section-head">
+      <div class="section-marker">§ 01 / Overview</div>
+      <h2 class="section-title">At a glance.</h2>
+      <span class="section-sub">Your money right now, what's at stake, and where you stand since you started.</span>
+    </header>
+    <!-- Money hero -->
+    <div class="glass strong" style="padding:44px 36px;text-align:center;margin-bottom:28px">
+      <div class="k" style="justify-content:center">Your money right now</div>
+      <div class="num" style="font-size:clamp(60px,9vw,128px);font-weight:800;letter-spacing:-2px;color:#eaf5ff;line-height:1;margin-top:8px">${{ '%.2f'|format(account.equity_usd) }}</div>
+      <div style="color:#7d96b8;margin-top:14px;font-size:16px">started ${{ '%.0f'|format(start_equity) }} ·
+        <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
+    </div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-5">
+      <div class="glass kpi"><div class="k">Open trades</div><div class="v num">{{ open_stories|length }}</div></div>
+      <div class="glass kpi"><div class="k">Unrealised P&amp;L</div>{% if book_kpi.pnl_known %}<div class="v num {{ 'up' if book_kpi.pnl_now >= 0 else 'down' }}">{{ '+' if book_kpi.pnl_now >= 0 else '-' }}${{ '%.2f'|format(book_kpi.pnl_now|abs) }}</div>{% else %}<div class="v num">—</div>{% endif %}</div>
+      <div class="glass kpi"><div class="k">AI spend today</div><div class="v num">${{ '%.2f'|format(brain.llm_cost_today) }}<span style="font-size:14px;color:#7d96b8;font-weight:600"> / ${{ '%.0f'|format(brain.llm_budget) }}</span></div></div>
+      <div class="glass kpi"><div class="k">Since you started</div><div class="v num {{ 'up' if total_return >= 0 else 'down' }}">{{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }}</div></div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5" style="margin-top:20px">
+      <div class="glass kpi"><div class="k">If all stops fire</div><div class="v num down">${{ '%.2f'|format(book_kpi.at_risk) }}</div></div>
+      <div class="glass kpi"><div class="k">If all targets hit</div><div class="v num up">+${{ '%.2f'|format(book_kpi.potential) }}</div></div>
+      <div class="glass kpi"><div class="k">Peak (high-water)</div><div class="v num">${{ '%.2f'|format(account.high_water_mark_usd) }}</div></div>
+    </div>
+  {% endif %}
+  </section>
+
+  <!-- § 02 TRADES -->
+  <section class="panel" data-panel="trades" style="display:none">
+  {% if venue == 'pm' %}
+    <header class="section-head">
+      <div class="section-marker">§ 02 / Trades</div>
+      <h2 class="section-title">Prediction bets.</h2>
+      <span class="section-sub">Your open Polymarket positions, with their cost and current value.</span>
+    </header>
     {% if pm.positions %}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {% for p in pm.positions %}
@@ -215,20 +250,13 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       {% endfor %}
     </div>
     {% else %}
-    <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5">No Polymarket positions yet. Once funded, your prediction-market bets appear here with their cost and current value.</div>
+    <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5">No Polymarket positions yet. Fund the wallet (see Overview) and your bets appear here.</div>
     {% endif %}
   {% else %}
-    <!-- Money centerpiece (Hyperliquid) — lives on the Book tab, not every tab -->
-    <div class="glass strong" style="padding:32px 36px;text-align:center;margin-bottom:24px">
-      <div class="k" style="justify-content:center">Your money right now</div>
-      <div class="num" style="font-size:clamp(56px,8vw,116px);font-weight:800;letter-spacing:-2px;color:#eaf5ff;line-height:1;margin-top:6px">${{ '%.2f'|format(account.equity_usd) }}</div>
-      <div style="color:#7d96b8;margin-top:12px;font-size:16px">started ${{ '%.0f'|format(start_equity) }} ·
-        <span class="{{ 'up' if total_return >= 0 else 'down' }}" style="font-weight:700">total {{ '+' if total_return >= 0 else '-' }}${{ '%.2f'|format(total_return|abs) }} ({{ '+' if total_return >= 0 else '-' }}{{ '%.1f'|format((total_return_pct*100)|abs) }}%)</span></div>
-    </div>
     <header class="section-head">
-      <div class="section-marker">§ 01 / The Book</div>
+      <div class="section-marker">§ 02 / Trades</div>
       <h2 class="section-title">Your trades.</h2>
-      <span class="section-sub">Big numbers first — what you stand to win, the most you can lose, and where each bet sits. Tap a card for the AI's reasoning.</span>
+      <span class="section-sub">What you stand to win, the most you can lose, and where each bet sits. Tap a card for the AI's reasoning.</span>
     </header>
     {% if open_stories %}
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-7">
@@ -273,13 +301,43 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     {% else %}
     <div class="glass" style="padding:40px;text-align:center;color:#b9cfe5">No open trades right now. When the AI takes one, it appears here with the numbers up front and the story a tap away.</div>
     {% endif %}
+
+    <!-- Closed journal -->
+    <header class="section-head" style="margin-top:3.4rem">
+      <div class="section-marker">Journal</div>
+      <h2 class="section-title" style="font-size:clamp(28px,3vw,46px)">Closed trades.</h2>
+      <span class="section-sub">Every finished trade as a short story with its lesson.</span>
+    </header>
+    {% if closed_stories %}
+    <div class="chips" data-target="#learn-cards" data-attr="result">
+      <button class="chip on" data-val="all">All {{ closed_stories|length }}</button>
+      <button class="chip" data-val="win">Wins</button>
+      <button class="chip" data-val="loss">Losses</button>
+    </div>
+    <div id="learn-cards" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {% for s in closed_stories %}
+      <div class="filt glass" data-result="{{ 'win' if (s.current_pnl_usd or 0) >= 0 else 'loss' }}" style="padding:20px 24px">
+        <div class="flex items-center gap-3 mb-2">
+          <span class="num" style="font-size:18px;font-weight:800">{{ s.symbol }}</span>
+          <span class="dir {{ 'l' if s.direction=='long' else 's' }}">{{ 'UP-BET' if s.direction=='long' else 'DOWN-BET' }}</span>
+          <div class="ml-auto num {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}" style="font-size:20px;font-weight:800">{{ '+' if (s.current_pnl_usd or 0) >= 0 else '-' }}${{ '%.2f'|format((s.current_pnl_usd or 0)|abs) }}</div>
+        </div>
+        <div style="color:var(--accent-2);font-weight:600;font-size:13px">{{ s.beat_takeaway }}</div>
+        <details class="more"><summary>The full story</summary><div class="body">{{ s.beat_why }}<div style="margin-top:8px">{{ s.beat_outcome }}</div></div></details>
+      </div>
+      {% endfor %}
+      <div class="filt-empty">No trades match this filter.</div>
+    </div>
+    {% else %}
+    <div class="glass" style="padding:32px;text-align:center;color:#b9cfe5">No trades have closed yet. The moment one finishes — hits its target or its stop — it lands here with the lesson it taught.</div>
+    {% endif %}
   {% endif %}
   </section>
 
-  <!-- § 02 SAFETY NET -->
-  <section class="panel" data-panel="safety" style="display:none">
+  <!-- § 03 GUARDRAILS -->
+  <section class="panel" data-panel="guardrails" style="display:none">
     <header class="section-head">
-      <div class="section-marker">§ 02 / Safety Net</div>
+      <div class="section-marker">§ 03 / Guardrails</div>
       <h2 class="section-title">The rules that protect you.</h2>
       <span class="section-sub">Green means plenty of room; red means close to a limit. These never turn off.</span>
     </header>
@@ -311,12 +369,12 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     {% endif %}
   </section>
 
-  <!-- § 03 THE BRAIN -->
-  <section class="panel" data-panel="brain" style="display:none">
+  <!-- § 04 USAGE -->
+  <section class="panel" data-panel="usage" style="display:none">
     <header class="section-head">
-      <div class="section-marker">§ 03 / The Brain</div>
-      <h2 class="section-title">How the AI thinks.</h2>
-      <span class="section-sub">"Skipped" is normal — a safety rule said no, not that anything broke.</span>
+      <div class="section-marker">§ 04 / Usage</div>
+      <h2 class="section-title">AI activity &amp; spend.</h2>
+      <span class="section-sub">What the AI looked at, what it cost, and how efficiently leads turn into trades. "Skipped" is normal — a safety rule said no.</span>
     </header>
     <div class="grid grid-cols-2 sm:grid-cols-5 gap-5 mb-7">
       <div class="glass kpi"><div class="k">Proposals today</div><div class="v num">{{ brain.proposals_today }}</div></div>
@@ -352,36 +410,44 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       <div style="font-size:11px;color:#7d96b8;margin-top:12px">Spent ${{ '%.2f'|format(funnel.wasted_usd) }} analysing leads that became nothing. The relevance filter cuts that by only sending news about coins we trade to the AI.</div>
     </div>
 
-    {% if brain.decisions %}
-    <div class="chips" data-target="#brain-decisions" data-attr="decision">
-      <button class="chip on" data-val="all">All</button>
-      <button class="chip" data-val="taken">Taken</button>
-      <button class="chip" data-val="skipped">Skipped</button>
+    <!-- Spending breakdown -->
+    <div class="k mb-4" style="letter-spacing:1.5px">API spending — where the money goes</div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
+      <div class="glass kpi"><div class="k">Today</div><div class="v num">${{ '%.2f'|format(cost.today_usd) }}</div></div>
+      <div class="glass kpi"><div class="k">Last 7 days</div><div class="v num">${{ '%.2f'|format(cost.last7_usd) }}</div></div>
+      <div class="glass kpi"><div class="k">All-time</div><div class="v num">${{ '%.2f'|format(cost.alltime_usd) }}</div></div>
+      <div class="glass kpi"><div class="k">Daily budget</div><div class="v num">${{ '%.2f'|format(cost.budget) }}</div></div>
     </div>
-    <div id="brain-decisions" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      {% for d in brain.decisions %}
-      {% set dec = 'taken' if 'Took' in d.headline else ('skipped' if 'Skipped' in d.headline else 'considered') %}
-      <div class="filt glass" data-decision="{{ dec }}" style="padding:16px 20px">
-        <div class="flex items-center gap-3">
-          <span class="num" style="font-size:16px;font-weight:700">{{ d.symbol }}</span>
-          {% if d.tone=='pos' %}<span class="badge-on ml-auto">{{ d.headline }}</span>{% else %}<span class="badge-off ml-auto">{{ d.headline }}</span>{% endif %}
-        </div>
-        <div class="mini" style="margin-top:7px">{{ d.reason }}</div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="glass" style="padding:22px 26px">
+        <div class="k mb-3">By purpose · last 7 days</div>
+        {% for c in cost.by_category %}
+        <div class="barrow"><span class="lbl">{{ c.label }}</span><span class="bar"><i style="width:{{ '%.0f'|format(c.pct*100) }}%"></i></span>
+          <span class="amt num">${{ '%.2f'|format(c.usd) }}<small>{{ c.calls }} calls · {{ '%.0f'|format(c.pct*100) }}%</small></span></div>
+        {% else %}<div class="mini">No spend in the last 7 days.</div>{% endfor %}
       </div>
-      {% endfor %}
-      <div class="filt-empty">No decisions match this filter.</div>
+      <div class="glass" style="padding:22px 26px">
+        <div class="k mb-3">By model · last 7 days</div>
+        {% for c in cost.by_model %}
+        <div class="barrow"><span class="lbl">{{ c.label }}</span><span class="bar"><i style="width:{{ '%.0f'|format(c.pct*100) }}%"></i></span>
+          <span class="amt num">${{ '%.2f'|format(c.usd) }}<small>{{ c.calls }} calls</small></span></div>
+        {% else %}<div class="mini">—</div>{% endfor %}
+        <div class="k mt-6 mb-1">Daily spend · last 7 days</div>
+        <div class="daybars">
+          {% for d in cost.daily %}
+          <div class="d" title="${{ '%.2f'|format(d.usd) }}"><div class="col" style="height:{{ '%.0f'|format(d.frac*100) }}%"></div><div class="cap">{{ d.label }}</div></div>
+          {% endfor %}
+        </div>
+      </div>
     </div>
-    {% else %}
-    <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5">No decisions logged yet. Each setup the AI weighs will appear here — taken or skipped, with the reason in plain words.</div>
-    {% endif %}
   </section>
 
-  <!-- § 04 THE PLAYBOOK -->
+  <!-- § 05 PLAYBOOK -->
   <section class="panel" data-panel="playbook" style="display:none">
     <header class="section-head">
-      <div class="section-marker">§ 04 / The Playbook</div>
+      <div class="section-marker">§ 05 / Playbook</div>
       <h2 class="section-title">What we're doing.</h2>
-      <span class="section-sub">The edge we bet on, the strategies running, and how each bet is sized.</span>
+      <span class="section-sub">The edge we bet on, the strategies running, how each bet is sized — and whether it's actually working.</span>
     </header>
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       <div class="glass strong" style="padding:24px 26px">
@@ -418,57 +484,11 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
         </div>
         {% endfor %}
         {% endif %}
-        <div class="grid grid-cols-2 gap-5">
-          <div class="glass kpi"><div class="k">AI cost today</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(cost.today_usd) }}</div></div>
-          <div class="glass kpi"><div class="k">Daily budget</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(cost.budget) }}</div></div>
-        </div>
       </div>
     </div>
-
-    <!-- Spending breakdown -->
-    <div class="mt-9">
-      <div class="k mb-4" style="letter-spacing:1.5px">API spending — where the money goes</div>
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">
-        <div class="glass kpi"><div class="k">Today</div><div class="v num">${{ '%.2f'|format(cost.today_usd) }}</div></div>
-        <div class="glass kpi"><div class="k">Last 7 days</div><div class="v num">${{ '%.2f'|format(cost.last7_usd) }}</div></div>
-        <div class="glass kpi"><div class="k">All-time</div><div class="v num">${{ '%.2f'|format(cost.alltime_usd) }}</div></div>
-        <div class="glass kpi"><div class="k">Daily budget</div><div class="v num">${{ '%.2f'|format(cost.budget) }}</div></div>
-      </div>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div class="glass" style="padding:22px 26px">
-          <div class="k mb-3">By purpose · last 7 days</div>
-          {% for c in cost.by_category %}
-          <div class="barrow"><span class="lbl">{{ c.label }}</span><span class="bar"><i style="width:{{ '%.0f'|format(c.pct*100) }}%"></i></span>
-            <span class="amt num">${{ '%.2f'|format(c.usd) }}<small>{{ c.calls }} calls · {{ '%.0f'|format(c.pct*100) }}%</small></span></div>
-          {% else %}<div class="mini">No spend in the last 7 days.</div>{% endfor %}
-        </div>
-        <div class="glass" style="padding:22px 26px">
-          <div class="k mb-3">By model · last 7 days</div>
-          {% for c in cost.by_model %}
-          <div class="barrow"><span class="lbl">{{ c.label }}</span><span class="bar"><i style="width:{{ '%.0f'|format(c.pct*100) }}%"></i></span>
-            <span class="amt num">${{ '%.2f'|format(c.usd) }}<small>{{ c.calls }} calls</small></span></div>
-          {% else %}<div class="mini">—</div>{% endfor %}
-          <div class="k mt-6 mb-1">Daily spend · last 7 days</div>
-          <div class="daybars">
-            {% for d in cost.daily %}
-            <div class="d" title="${{ '%.2f'|format(d.usd) }}"><div class="col" style="height:{{ '%.0f'|format(d.frac*100) }}%"></div><div class="cap">{{ d.label }}</div></div>
-            {% endfor %}
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- § 05 LEARN -->
-  <section class="panel" data-panel="learn" style="display:none">
-    <header class="section-head">
-      <div class="section-marker">§ 05 / Learn</div>
-      <h2 class="section-title">Your journal.</h2>
-      <span class="section-sub">Every closed trade as a short story with its lesson. The more it trades, the more you learn.</span>
-    </header>
 
     <!-- Calibration scoreboard: is the AI's confidence honest? -->
-    <div class="glass strong" style="padding:24px 28px;margin-bottom:24px">
+    <div class="glass strong" style="padding:24px 28px;margin-top:28px">
       <div class="flex" style="align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
         <div class="k" style="margin:0">Is the AI's confidence honest?</div>
         <div style="font-size:12px;color:#7d96b8">{{ calib.total_closed }} / {{ calib.min_for_signal }} closed bets graded</div>
@@ -501,41 +521,17 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       </div>
       <div style="font-size:11px;color:#7d96b8;margin-top:14px;line-height:1.5">When a tier shows {{ calib.min_for_signal }}+ closed bets landing on (or above) its forecast, that's the green light to size that tier up. Below forecast = the AI's overconfident there, so we hold or trim. This is the evidence behind any decision to bet bigger.</div>
     </div>
-
-    {% if closed_stories %}
-    <div class="chips" data-target="#learn-cards" data-attr="result">
-      <button class="chip on" data-val="all">All {{ closed_stories|length }}</button>
-      <button class="chip" data-val="win">Wins</button>
-      <button class="chip" data-val="loss">Losses</button>
-    </div>
-    <div id="learn-cards" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {% for s in closed_stories %}
-      <div class="filt glass" data-result="{{ 'win' if (s.current_pnl_usd or 0) >= 0 else 'loss' }}" style="padding:20px 24px">
-        <div class="flex items-center gap-3 mb-2">
-          <span class="num" style="font-size:18px;font-weight:800">{{ s.symbol }}</span>
-          <span class="dir {{ 'l' if s.direction=='long' else 's' }}">{{ 'UP-BET' if s.direction=='long' else 'DOWN-BET' }}</span>
-          <div class="ml-auto num {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}" style="font-size:20px;font-weight:800">{{ '+' if (s.current_pnl_usd or 0) >= 0 else '-' }}${{ '%.2f'|format((s.current_pnl_usd or 0)|abs) }}</div>
-        </div>
-        <div style="color:var(--accent-2);font-weight:600;font-size:13px">{{ s.beat_takeaway }}</div>
-        <details class="more"><summary>The full story</summary><div class="body">{{ s.beat_why }}<div style="margin-top:8px">{{ s.beat_outcome }}</div></div></details>
-      </div>
-      {% endfor %}
-      <div class="filt-empty">No trades match this filter.</div>
-    </div>
-    {% else %}
-    <div class="glass" style="padding:40px;text-align:center;color:#b9cfe5">No trades have closed yet, so your journal is empty. The moment a trade finishes — hits its target or its stop — it lands here as a short story with the lesson it taught.</div>
-    {% endif %}
   </section>
 
 </main>
 
 {% set vq = '?venue=pm' if venue == 'pm' else '' %}
 <nav class="dnav">
-  <a data-tab="book" href="/cc/book{{ vq }}"><span class="ic">💼</span>Book</a>
-  <a data-tab="safety" href="/cc/safety{{ vq }}"><span class="ic">🛡️</span>Safety Net</a>
-  <a data-tab="brain" href="/cc/brain{{ vq }}"><span class="ic">🧠</span>Brain</a>
+  <a data-tab="overview" href="/cc/overview{{ vq }}"><span class="ic">🏠</span>Overview</a>
+  <a data-tab="trades" href="/cc/trades{{ vq }}"><span class="ic">💼</span>Trades</a>
+  <a data-tab="guardrails" href="/cc/guardrails{{ vq }}"><span class="ic">🛡️</span>Guardrails</a>
+  <a data-tab="usage" href="/cc/usage{{ vq }}"><span class="ic">📊</span>Usage</a>
   <a data-tab="playbook" href="/cc/playbook{{ vq }}"><span class="ic">📖</span>Playbook</a>
-  <a data-tab="learn" href="/cc/learn{{ vq }}"><span class="ic">🎓</span>Learn</a>
 </nav>
 
 <script>
@@ -544,9 +540,9 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     var initial = {{ active_tab|tojson }};
     var venue = {{ venue|tojson }};
     var vq = (venue === 'pm') ? '?venue=pm' : '';
-    var valid = ['book','safety','brain','playbook','learn'];
+    var valid = ['overview','trades','guardrails','usage','playbook'];
     function show(name){
-      if (valid.indexOf(name) < 0) name = 'book';
+      if (valid.indexOf(name) < 0) name = 'overview';
       document.querySelectorAll('.panel').forEach(function(p){
         p.style.display = (p.dataset.panel === name) ? '' : 'none';
       });
