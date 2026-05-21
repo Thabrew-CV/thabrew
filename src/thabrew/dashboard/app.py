@@ -45,6 +45,7 @@ from thabrew.dashboard.queries_v2 import (
     paper_equity_sparkline,
     phase9_progress,
     right_now,
+    strategy_attribution,
     trade_feed,
     whats_at_risk,
 )
@@ -353,6 +354,7 @@ def create_app(
         # card uses the operator's configured cap, not a stale hardcode.
         hl_main_address = None
         hl_testnet = False
+        strategies_config: list[dict[str, Any]] = []
         try:
             from thabrew.config.settings import get_settings
             _s = get_settings()
@@ -360,6 +362,29 @@ def create_app(
             llm_daily_budget_usd = float(_s.anthropic_daily_budget_usd)
             hl_main_address = _s.hyperliquid_main_address
             hl_testnet = bool(_s.hyperliquid_testnet)
+            # Active-strategy config for the breakdown panel.
+            strategies_config = [
+                {
+                    "name": "News event router",
+                    "enabled": True,
+                    "detail": (
+                        f"every {int(_s.scanner_interval_seconds)}s · "
+                        f"auto-exec ≥ {_s.live_auto_execute_confidence_floor:.2f} · "
+                        f"multi-angle {'on' if _s.llm_enable_multi_angle else 'off'} · "
+                        f"Opus verify ≥ {_s.llm_verification_threshold:.2f}"
+                    ),
+                },
+                {
+                    "name": "Proactive market sweep",
+                    "enabled": bool(_s.market_sweep_enabled),
+                    "detail": (
+                        f"every {int(_s.market_sweep_interval_seconds)}s · "
+                        f"{_s.market_sweep_symbols}"
+                        if _s.market_sweep_enabled else
+                        "disabled — enable in .env.live when ready"
+                    ),
+                },
+            ]
         except Exception:
             paper_starting_equity = 1000.0
             llm_daily_budget_usd = 5.0
@@ -378,6 +403,7 @@ def create_app(
         p9        = await phase9_progress(session_factory)
         events    = await event_log(session_factory)
         tfeed     = await trade_feed(session_factory, paper=(mode == "paper"))
+        strat     = await strategy_attribution(session_factory, paper=(mode == "paper"))
         rn        = await right_now(session_factory)
         risk      = whats_at_risk(positions)
         curve     = await paper_equity_sparkline(
@@ -464,6 +490,8 @@ def create_app(
                 "capital": capital,
                 "trade_feed": tfeed,
                 "health": health,
+                "strategies_config": strategies_config,
+                "strategy_stats": strat,
                 "hx_request": False,
             },
         )

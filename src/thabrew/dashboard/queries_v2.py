@@ -30,6 +30,7 @@ from thabrew.storage.models import (
     EquitySnapshot,
     LLMCall,
     Position,
+    Signal,
     SystemEvent,
     Trade,
 )
@@ -382,6 +383,74 @@ async def trade_feed(
 
     entries.sort(key=lambda e: e.ts, reverse=True)
     return entries[:limit]
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# v2 § Strategy attribution — per-strategy closed-trade P&L
+# ────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class StrategyStat:
+    """Closed-trade aggregates for one strategy source."""
+
+    source: str          # "event" | "market_sweep" | "trend" | ...
+    label: str           # operator-facing name
+    trades: int
+    total_pnl_usd: float
+    wins: int
+    win_rate: float
+
+
+# Map raw Signal.source tags to operator-facing strategy names.
+_SOURCE_LABELS: dict[str, str] = {
+    "event": "News event router",
+    "market_sweep": "Proactive market sweep",
+    "trend": "Trend bot (retired)",
+}
+
+
+async def strategy_attribution(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    paper: bool,
+) -> list[StrategyStat]:
+    """Per-strategy closed-trade P&L, by joining trades to their parent
+    signal's `source`. Drives the "which engine makes money" panel —
+    central to the capital-follows-proven-edge doctrine. Empty until
+    trades close; structured so it populates automatically.
+    """
+    async with session_factory() as session:
+        rows = (
+            await session.execute(
+                select(Signal.source, Trade.realized_pnl)
+                .join(Trade, Trade.signal_id == Signal.id)
+                .where(Trade.paper.is_(paper))
+            )
+        ).all()
+
+    agg: dict[str, dict[str, float]] = {}
+    for source, pnl in rows:
+        src = source or "unknown"
+        bucket = agg.setdefault(src, {"trades": 0, "pnl": 0.0, "wins": 0})
+        bucket["trades"] += 1
+        bucket["pnl"] += float(pnl or 0.0)
+        if (pnl or 0.0) > 0:
+            bucket["wins"] += 1
+
+    out: list[StrategyStat] = []
+    for src, b in agg.items():
+        trades = int(b["trades"])
+        out.append(StrategyStat(
+            source=src,
+            label=_SOURCE_LABELS.get(src, src),
+            trades=trades,
+            total_pnl_usd=b["pnl"],
+            wins=int(b["wins"]),
+            win_rate=(b["wins"] / trades) if trades else 0.0,
+        ))
+    out.sort(key=lambda s: s.total_pnl_usd, reverse=True)
+    return out
 
 
 # ────────────────────────────────────────────────────────────────────────────

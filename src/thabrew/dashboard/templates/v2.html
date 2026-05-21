@@ -1839,6 +1839,53 @@ tailwind.config = {
       <p class="micro mt-4">Live from the Hyperliquid ledger. Deposits/withdrawals are capital you moved — never counted as trading P&amp;L.</p>
     </div>
     {% endif %}
+
+    {# ── Strategy breakdown · what's running + per-engine P&L (task #55) ── #}
+    {% if strategies_config %}
+    <div class="surface-1 p-9 mt-8">
+      <span class="label-cap block mb-6">strategies · what's running</span>
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        {% for s in strategies_config %}
+        <div class="surface-1 p-6 flex items-start gap-4">
+          <span class="dot mt-2 {% if s.enabled %}bg-pos pulse-dot{% else %}bg-dim{% endif %}" style="color:var(--pos);"></span>
+          <div class="flex-1">
+            <div class="flex items-center justify-between">
+              <span class="body-l text-text">{{ s.name }}</span>
+              <span class="pill {% if s.enabled %}pill-live{% else %}pill-gated{% endif %}">{{ 'active' if s.enabled else 'off' }}</span>
+            </div>
+            <div class="text-sm text-muted mt-2 num">{{ s.detail }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      {# per-strategy closed-trade P&L #}
+      <div class="mt-8">
+        <span class="label-cap block mb-4">per-strategy P&amp;L · closed trades</span>
+        {% if strategy_stats %}
+        <table class="w-full text-left" style="border-collapse:collapse;">
+          <thead>
+            <tr class="label-cap" style="border-bottom:1px solid rgba(var(--accent-rgb),0.18);">
+              <th class="py-2">strategy</th><th class="py-2 text-right">trades</th><th class="py-2 text-right">win rate</th><th class="py-2 text-right">net P&amp;L</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for st in strategy_stats %}
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.04);">
+              <td class="py-3">{{ st.label }}</td>
+              <td class="py-3 num text-right">{{ st.trades }}</td>
+              <td class="py-3 num text-right">{{ "%.0f"|format(st.win_rate * 100) }}%</td>
+              <td class="py-3 num text-right {% if st.total_pnl_usd >= 0 %}delta-pos{% else %}delta-neg{% endif %}">{% if st.total_pnl_usd >= 0 %}+{% endif %}${{ "%.2f"|format(st.total_pnl_usd) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="body-l text-muted">No closed trades yet. Once trades close, this table shows which engine (news vs market sweep) actually makes money — so you can scale what works and kill what doesn't.</p>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
   </section>
 
   {# ═══ §4 RESEARCH ═══ #}
