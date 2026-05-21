@@ -1,0 +1,293 @@
+{# Thabrew Control Center — DESKTOP (docs/09). Wears v2's exact look-and-
+   feel (space backdrop · starfield · glass panes · §-section headers ·
+   Space Grotesk · cyan accent) but presents the 5 CC pillars. v2.html is
+   left untouched (operator decision 2026-05-21). #}
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Thabrew · Control Center</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = { darkMode:'class', theme:{ extend:{
+  colors:{ bg:'#040820', surface:'#0a1230', text:'#eaf5ff', text2:'#b9cfe5', muted:'#7d96b8' },
+  fontFamily:{ sans:['Inter','ui-sans-serif','system-ui','sans-serif'], display:['Space Grotesk','ui-sans-serif','system-ui','sans-serif'] },
+}}};
+</script>
+<style>
+  :root{
+    --accent:#00ffff; --accent-rgb:0,255,255; --accent-2:#7af5ff;
+    --pos:#10ff7d; --pos-rgb:16,255,125; --neg:#ff2c5a; --neg-rgb:255,44,90;
+    --glass-bg:rgba(10,18,48,.22); --glass-bg-strong:rgba(14,24,66,.34);
+    --glass-blur:blur(24px) saturate(160%);
+    --glass-border:rgba(255,255,255,.06); --glass-border-hover:rgba(var(--accent-rgb),.28);
+    --glass-shadow:inset 0 1px 0 rgba(255,255,255,.07), inset 0 -1px 0 rgba(var(--accent-rgb),.10), 0 0 0 1px var(--glass-border), 0 24px 48px -12px rgba(0,0,0,.60), 0 6px 16px rgba(0,0,0,.35);
+    --glass-shadow-hover:inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 1px var(--glass-border-hover), 0 30px 60px -10px rgba(0,0,0,.65), 0 8px 24px rgba(var(--accent-rgb),.14);
+    --ease:cubic-bezier(0.25,1,0.5,1);
+  }
+  html,body{background:#040820;color:#eaf5ff;min-height:100vh}
+  body{font-family:'Inter',ui-sans-serif,system-ui,sans-serif;font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  body::before{content:'';position:fixed;inset:-300px;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(ellipse 1400px 1000px at 18% -5%, rgba(var(--accent-rgb),.04) 0%, transparent 55%),
+      radial-gradient(ellipse 1200px 900px at 88% 50%, rgba(140,80,200,.03) 0%, transparent 55%),
+      radial-gradient(ellipse 1300px 800px at 15% 100%, rgba(var(--accent-rgb),.025) 0%, transparent 55%);}
+  #starfield{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  .star{position:absolute;width:2px;height:2px;background:#fff;border-radius:50%;opacity:.85;box-shadow:0 0 4px rgba(255,255,255,.7);animation:twinkle var(--tw,4s) ease-in-out infinite}
+  .star.lg{width:3px;height:3px;box-shadow:0 0 8px rgba(180,220,255,.9)}
+  @keyframes twinkle{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1.2)}}
+  main,header.topbar{position:relative;z-index:1}
+
+  .glass{position:relative;background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+    border:1px solid var(--glass-border);border-radius:18px;box-shadow:var(--glass-shadow);
+    transition:transform .55s var(--ease),box-shadow .55s var(--ease),border-color .5s var(--ease);isolation:isolate}
+  .glass:hover{transform:translateY(-3px);border-color:var(--glass-border-hover);box-shadow:var(--glass-shadow-hover)}
+  .glass.strong{background:var(--glass-bg-strong);border-radius:20px}
+  .glass::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;border-radius:inherit;
+    background:linear-gradient(90deg,transparent 30%,rgba(var(--accent-rgb),.95) 50%,transparent 70%);
+    box-shadow:0 0 12px rgba(var(--accent-rgb),.7);transform:translateX(-100%);animation:scan 5s linear infinite;pointer-events:none}
+  @keyframes scan{0%{transform:translateX(-100%);opacity:0}8%{opacity:1}50%{opacity:1}92%{opacity:0}100%{transform:translateX(100%);opacity:0}}
+
+  .section-head{margin-bottom:2.2rem;display:flex;align-items:flex-end;gap:1.6rem;position:relative;flex-wrap:wrap}
+  .section-marker{font-size:13px;font-weight:600;letter-spacing:.32em;color:var(--accent);text-transform:uppercase;
+    text-shadow:0 0 18px rgba(var(--accent-rgb),.55);padding-bottom:.7rem;border-bottom:1px solid rgba(var(--accent-rgb),.35)}
+  .section-title{font-family:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;font-weight:700;font-size:clamp(36px,4.2vw,64px);
+    letter-spacing:-.04em;color:#eaf5ff;line-height:.95;text-shadow:0 4px 28px rgba(0,0,0,.55),0 0 40px rgba(var(--accent-rgb),.22)}
+  .section-sub{color:#7d96b8;font-size:15px;max-width:540px;margin-left:auto;padding-bottom:.7rem;line-height:1.55}
+
+  .num{font-family:'Space Grotesk',ui-sans-serif,system-ui,sans-serif}
+  .up{color:var(--pos)} .down{color:var(--neg)}
+  .k{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted,#7d96b8)}
+
+  /* KPI tiles */
+  .kpi{padding:18px 20px} .kpi .v{font-size:30px;font-weight:800;margin-top:6px;letter-spacing:-.4px}
+  /* dir badge */
+  .dir{font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:999px}
+  .dir.l{background:rgba(var(--pos-rgb),.14);color:var(--pos);border:1px solid rgba(var(--pos-rgb),.3)}
+  .dir.s{background:rgba(var(--neg-rgb),.14);color:var(--neg);border:1px solid rgba(var(--neg-rgb),.3)}
+  /* gauge */
+  .gauge .track{position:relative;height:10px;border-radius:6px;background:linear-gradient(90deg,rgba(var(--neg-rgb),.55),rgba(150,150,170,.22) 48%,rgba(var(--pos-rgb),.55));overflow:visible}
+  .gauge.risk .track{background:linear-gradient(90deg,rgba(var(--pos-rgb),.5),rgba(150,150,170,.18) 52%,rgba(var(--neg-rgb),.6))}
+  .gauge .mark{position:absolute;top:-4px;width:4px;height:18px;border-radius:3px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.7);transform:translateX(-2px)}
+  .gauge .ends{display:flex;justify-content:space-between;margin-top:7px;font-size:11px;color:#7d96b8}
+  .stat{background:rgba(255,255,255,.03);border:1px solid var(--glass-border);border-radius:12px;padding:10px 12px}
+  .stat .v{font-size:18px;font-weight:800;margin-top:3px}
+  .badge-on{font-size:11px;font-weight:800;letter-spacing:.5px;padding:4px 11px;border-radius:999px;background:rgba(var(--pos-rgb),.14);color:var(--pos);border:1px solid rgba(var(--pos-rgb),.3)}
+  .badge-off{font-size:11px;font-weight:800;letter-spacing:.5px;padding:4px 11px;border-radius:999px;background:rgba(150,150,170,.12);color:#7d96b8;border:1px solid var(--glass-border)}
+  .mini{font-size:13px;color:#b9cfe5;line-height:1.55}
+  details.more{margin-top:12px;border-top:1px solid var(--glass-border);padding-top:10px}
+  details.more>summary{list-style:none;cursor:pointer;color:var(--accent-2);font-size:12.5px;font-weight:700}
+  details.more>summary::-webkit-details-marker{display:none}
+  details.more>summary::after{content:" ▾"}
+  details.more[open]>summary::after{content:" ▴"}
+  details.more .body{font-size:13.5px;line-height:1.65;color:#b9cfe5;margin-top:9px}
+  .ladder-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--glass-border)}
+  .ladder-row:last-child{border-bottom:none}
+  @media(prefers-reduced-motion:reduce){.glass,.glass::before,.star{animation:none!important}}
+</style>
+</head>
+<body class="font-sans">
+<div id="starfield"></div>
+
+<header class="topbar max-w-[1500px] mx-auto px-8 lg:px-14 h-20 flex items-center justify-between">
+  <div>
+    <div class="num" style="font-size:20px;font-weight:800;letter-spacing:.5px">Thabrew</div>
+    <div class="k">Control Center</div>
+  </div>
+  <div class="glass" style="padding:8px 16px;border-radius:999px;color:var(--accent);font-weight:800;font-size:12px;letter-spacing:.6px;text-transform:uppercase">
+    {{ "live · mainnet" if mode == "live" else "paper" }}
+  </div>
+</header>
+
+<main class="max-w-[1500px] mx-auto px-8 lg:px-14 pt-2 pb-32 space-y-24">
+
+  <!-- Equity hero -->
+  <section>
+    <div class="glass strong" style="padding:34px 38px">
+      <div class="k">Your money right now</div>
+      <div class="num up" style="font-size:clamp(54px,7vw,92px);font-weight:800;letter-spacing:-1px;color:#eaf5ff;line-height:1">${{ '%.2f'|format(account.equity_usd) }}</div>
+      <div style="color:#7d96b8;margin-top:8px;font-size:15px">started ${{ '%.0f'|format(start_equity) }}
+        {%- if account.day_pnl_usd is defined %} · today
+        <span class="{{ 'up' if account.day_pnl_usd >= 0 else 'down' }}">{{ '+' if account.day_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(account.day_pnl_usd|abs) }}</span>{% endif %}</div>
+    </div>
+  </section>
+
+  <!-- § 01 THE BOOK -->
+  <section>
+    <header class="section-head">
+      <div class="section-marker">§ 01 / The Book</div>
+      <h2 class="section-title">Your trades.</h2>
+      <span class="section-sub">Big numbers first — what you stand to win, the most you can lose, and where each bet sits. Tap a card for the AI's reasoning.</span>
+    </header>
+    {% if open_stories %}
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-7">
+      <div class="glass kpi"><div class="k">P&amp;L now</div>
+        {% if book_kpi.pnl_known %}<div class="v num {{ 'up' if book_kpi.pnl_now >= 0 else 'down' }}">{{ '+' if book_kpi.pnl_now >= 0 else '-' }}${{ '%.2f'|format(book_kpi.pnl_now|abs) }}</div>{% else %}<div class="v num">—</div>{% endif %}</div>
+      <div class="glass kpi"><div class="k">If all stops fire</div><div class="v num down">${{ '%.2f'|format(book_kpi.at_risk) }}</div></div>
+      <div class="glass kpi"><div class="k">If all targets hit</div><div class="v num up">+${{ '%.2f'|format(book_kpi.potential) }}</div></div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {% for s in open_stories %}
+      <div class="glass strong" style="padding:22px 24px">
+        <div class="flex items-center gap-3 mb-3">
+          <span class="num" style="font-size:24px;font-weight:800">{{ s.symbol }}</span>
+          <span class="dir {{ 'l' if s.direction=='long' else 's' }}">{{ 'BETTING UP' if s.direction=='long' else 'BETTING DOWN' }}</span>
+          <div class="ml-auto text-right">
+            {% if s.current_pnl_usd is not none %}<div class="num {{ 'up' if s.current_pnl_usd>=0 else 'down' }}" style="font-size:26px;font-weight:800">{{ '+' if s.current_pnl_usd>=0 else '-' }}${{ '%.2f'|format(s.current_pnl_usd|abs) }}</div><div class="k">P&amp;L now</div>{% else %}<div class="num" style="font-size:22px">—</div><div class="k">no live price</div>{% endif %}
+          </div>
+        </div>
+        {% if s.progress_to_tp is not none %}
+        <div class="gauge my-4"><div class="track"><div class="mark" style="left:{{ '%.1f'|format(s.progress_to_tp*100) }}%"></div></div>
+          <div class="ends"><span class="down">stop {{ s.stop_price|price }}</span><span class="up">{{ s.tp_price|price }} target</span></div></div>
+        {% endif %}
+        <div class="grid grid-cols-3 gap-3 mt-3">
+          <div class="stat"><div class="k">If it wins</div><div class="v num up">+${{ '%.2f'|format(s.win_usd) }}</div></div>
+          <div class="stat"><div class="k">Max loss</div><div class="v num down">${{ '%.2f'|format(s.max_loss_usd) }}</div></div>
+          <div class="stat"><div class="k">Confidence</div><div class="v num">{{ '%.0f'|format(s.confidence*100) if s.confidence is not none else '—' }}%</div></div>
+        </div>
+        <details class="more"><summary>Why we took this</summary><div class="body">{{ s.beat_why }}</div></details>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="glass" style="padding:40px;text-align:center;color:#b9cfe5">No open trades right now. When the AI takes one, it appears here with the numbers up front and the story a tap away.</div>
+    {% endif %}
+  </section>
+
+  <!-- § 02 SAFETY NET -->
+  <section>
+    <header class="section-head">
+      <div class="section-marker">§ 02 / Safety Net</div>
+      <h2 class="section-title">The rules that protect you.</h2>
+      <span class="section-sub">Green means plenty of room; red means close to a limit. These never turn off.</span>
+    </header>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {% for r in safety_rails %}
+      <div class="glass" style="padding:20px 22px">
+        <div class="flex items-center gap-3">
+          <span class="num" style="font-size:16px;font-weight:700">{{ r.label }}</span>
+          {% if r.kind == 'gauge' %}<span class="ml-auto num {{ 'down' if r.tone=='danger' else '' }}" style="font-weight:800">{{ r.current_label }}</span>{% else %}<span class="badge-on ml-auto">{{ r.current_label }}</span>{% endif %}
+        </div>
+        {% if r.kind == 'gauge' %}
+        <div class="gauge risk my-3"><div class="track"><div class="mark" style="left:{{ '%.1f'|format(r.fill*100) }}%"></div></div>
+          <div class="ends"><span>safe</span><span>{{ r.limit_label }}</span></div></div>
+        {% endif %}
+        <div class="mini" style="margin-top:8px">{{ r.protects }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- § 03 THE BRAIN -->
+  <section>
+    <header class="section-head">
+      <div class="section-marker">§ 03 / The Brain</div>
+      <h2 class="section-title">How the AI thinks.</h2>
+      <span class="section-sub">"Skipped" is normal — a safety rule said no, not that anything broke.</span>
+    </header>
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-5 mb-7">
+      <div class="glass kpi"><div class="k">Proposals today</div><div class="v num">{{ brain.proposals_today }}</div></div>
+      <div class="glass kpi"><div class="k">Taken</div><div class="v num up">{{ brain.taken_today }}</div></div>
+      <div class="glass kpi"><div class="k">Skipped</div><div class="v num">{{ brain.skipped_today }}</div></div>
+      <div class="glass kpi"><div class="k">AI cost today</div><div class="v num">${{ '%.2f'|format(brain.llm_cost_today) }}</div></div>
+      <div class="glass kpi"><div class="k">Daily budget</div><div class="v num">${{ '%.2f'|format(brain.llm_budget) }}</div></div>
+    </div>
+    {% if brain.decisions %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {% for d in brain.decisions %}
+      <div class="glass" style="padding:16px 20px">
+        <div class="flex items-center gap-3">
+          <span class="num" style="font-size:16px;font-weight:700">{{ d.symbol }}</span>
+          {% if d.tone=='pos' %}<span class="badge-on ml-auto">{{ d.headline }}</span>{% else %}<span class="badge-off ml-auto">{{ d.headline }}</span>{% endif %}
+        </div>
+        <div class="mini" style="margin-top:7px">{{ d.reason }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5">No decisions logged yet. Each setup the AI weighs will appear here — taken or skipped, with the reason in plain words.</div>
+    {% endif %}
+  </section>
+
+  <!-- § 04 THE PLAYBOOK -->
+  <section>
+    <header class="section-head">
+      <div class="section-marker">§ 04 / The Playbook</div>
+      <h2 class="section-title">What we're doing.</h2>
+      <span class="section-sub">The edge we bet on, the strategies running, and how each bet is sized.</span>
+    </header>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div class="glass strong" style="padding:24px 26px">
+        <div class="k mb-2">Philosophy</div>
+        <div style="font-size:16px;line-height:1.65;color:#eaf5ff">We hunt a small number of high-conviction, <b>asymmetric</b> bets — where the upside dwarfs the downside — and size each by how confident the AI is. Losses are kept small; a few winners carry the book. Capital follows whatever proves it has an edge.</div>
+        <div class="k mt-6 mb-2">How it sizes each bet</div>
+        {% for tier in ladder %}
+        <div class="ladder-row"><span style="color:#b9cfe5">Confidence {{ tier.band }}</span><span class="num" style="font-weight:800;font-size:16px">{{ tier.pct_label }}</span></div>
+        {% endfor %}
+        <div class="mini" style="margin-top:10px;color:#7d96b8">More confident → bigger bet. Below 60%, the AI passes entirely.</div>
+      </div>
+      <div class="space-y-5">
+        {% for st in strategies_cc %}
+        <div class="glass" style="padding:18px 22px">
+          <div class="flex items-center gap-3"><span class="num" style="font-size:16px;font-weight:700">{{ st.name }}</span>
+            {% if st.on %}<span class="badge-on ml-auto">ON</span>{% else %}<span class="badge-off ml-auto">OFF</span>{% endif %}</div>
+          <div class="mini" style="margin-top:7px">{{ st.detail }}</div>
+        </div>
+        {% endfor %}
+        <div class="grid grid-cols-2 gap-5">
+          <div class="glass kpi"><div class="k">AI cost today</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(account.llm_today_usd) }}</div></div>
+          <div class="glass kpi"><div class="k">Daily budget</div><div class="v num" style="font-size:24px">${{ '%.2f'|format(llm_budget) }}</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- § 05 LEARN -->
+  <section>
+    <header class="section-head">
+      <div class="section-marker">§ 05 / Learn</div>
+      <h2 class="section-title">Your journal.</h2>
+      <span class="section-sub">Every closed trade as a short story with its lesson. The more it trades, the more you learn.</span>
+    </header>
+    {% if closed_stories %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {% for s in closed_stories %}
+      <div class="glass" style="padding:20px 24px">
+        <div class="flex items-center gap-3 mb-2">
+          <span class="num" style="font-size:18px;font-weight:800">{{ s.symbol }}</span>
+          <span class="dir {{ 'l' if s.direction=='long' else 's' }}">{{ 'UP-BET' if s.direction=='long' else 'DOWN-BET' }}</span>
+          <div class="ml-auto num {{ 'up' if (s.current_pnl_usd or 0) >= 0 else 'down' }}" style="font-size:20px;font-weight:800">{{ '+' if (s.current_pnl_usd or 0) >= 0 else '-' }}${{ '%.2f'|format((s.current_pnl_usd or 0)|abs) }}</div>
+        </div>
+        <div style="color:var(--accent-2);font-weight:600;font-size:13px">{{ s.beat_takeaway }}</div>
+        <details class="more"><summary>The full story</summary><div class="body">{{ s.beat_why }}<div style="margin-top:8px">{{ s.beat_outcome }}</div></div></details>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="glass" style="padding:40px;text-align:center;color:#b9cfe5">No trades have closed yet, so your journal is empty. The moment a trade finishes — hits its target or its stop — it lands here as a short story with the lesson it taught.</div>
+    {% endif %}
+  </section>
+
+</main>
+
+<script>
+  // Lightweight starfield (the v2 space feel; no WebGL/charts here).
+  (function(){
+    var sf = document.getElementById('starfield');
+    if (!sf || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var n = 110, html = '';
+    for (var i=0;i<n;i++){
+      var lg = Math.random() < 0.18 ? ' lg' : '';
+      var x = (Math.random()*100).toFixed(2), y = (Math.random()*100).toFixed(2);
+      var tw = (3 + Math.random()*5).toFixed(1);
+      html += '<div class="star'+lg+'" style="left:'+x+'%;top:'+y+'%;--tw:'+tw+'s"></div>';
+    }
+    sf.innerHTML = html;
+  })();
+</script>
+</body>
+</html>

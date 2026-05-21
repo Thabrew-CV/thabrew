@@ -62,7 +62,7 @@ async def empty_factory() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
 
 def test_book_renders_position_as_story(seeded_factory):
     client = TestClient(create_app(seeded_factory))
-    r = client.get("/cc/book?mode=live")
+    r = client.get("/cc/book?mode=live&view=mobile")
     assert r.status_code == 200
     body = r.text
     # The 5-tab shell.
@@ -85,14 +85,14 @@ def test_book_renders_position_as_story(seeded_factory):
 
 def test_book_empty_state(empty_factory):
     client = TestClient(create_app(empty_factory))
-    r = client.get("/cc/book?mode=live")
+    r = client.get("/cc/book?mode=live&view=mobile")
     assert r.status_code == 200
     assert "No open trades right now" in r.text
 
 
 def test_safety_tab_renders_rails(seeded_factory):
     client = TestClient(create_app(seeded_factory))
-    r = client.get("/cc/safety?mode=live")
+    r = client.get("/cc/safety?mode=live&view=mobile")
     assert r.status_code == 200
     body = r.text
     for marker in ("Drawdown", "Open trades",
@@ -103,7 +103,7 @@ def test_safety_tab_renders_rails(seeded_factory):
 
 def test_brain_tab_renders(empty_factory):
     client = TestClient(create_app(empty_factory))
-    r = client.get("/cc/brain")
+    r = client.get("/cc/brain?view=mobile")
     assert r.status_code == 200
     body = r.text
     assert "Proposals today" in body
@@ -113,7 +113,7 @@ def test_brain_tab_renders(empty_factory):
 
 def test_playbook_tab_renders(empty_factory):
     client = TestClient(create_app(empty_factory))
-    r = client.get("/cc/playbook")
+    r = client.get("/cc/playbook?view=mobile")
     assert r.status_code == 200
     body = r.text
     assert "Strategies running" in body
@@ -124,7 +124,7 @@ def test_playbook_tab_renders(empty_factory):
 
 def test_learn_tab_empty_state(empty_factory):
     client = TestClient(create_app(empty_factory))
-    r = client.get("/cc/learn")
+    r = client.get("/cc/learn?view=mobile")
     assert r.status_code == 200
     assert "trading journal" in r.text
     assert "No trades have closed yet" in r.text
@@ -132,13 +132,45 @@ def test_learn_tab_empty_state(empty_factory):
 
 def test_unknown_tab_falls_back_to_book(empty_factory):
     client = TestClient(create_app(empty_factory))
-    r = client.get("/cc/garbage")
+    r = client.get("/cc/garbage?view=mobile")
     assert r.status_code == 200
     assert "No open trades right now" in r.text  # book empty state
 
 
 def test_bare_cc_defaults_to_book(empty_factory):
     client = TestClient(create_app(empty_factory))
-    r = client.get("/cc")
+    r = client.get("/cc?view=mobile")
     assert r.status_code == 200
     assert 'href="/cc/book"' in r.text
+
+
+def test_desktop_renders_all_pillars(seeded_factory):
+    """Desktop view (v2-styled single page) shows all 5 pillars at once,
+    not the bottom-tab app. v2.html is untouched."""
+    client = TestClient(create_app(seeded_factory))
+    r = client.get("/cc?mode=live&view=desktop")
+    assert r.status_code == 200
+    body = r.text
+    # The five §-section headers (v2's signature marker style).
+    for marker in ("§ 01 / The Book", "§ 02 / Safety Net",
+                   "§ 03 / The Brain", "§ 04 / The Playbook",
+                   "§ 05 / Learn"):
+        assert marker in body, f"missing desktop section: {marker!r}"
+    # The seeded position renders as a story card.
+    assert "SOL" in body
+    assert "BETTING UP" in body
+    # v2 look-and-feel markers: Space Grotesk + the starfield + cyan token.
+    assert "Space+Grotesk" in body
+    assert 'id="starfield"' in body
+
+
+def test_desktop_is_default_for_non_mobile_ua(seeded_factory):
+    """A desktop user-agent (no ?view) gets the desktop page; a phone UA
+    gets the tab app."""
+    client = TestClient(create_app(seeded_factory))
+    desktop_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+    r = client.get("/cc?mode=live", headers={"user-agent": desktop_ua})
+    assert "§ 01 / The Book" in r.text          # desktop single-page
+    iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"
+    r2 = client.get("/cc?mode=live", headers={"user-agent": iphone})
+    assert 'href="/cc/book"' in r2.text          # mobile tab nav
