@@ -7,10 +7,13 @@
 > canonical specs live in `docs/0X-*.md`; the phase ledger lives in
 > `docs/07-build-phases.md`; project rules live in `CLAUDE.md`.
 >
-> Last synced: 2026-05-21 (**LIVE TRADING — maiden real-money trades
-> executed on Hyperliquid mainnet**; full LLM stack auto-executing on
-> the VPS 24/7; floor raised to 0.70; collectors LIVE; dashboard /v2 +
-> mobile app shipped).
+> Last synced: 2026-05-21 (**LIVE TRADING on Hyperliquid mainnet**, full
+> LLM stack auto-executing 24/7 on the VPS; auto-execute floor 0.60;
+> control center `/cc` rebuilt (5 tabs + venue toggle + equity chart +
+> calibration scoreboard); cost-optimised — relevance filter on,
+> `ANTHROPIC_DAILY_BUDGET_USD=5`, `SCANNER_INTERVAL_SECONDS=90`, Opus
+> prompt-improver off; sizing ladder raised to 8/20/25/30 + confidence
+> prompt de-anchored).
 
 ---
 
@@ -30,15 +33,25 @@ exchange-native stops attached at entry, isolated margin, and
   the DigitalOcean VPS (`165.22.68.198`). A sister `thabrew-dashboard.service`
   serves the read-only dashboard bound to the Tailscale IP only
   (`100.88.5.57:8080`) — phone-accessible, never public.
-- **Strategies active:** Strategy 2 LLM event router (10 RSS feeds, 30s
-  cadence, multi-angle Sonnet → Opus verifier) **and** the Phase-A
-  proactive market sweep (8 symbols hourly, single Sonnet each,
-  `max_proposals_per_tick=2` correlation cap).
+- **Strategies active:** Strategy 2 LLM event router (10 RSS feeds, **90s
+  cadence**, multi-angle Sonnet → Opus verifier, **relevance pre-filter
+  ON** — only news naming a `market_sweep_symbols` coin reaches the LLM)
+  **and** the Phase-A proactive market sweep (8 symbols hourly, single
+  Sonnet each, `max_proposals_per_tick=2` correlation cap).
 - **Auto-execute floor: 0.60** (operator directive 2026-05-21 — FULLY
   automatic from the 0.60 confidence minimum upward; no manual Telegram
   approval step. Every proposal at/above 0.60 that clears the risk rails
-  auto-executes). `ANTHROPIC_DAILY_BUDGET_USD=10.0`,
-  `LLM_VERIFICATION_THRESHOLD=0.65`, `HYPERLIQUID_TESTNET=false`.
+  auto-executes). **Cost controls (2026-05):** `ANTHROPIC_DAILY_BUDGET_USD=5.0`
+  (halt at 2× = $10), `SCANNER_INTERVAL_SECONDS=90`,
+  `LLM_DAILY_PROMPT_IMPROVER_ENABLED=false`, `HYPERLIQUID_TESTNET=false`.
+- **Sizing ladder (operator 2026-05): 8 / 20 / 25 / 30%** of equity at
+  risk by confidence tier (was 5/10/15/25). Confidence prompt
+  de-anchored to span the full range. Hard caps unchanged (40% margin,
+  20x lev, 5 concurrent, −25% daily / −60% drawdown).
+- **Control center `/cc`** rebuilt: 5 tabs (Overview / Trades /
+  Guardrails / Usage / Playbook), HL⟷PM venue toggle, interactive equity
+  chart, leads→trade cost funnel, calibration scoreboard, rejection
+  reasons. Desktop in v2's look (v2.html untouched); mobile bottom-tab app.
   Note: 0.60 is the auto-execute floor, NOT a guarantee of execution —
   the risk rails (directional-exposure 8× equity, ≥$10M liquidity, max
   5 concurrent, no-averaging) still filter qualifying proposals; a

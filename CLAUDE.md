@@ -170,30 +170,28 @@ If a future change appears to require relaxing one of these, stop and ask the op
 
 ## Status
 
-**Foundation accepted · VPS collectors LIVE · dashboard /v2 visual pass done · ready for live LLM dry-run (2026-05).**
+**🟢 LIVE on Hyperliquid mainnet (real ~$68 tranche) · full LLM stack auto-executing 24/7 on the VPS · control center rebuilt · cost-optimised (2026-05).**
 
 > Read `docs/00-foundation.md` (charter) and `docs/STATE.md` (live state) first — they are authoritative; this section is a summary.
 
-Completed and accepted:
+Live & accepted:
 
-- **Phases 1, 3 (Hyperliquid PASS / Bybit DEFERRED), 4, 5a, 7 steps 1–6b** — done. **Phase 2** closed as a documented negative result (Strategy 1 KILLED, `docs/02-strategies.md`). **Phase 7.6 a–d** done & ack'd.
-- **Phase 7.6e dashboard /v2** — operator-driven visual rebuild, iter 4 through 14.2, all browser-verified. Two-theme accent system (paper #00ffff / live #ff8a00) wired through every surface via `--accent` tokens. Hero centered on first load via 100vh overlapping the glass header. WebGL globe with scroll-driven rotation. Retractable status dock (collapsed by default, persisted to localStorage). Scroll-velocity warp-lines. Lenis smooth scroll. Translucent glass-pane cards on a continuous space backdrop (140 stars across 3 parallax depths + slow nebula + sparse shooting stars). Themed scroll-to-top capsule. Equity chart uses literal hex / rgba colors (lightweight-charts is canvas-based and cannot parse CSS vars). All v2 test markers passing.
-- **Foundation charter (`docs/00-foundation.md`) ACCEPTED.** Capital-follows-proven-edge doctrine, falsification bar + paper-tournament/bandit, upgraded risk philosophy, autonomy↔approval reconciliation, $100-tranche vs $500–1000-aspirational. **No risk rail or hard floor changed.**
-- **Research Track A** structural-arb harness built **and live-validated** end-to-end vs Polymarket (first slice `opportunities=0` — confirms the skeptical prior). **Track B** trade ingester built (acquisition only; pre-registration discipline). `docs/08` stale caps reconciled to canonical `docs/03`.
-- **VPS collectors DEPLOYED and LIVE** on a DigitalOcean droplet (Hetzner pivot — fraud/ID review). Hardened: unprivileged no-sudo service user, root SSH key-only, password auth disabled, UFW SSH-in + outbound, 2 GB swap. Two systemd units: `thabrew-track-a.service` (continuous, restart=always — the uninterrupted §6 window) + `thabrew-track-b.timer` (daily). JSONL outputs land in `~/thabrew/data/research/polymarket/` (VPS-local, git-ignored). No secrets on the box. See `docs/STATE.md` for the exact IP/auth flow.
+- **LIVE real-money trading** on Hyperliquid mainnet. The full inference → risk → execution → reconciliation loop runs as `thabrew-live.service` (Restart=always) on the DigitalOcean VPS (`165.22.68.198`), independent of the operator's PC. Open positions carry exchange-native stop **and** take-profit orders attached at entry (closing is venue-side and survives any bot/API outage). Auto-execute floor **0.60** (fully automatic from 0.60 up; risk rails still filter).
+- **Phases 1, 3 (HL PASS / Bybit DEFERRED), 4, 5a, 7 steps 1–6b** — done. **Phase 2** closed as a negative result (Strategy 1 KILLED). **Phase 7.5 Polymarket** code layer built (client, risk Part-B, arb scanner, executor) — **dormant until the operator funds the wallet + populates `POLYMARKET_*` creds.**
+- **Control Center (`/cc`)** — operator-driven rebuild, browser-verified. Five plain-English tabs: **Overview** (money hero + glance KPIs + interactive equity chart), **Trades** (open positions + closed journal), **Guardrails** (risk rails), **Usage** (AI activity + leads→trade funnel + cost breakdown + rejection reasons), **Playbook** (strategy + sizing ladder + "is the AI's confidence honest?" calibration scoreboard). Desktop wears v2's look (v2.html untouched); mobile is a bottom-tab app. A **Hyperliquid ⟷ Polymarket venue toggle** re-skins every tab. Equity chart = TradingView lightweight-charts (range filters, crosshair, trade markers, $X-start baseline, full-screen).
+- **Cost controls (2026-05).** Relevance pre-filter ON (only news naming a traded coin reaches the LLM); `ANTHROPIC_DAILY_BUDGET_USD=5.0`; `SCANNER_INTERVAL_SECONDS=90`; daily Opus prompt-improver off. Hardened the live 24h-volume read (retries; a failed read can no longer masquerade as $0 liquidity and falsely reject liquid majors).
+- **Sizing ladder raised (operator 2026-05): 8 / 20 / 25 / 30%** (was 5/10/15/25). Confidence prompt **de-anchored** so calls span the full range with conviction instead of clustering at the 0.60 floor. Hard caps (40% margin/position, 20x leverage, 5 concurrent, −25% daily / −60% drawdown halts) unchanged and still bind first.
+- **Foundation charter** ACCEPTED (capital-follows-proven-edge, falsification bar, $100-exam-not-engine). **Research Tracks A/B** harnesses built + Track A live-validated. **VPS** hardened (no-sudo service user, key-only SSH, UFW, swap).
 
-In flight:
+In flight / next:
 
-- **Live LLM dry-run.** Plumbing built end-to-end. Needs `ANTHROPIC_API_KEY` + `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` populated in `.env`, plus `ANTHROPIC_DAILY_BUDGET_USD=0.25` (operator-preferred hard cap, well below the foundation's $5 default). Trades only `paper` (`TRADING_MODE=paper`, `HYPERLIQUID_TESTNET=true`) — zero real-money risk. Awaiting the operator to flip `python -m thabrew.main --mode paper`.
-
-Queued (in order):
-
-- Phase 7 step 7 (remaining data feeds beyond news/social) → Phase 7.5 Polymarket integration → Phase 8 venture paper validation (trade-count gate, not calendar) → Phase 9 tiny-live unlock once paper tournament clears.
-- Track A/B analysis harnesses (pure compute on collected JSONL) → §3a paper tournament feed into Phase 8.
+- **Haiku triage gate** — a cheap pre-screen before the expensive multi-angle analysis. Deferred for a supervised build (needs surgery on the budget-gated LLM client); not required for the cost target, which the changes above already meet.
+- **Confidence calibration validation** — watch the Playbook scoreboard as trades close: do 0.6-confidence bets actually win ~60%? This earns (or vetoes) the bigger sizing tiers.
+- **Polymarket activation** — operator funds wallet + sets creds → arb scanner + asymmetric bets switch on.
 
 Test / lint baseline:
 
-- `pytest -q` → **649 passing**, 0 failing.
-- `ruff check .` → clean.
+- `pytest -q` → **853 passing**, 0 failing.
+- `ruff check src tests` → clean.
 
 See `docs/STATE.md` for the full resume path and `docs/07-build-phases.md` for per-phase detail.

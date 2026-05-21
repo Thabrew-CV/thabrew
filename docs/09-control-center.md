@@ -1,7 +1,19 @@
 # 09 — Control Center (Operator Learning Instrument)
 
-> **Status:** DESIGN SPEC v0.1 — agreed in brainstorm 2026-05-21, pending
-> operator final sign-off before implementation. No code until locked.
+> **Status:** SHIPPED & LIVE (2026-05). This file remains the *charter*
+> (why it exists, who it's for); the implementation has since evolved past
+> the original tab names below.
+>
+> **Current shipped structure (`/cc`, 2026-05):** five plain-English tabs —
+> **Overview** (money hero + glance KPIs + interactive equity chart),
+> **Trades** (open positions + closed journal), **Guardrails** (risk
+> rails), **Usage** (AI activity + leads→trade cost funnel + spend
+> breakdown + rejection reasons), **Playbook** (strategy + sizing ladder +
+> "is the AI's confidence honest?" calibration scoreboard). A
+> **Hyperliquid ⟷ Polymarket venue toggle** re-skins every tab. Desktop
+> wears v2's look (`v2.html` untouched); mobile is a bottom-tab app.
+> Templates: `control_center_desktop.html` / `control_center.html`; data
+> in `dashboard/cc_queries.py`; route `/cc/{tab}` in `dashboard/app.py`.
 >
 > This document is **above** the dashboard's technical docs in intent: it
 > defines *why* the control center exists and *who* it is for, which
