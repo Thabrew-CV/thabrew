@@ -1,0 +1,254 @@
+"""X (Twitter) catalyst feed for the LLM router (POLYMARKET-STRATEGY §3).
+
+Prediction markets price real-world events that **break on X first** — a
+politician's post, an exchange announcement, a breaking headline — and the
+Polymarket crowd is often slower to re-price than crypto traders. So X is a
+lean *catalyst* source feeding the router we already run, exactly like the RSS
+feeds (avenues A/B/H), measured on the leads→proposal funnel.
+
+This module is the feed; it is **fetcher-agnostic**. All live-API contact is
+isolated behind the `XSearchFetcher` adapter (mirrors the `_ClobLike` pattern
+on Polymarket), so:
+
+  * the feed logic — query building, dedup, age-filter, FeedItem mapping — is
+    fully unit-testable with a fake fetcher and **zero network**;
+  * the live adapter (X API v2 vs Grok/xAI) is a one-class wire-up that lands
+    **after the §8 live-API verification pass** (pricing/endpoints were on the
+    [VERIFY] list when this was written);
+  * with no X/Grok credential set the feed is simply never constructed
+    (`build_x_catalyst_feed` returns None) — dormant, the live HL+RSS stack
+    unaffected, no spend.
+
+`FeedClient` contract (data/feeds/base.py): construct lazily, never raise from
+`poll()` on transient errors (log + return []), hard config errors raise once.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import deque
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Protocol, runtime_checkable
+
+from pydantic import BaseModel
+
+from thabrew.llm.schemas import FeedItem
+
+_log = logging.getLogger(__name__)
+
+_DEFAULT_MAX_AGE = timedelta(minutes=60)
+_DEDUP_WINDOW_SIZE = 500
+_DEFAULT_MAX_RESULTS = 50
+
+
+class XPost(BaseModel):
+    """One post returned by an `XSearchFetcher`. Plain types only — no
+    SDK/API classes leak past the adapter boundary."""
+
+    id: str
+    text: str
+    created_at: datetime
+    author: str | None = None
+    url: str | None = None
+
+
+@runtime_checkable
+class XSearchFetcher(Protocol):
+    """The narrow surface the feed needs from whatever backs X access (the
+    X API v2 recent-search endpoint, or Grok's real-time X tool). The real
+    adapter converts these to API calls; tests implement it directly."""
+
+    async def search(
+        self, query: str, *, since: datetime, max_results: int
+    ) -> list[XPost]:
+        """Return recent posts matching ``query`` newer than ``since``."""
+        ...
+
+    async def aclose(self) -> None:
+        """Close any underlying HTTP session. Idempotent."""
+        ...
+
+
+def build_x_query(
+    watchlist: list[str] | None, keywords: list[str] | None
+) -> str:
+    """Compose a recent-search query from a handle watchlist + keywords.
+
+    ``(from:alice OR from:bob) (cpi OR "rate cut")`` — handles are an
+    author filter, keywords a topic filter; either group may be empty.
+    Pure + deterministic. Returns "" when both are empty (caller skips).
+    """
+    handles = [h.lstrip("@").strip() for h in (watchlist or []) if h.strip()]
+    terms = [k.strip() for k in (keywords or []) if k.strip()]
+    parts: list[str] = []
+    if handles:
+        parts.append("(" + " OR ".join(f"from:{h}" for h in handles) + ")")
+    if terms:
+        quoted = [f'"{t}"' if " " in t else t for t in terms]
+        parts.append("(" + " OR ".join(quoted) + ")")
+    return " ".join(parts)
+
+
+class XCatalystFeed:
+    """Async-pollable X catalyst source. Emits ``type="social"`` FeedItems
+    for new posts from a curated watchlist + keyword set."""
+
+    source = "x"
+
+    def __init__(
+        self,
+        *,
+        fetcher: XSearchFetcher,
+        watchlist: list[str] | None = None,
+        keywords: list[str] | None = None,
+        max_age: timedelta = _DEFAULT_MAX_AGE,
+        max_results: int = _DEFAULT_MAX_RESULTS,
+        time_provider: Callable[[], datetime] | None = None,
+    ) -> None:
+        if fetcher is None:  # credential-gated upstream; defensive here
+            raise ValueError("XCatalystFeed requires a fetcher")
+        if not (watchlist or keywords):
+            raise ValueError(
+                "XCatalystFeed needs a watchlist and/or keywords to search"
+            )
+        self._fetcher = fetcher
+        self._watchlist = watchlist or []
+        self._keywords = keywords or []
+        self._max_age = max_age
+        self._max_results = max_results
+        self._now = time_provider or (lambda: datetime.now(UTC))
+        self._seen: deque[str] = deque(maxlen=_DEDUP_WINDOW_SIZE)
+        self._seen_set: set[str] = set()
+
+    async def poll(self) -> list[FeedItem]:
+        """Fetch recent posts, emit FeedItems for new ones. Transient errors
+        return [] (logged, never raised)."""
+        query = build_x_query(self._watchlist, self._keywords)
+        if not query:  # pragma: no cover - guarded at construction
+            return []
+        now = self._now()
+        cutoff = now - self._max_age
+        try:
+            posts = await self._fetcher.search(
+                query, since=cutoff, max_results=self._max_results,
+            )
+        except Exception as exc:
+            _log.warning("x_fetch_failed query=%r err=%s", query, exc)
+            return []
+
+        out: list[FeedItem] = []
+        for post in posts:
+            item = self._post_to_item(post, now=now, cutoff=cutoff)
+            if item is None:
+                continue
+            out.append(item)
+            self._remember(post.id)
+        return out
+
+    def _post_to_item(
+        self, post: XPost, *, now: datetime, cutoff: datetime,
+    ) -> FeedItem | None:
+        if not post.id or not (post.text or "").strip():
+            return None
+        if f"x::{post.id}" in self._seen_set:
+            return None
+        ts = post.created_at
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        if ts < cutoff:
+            return None
+        author = (post.author or "").lstrip("@").strip()
+        content = f"@{author}: {post.text.strip()}" if author else post.text.strip()
+        return FeedItem(
+            id=post.id,
+            type="social",
+            timestamp=ts,
+            symbols=[],
+            content=content,
+            source=self.source,
+            url=post.url,
+        )
+
+    def _remember(self, post_id: str) -> None:
+        key = f"x::{post_id}"
+        if len(self._seen) == _DEDUP_WINDOW_SIZE:
+            self._seen_set.discard(self._seen[0])
+        self._seen.append(key)
+        self._seen_set.add(key)
+
+    async def aclose(self) -> None:
+        await self._fetcher.aclose()
+
+
+def _build_live_fetcher(settings: object) -> XSearchFetcher | None:
+    """Construct the live X/Grok-backed fetcher from settings, or None.
+
+    Deliberately returns None until the §8 verification pass confirms the
+    live X API v2 / Grok endpoint + pricing — at which point this is the
+    single place the adapter gets wired. Building it blind against an
+    unverified API is exactly what the strategy doc says not to do.
+    """
+    # TODO(POLYMARKET-STRATEGY §8): wire Grok (xAI) real-time X access OR the
+    # X API v2 recent-search endpoint behind XSearchFetcher once verified.
+    return None
+
+
+def build_x_catalyst_feed(
+    settings: object,
+    *,
+    time_provider: Callable[[], datetime] | None = None,
+) -> XCatalystFeed | None:
+    """Construct the X feed from settings, or None when it must stay dormant.
+
+    Returns None when the feed is disabled, no credential is set, no
+    watchlist/keywords are configured, or — until the live fetcher adapter
+    lands — when no fetcher can be built. Honest dormancy: a key alone does
+    not activate it; the adapter is the final wire-up (§8). With X disabled
+    (the default) the live HL + RSS stack is completely unaffected.
+    """
+    if not getattr(settings, "x_feed_enabled", False):
+        return None
+    has_cred = bool(
+        getattr(settings, "grok_api_key", None)
+        or getattr(settings, "x_api_bearer_token", None)
+    )
+    if not has_cred:
+        _log.warning(
+            "x_feed_enabled but no GROK_API_KEY / X_API_BEARER_TOKEN — skipping"
+        )
+        return None
+    watchlist = [
+        h.strip() for h in (getattr(settings, "x_watchlist", "") or "").split(",")
+        if h.strip()
+    ]
+    keywords = [
+        k.strip() for k in (getattr(settings, "x_keywords", "") or "").split(",")
+        if k.strip()
+    ]
+    if not (watchlist or keywords):
+        _log.warning(
+            "x_feed_enabled but no X_WATCHLIST / X_KEYWORDS set — skipping"
+        )
+        return None
+    fetcher = _build_live_fetcher(settings)
+    if fetcher is None:
+        _log.warning(
+            "x_feed_enabled + creds present, but the live X/Grok fetcher is "
+            "not wired yet (verify API + pricing — POLYMARKET-STRATEGY §8). "
+            "Feed stays dormant."
+        )
+        return None
+    return XCatalystFeed(
+        fetcher=fetcher, watchlist=watchlist, keywords=keywords,
+        time_provider=time_provider,
+    )
+
+
+__all__ = [
+    "XCatalystFeed",
+    "XPost",
+    "XSearchFetcher",
+    "build_x_catalyst_feed",
+    "build_x_query",
+]

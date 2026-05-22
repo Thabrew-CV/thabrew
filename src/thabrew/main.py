@@ -1081,6 +1081,15 @@ class _RuntimeHandle:
         # All free, no API keys. Quintuples raw catalyst flow.
         from thabrew.data.feeds.news_rss import build_default_feeds
         feeds = [CoinDeskRSSFeed(), *build_default_feeds()]
+        # POLYMARKET-STRATEGY §3 — X catalyst feed (operator-greenlit, lean).
+        # Dormant until X_FEED_ENABLED + a Grok/X credential + the live
+        # fetcher adapter (post §8 verification); returns None otherwise so
+        # the HL + RSS stack is unaffected.
+        from thabrew.data.feeds.x_catalyst import build_x_catalyst_feed
+        x_feed = build_x_catalyst_feed(settings)
+        if x_feed is not None:
+            feeds.append(x_feed)
+            self._log.info("x_catalyst_feed_wired watchlist+keywords active")
 
         # Leads->proposals cost fix: turn on the (free, rules-based)
         # relevance pre-filter so only news that names a coin we actually

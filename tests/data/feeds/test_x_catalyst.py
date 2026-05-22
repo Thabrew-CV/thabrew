@@ -1,0 +1,164 @@
+"""Tests for the X catalyst feed (POLYMARKET-STRATEGY §3).
+
+Pure feed logic with a fake fetcher — zero network. Mirrors the RSS feed
+test discipline (dedup, age filter, transient-error tolerance).
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from thabrew.data.feeds.x_catalyst import (
+    XCatalystFeed,
+    XPost,
+    build_x_catalyst_feed,
+    build_x_query,
+)
+
+
+def _settings(**over) -> SimpleNamespace:
+    base = dict(
+        x_feed_enabled=True, grok_api_key="k", x_api_bearer_token=None,
+        x_watchlist="DeItaone", x_keywords="fed",
+    )
+    base.update(over)
+    return SimpleNamespace(**base)
+
+_NOW = datetime(2026, 5, 22, 12, 0, tzinfo=UTC)
+
+
+class FakeFetcher:
+    def __init__(self, posts: list[XPost] | None = None) -> None:
+        self.posts = posts or []
+        self.queries: list[str] = []
+        self.raise_exc: Exception | None = None
+        self.closed = False
+
+    async def search(self, query, *, since, max_results):
+        self.queries.append(query)
+        if self.raise_exc is not None:
+            raise self.raise_exc
+        return list(self.posts)
+
+    async def aclose(self):
+        self.closed = True
+
+
+def _post(**over) -> XPost:
+    base = dict(
+        id="t1", text="Powell hints at a June cut.",
+        created_at=_NOW - timedelta(minutes=5), author="DeItaone",
+        url="https://x.com/DeItaone/status/1",
+    )
+    base.update(over)
+    return XPost(**base)
+
+
+def _feed(fetcher, **kw) -> XCatalystFeed:
+    base = dict(
+        fetcher=fetcher, watchlist=["@DeItaone"], keywords=["fed", "rate cut"],
+        time_provider=lambda: _NOW,
+    )
+    base.update(kw)
+    return XCatalystFeed(**base)
+
+
+# ── query builder ─────────────────────────────────────────────────────────────
+
+
+class TestBuildQuery:
+    def test_handles_and_keywords(self):
+        q = build_x_query(["@alice", "bob"], ["cpi", "rate cut"])
+        assert q == '(from:alice OR from:bob) (cpi OR "rate cut")'
+
+    def test_handles_only(self):
+        assert build_x_query(["alice"], None) == "(from:alice)"
+
+    def test_keywords_only(self):
+        assert build_x_query([], ["btc"]) == "(btc)"
+
+    def test_empty_is_empty(self):
+        assert build_x_query([], []) == ""
+        assert build_x_query(None, None) == ""
+
+
+# ── feed behaviour ────────────────────────────────────────────────────────────
+
+
+class TestXCatalystFeed:
+    async def test_emits_social_feeditem(self):
+        f = FakeFetcher([_post()])
+        feed = _feed(f)
+        items = await feed.poll()
+        assert len(items) == 1
+        it = items[0]
+        assert it.type == "social"
+        assert it.source == "x"
+        assert it.content.startswith("@DeItaone: ")
+        assert it.url == "https://x.com/DeItaone/status/1"
+        assert f.queries and "from:DeItaone" in f.queries[0]
+
+    async def test_dedup_across_polls(self):
+        f = FakeFetcher([_post()])
+        feed = _feed(f)
+        assert len(await feed.poll()) == 1
+        assert await feed.poll() == []   # same id, second poll
+
+    async def test_age_filter_drops_stale(self):
+        old = _post(id="t-old", created_at=_NOW - timedelta(hours=3))
+        feed = _feed(FakeFetcher([old]))
+        assert await feed.poll() == []   # >60 min default max_age
+
+    async def test_naive_timestamp_treated_as_utc(self):
+        naive = _post(id="t-naive", created_at=datetime(2026, 5, 22, 11, 58))
+        items = await _feed(FakeFetcher([naive])).poll()
+        assert len(items) == 1
+
+    async def test_blank_text_skipped(self):
+        items = await _feed(FakeFetcher([_post(id="t-blank", text="   ")])).poll()
+        assert items == []
+
+    async def test_transient_error_returns_empty(self):
+        f = FakeFetcher([_post()])
+        f.raise_exc = RuntimeError("rate limited")
+        assert await _feed(f).poll() == []
+
+    async def test_no_author_uses_plain_text(self):
+        items = await _feed(FakeFetcher([_post(id="t-na", author=None)])).poll()
+        assert items[0].content == "Powell hints at a June cut."
+
+    async def test_aclose_closes_fetcher(self):
+        f = FakeFetcher()
+        await _feed(f).aclose()
+        assert f.closed is True
+
+
+class TestConstruction:
+    def test_requires_fetcher(self):
+        with pytest.raises(ValueError, match="fetcher"):
+            XCatalystFeed(fetcher=None, keywords=["x"])
+
+    def test_requires_watchlist_or_keywords(self):
+        with pytest.raises(ValueError, match="watchlist"):
+            XCatalystFeed(fetcher=FakeFetcher())
+
+
+class TestFactory:
+    def test_disabled_returns_none(self):
+        assert build_x_catalyst_feed(_settings(x_feed_enabled=False)) is None
+
+    def test_no_credential_returns_none(self):
+        s = _settings(grok_api_key=None, x_api_bearer_token=None)
+        assert build_x_catalyst_feed(s) is None
+
+    def test_no_terms_returns_none(self):
+        s = _settings(x_watchlist="", x_keywords="")
+        assert build_x_catalyst_feed(s) is None
+
+    def test_enabled_with_creds_still_dormant_until_adapter_wired(self):
+        # Honest dormancy: a key alone does not activate it (live fetcher is
+        # the post-§8-verification wire-up). Returns None for now.
+        assert build_x_catalyst_feed(_settings()) is None

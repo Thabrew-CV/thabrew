@@ -57,6 +57,19 @@ class Settings(BaseSettings):
     # this runs). 120s is plenty for a small, slow-moving event book.
     polymarket_reconcile_interval_seconds: float = 120.0
 
+    # ── X (Twitter) catalyst feed (POLYMARKET-STRATEGY §3) ──────────────────
+    # Lean catalyst source feeding the existing LLM router. Dormant until a
+    # credential is set AND a live fetcher adapter is wired (post §8 API
+    # verification). Either path works: Grok (xAI) real-time X access, or the
+    # X API v2 recent-search bearer token.
+    x_feed_enabled: bool = False
+    grok_api_key: SecretStr | None = None
+    x_api_bearer_token: SecretStr | None = None
+    # Comma-separated curated handle watchlist + keyword streams (NOT the
+    # firehose). e.g. "DeItaone,FirstSquawk" / "cpi,rate cut,etf".
+    x_watchlist: str = ""
+    x_keywords: str = ""
+
     # ── Polygon RPC ─────────────────────────────────────────────────────────
     polygon_rpc_url: str | None = None
     polygon_rpc_urls: str | None = None  # comma-separated fallbacks
