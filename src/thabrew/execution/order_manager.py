@@ -183,6 +183,67 @@ class OrderManager:
         )
         return trade
 
+    async def record_external_close(
+        self,
+        position_id: str,
+        *,
+        reason: str = "reconciler_external_close",
+    ) -> Trade | None:
+        """Journal a position that closed *venue-side* (a stop/TP trigger the
+        bot didn't place) — the calibration-integrity fix.
+
+        Unlike `force_close`, this sends NO order to the venue (the position
+        is already gone). It reconstructs the real exit from the venue's fill
+        history (`client.get_last_close`), writes a `Trade` row with the real
+        realized P&L, deletes the stale `Position`, and fires the
+        `on_trade_closed` callback (so the calibration scoreboard sees the
+        win/loss). Returns the `Trade`, or **None** if the position is gone
+        or the venue can't supply the close (caller then falls back to a
+        plain stale-row delete).
+        """
+        async with self._session_factory() as session:
+            pos = await session.get(Position, position_id)
+        if pos is None:
+            return None
+
+        get_last_close = getattr(self._client, "get_last_close", None)
+        if get_last_close is None:
+            return None
+        try:
+            close = await get_last_close(pos.symbol)
+        except Exception as exc:
+            _log.warning(
+                "record_external_close_fill_lookup_failed venue=%s symbol=%s "
+                "err=%s", self.venue, pos.symbol, exc,
+            )
+            return None
+        if close is None or close.exit_price <= 0:
+            return None
+
+        # Reuse the standard close-journaling path so the Trade row, the
+        # Position delete, and the calibration callback all happen exactly as
+        # they do for a manual /close — only the exit price comes from the
+        # venue's fill history instead of a close order we placed.
+        exit_result = OrderResult(
+            venue=pos.venue,  # type: ignore[arg-type]
+            symbol=pos.symbol,
+            side=pos.side,  # type: ignore[arg-type]
+            entry_order_id=f"external_close:{pos.symbol}",
+            filled_quantity=pos.quantity,
+            avg_fill_price=close.exit_price,
+            leverage=max(pos.leverage, 1.0),
+        )
+        trade = await self._record_trade_and_delete_position(
+            position=pos, exit_result=exit_result, reason=reason,
+        )
+        _log.info(
+            "order_manager_external_close venue=%s symbol=%s position_id=%s "
+            "trade_id=%s exit_px=%.6f pnl=%.4f reason=%s",
+            self.venue, pos.symbol, pos.id, trade.id, close.exit_price,
+            trade.realized_pnl, reason,
+        )
+        return trade
+
     # ── Internal helpers ───────────────────────────────────────────────────
 
     async def _get_position_for_signal(self, signal_id: str) -> Position | None:

@@ -312,6 +312,24 @@ class OrderResult(BaseModel):
     raw: dict[str, Any] = Field(default_factory=dict)  # venue-specific extras
 
 
+class ExternalClose(BaseModel):
+    """A position close that happened venue-side without the bot placing the
+    closing order — e.g. a stop or take-profit trigger firing on Hyperliquid.
+
+    Reconstructed from the venue's fill history so the reconciliation loop can
+    journal the real realized P&L (instead of silently deleting the stale
+    local row, which hid losses from the calibration scoreboard).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    symbol: str
+    exit_price: float = Field(gt=0)        # size-weighted avg of the close fills
+    quantity: float = Field(ge=0)          # total size closed
+    realized_pnl: float                    # venue-reported closed P&L (USD)
+    fees: float = 0.0
+
+
 class PolymarketOrderResult(BaseModel):
     """Result of a Polymarket CLOB order placement.
 

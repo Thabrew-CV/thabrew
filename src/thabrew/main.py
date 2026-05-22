@@ -442,6 +442,10 @@ class _RuntimeHandle:
             auto_close_stale=(dispatcher.paper is False),
             close_after_misses=2,
             alert=_reconcile_close_alert,
+            # Journal phantoms (positions closed venue-side by a stop/TP) with
+            # their real exit P&L instead of silently deleting them, so the
+            # calibration scoreboard sees every win/loss. Live only.
+            order_managers=(None if dispatcher.paper else order_managers),
         )
         watchers: list[PaperBracketWatcher] = []
         if dispatcher.paper:

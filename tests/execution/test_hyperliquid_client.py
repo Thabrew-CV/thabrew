@@ -82,6 +82,8 @@ class FakeInfo:
             ]
         }
 
+        self.user_fills_response: list[dict[str, Any]] = []
+
     def user_state(self, address, dex=""):
         return self.user_state_response
 
@@ -90,6 +92,9 @@ class FakeInfo:
 
     def meta(self, dex=""):
         return self.meta_response
+
+    def user_fills(self, address):
+        return self.user_fills_response
 
 
 def _ok_entry_resp(oid: int, sz: float, px: float) -> dict[str, Any]:
@@ -247,6 +252,46 @@ class TestPositions:
         assert out[0].symbol == "BTC" and out[0].side == "long" and out[0].quantity == 0.5
         assert out[1].symbol == "ETH" and out[1].side == "short" and out[1].quantity == 2.0
         assert all(isinstance(p, ExchangePosition) for p in out)
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# get_last_close — reconstruct a venue-side close from fill history
+# ────────────────────────────────────────────────────────────────────────────
+
+
+class TestGetLastClose:
+    async def test_reconstructs_latest_close_burst(self, client, fake_info):
+        # The real SUI shape: one close split into two fills at the same time,
+        # plus the older open fill that must be ignored.
+        fake_info.user_fills_response = [
+            {"coin": "SUI", "dir": "Close Long", "px": "1.0602", "sz": "5.9",
+             "closedPnl": "-0.3009", "fee": "0.0027", "time": 1779475557735},
+            {"coin": "SUI", "dir": "Close Long", "px": "1.0604", "sz": "18.0",
+             "closedPnl": "-0.9144", "fee": "0.0082", "time": 1779475557735},
+            {"coin": "SUI", "dir": "Open Long", "px": "1.1112", "sz": "23.9",
+             "closedPnl": "0.0", "fee": "0.0114", "time": 1779376578645},
+        ]
+        out = await client.get_last_close("SUI")
+        assert out is not None
+        assert out.symbol == "SUI"
+        assert out.quantity == pytest.approx(23.9)
+        # Size-weighted exit price across the two close fills.
+        assert out.exit_price == pytest.approx((5.9 * 1.0602 + 18.0 * 1.0604) / 23.9)
+        assert out.realized_pnl == pytest.approx(-1.2153)
+
+    async def test_returns_none_when_no_close_fill(self, client, fake_info):
+        fake_info.user_fills_response = [
+            {"coin": "SUI", "dir": "Open Long", "px": "1.1", "sz": "10",
+             "closedPnl": "0.0", "fee": "0.0", "time": 1},
+        ]
+        assert await client.get_last_close("SUI") is None
+
+    async def test_ignores_other_symbols(self, client, fake_info):
+        fake_info.user_fills_response = [
+            {"coin": "BTC", "dir": "Close Short", "px": "70000", "sz": "0.001",
+             "closedPnl": "5.0", "fee": "0.01", "time": 2},
+        ]
+        assert await client.get_last_close("SUI") is None
 
 
 # ────────────────────────────────────────────────────────────────────────────

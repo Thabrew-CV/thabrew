@@ -384,6 +384,12 @@ class PaperClient:
                 raw={"paper": True, "mid": mid, "realized": realized},
             )
 
+    async def get_last_close(self, symbol: str):
+        """Paper has no venue fill-history to reconstruct from — and paper
+        closes are already journaled by the PaperBracketWatcher, so the
+        reconciler never needs to back-fill one here. Returns None."""
+        return None
+
     # ── Streams (no-op for paper) ──────────────────────────────────────────
 
     async def stream_user_events(self) -> AsyncIterator[dict[str, Any]]:

@@ -23,6 +23,7 @@ from thabrew.execution.order_manager import OrderManager, make_client_order_id
 from thabrew.storage.models import Base, Position, Signal, Trade
 from thabrew.storage.schemas import (
     ApprovedOrder,
+    ExternalClose,
     OrderPlacementError,
     OrderResult,
     ProposedOrder,
@@ -59,6 +60,7 @@ class FakeExchangeClient:
         self.next_exc: OrderPlacementError | None = None
         self.next_close_result: OrderResult | None = None
         self.next_close_exc: Exception | None = None
+        self.next_external_close = None  # ExternalClose | None
 
     async def place_market_with_brackets(self, **kwargs):
         self.place_calls.append(kwargs)
@@ -75,6 +77,9 @@ class FakeExchangeClient:
             entry_order_id="hl-close-1", stop_order_id=None, tp_order_id=None,
             filled_quantity=0.05, avg_fill_price=51000.0, leverage=1.0,
         )
+
+    async def get_last_close(self, symbol):
+        return self.next_external_close
 
     # The order manager doesn't use these, but the Protocol declares them.
     async def get_balance(self):  # pragma: no cover
@@ -442,3 +447,61 @@ class TestForceClose:
             from sqlalchemy import select
             positions = (await session.execute(select(Position))).scalars().all()
             assert positions == []
+
+
+class TestRecordExternalClose:
+    """A position closed venue-side (stop/TP) is journaled from fill history —
+    no order is sent, the real exit P&L is recorded, calibration fires."""
+
+    async def test_journals_external_close(self, session_factory, seed_signal):
+        await seed_signal("sig-1")
+        client = FakeExchangeClient()
+        captured: list[Trade] = []
+
+        async def cb(trade: Trade) -> None:
+            captured.append(trade)
+
+        mgr = OrderManager(
+            client=client, session_factory=session_factory, on_trade_closed=cb,
+        )
+        pos = await mgr.place(_approved("sig-1"))  # entry 50000, qty 0.05, long
+        # The venue reports the position closed at 49000 (a stop-loss).
+        client.next_external_close = ExternalClose(
+            symbol="BTC", exit_price=49000.0, quantity=0.05,
+            realized_pnl=-50.0, fees=0.1,
+        )
+
+        trade = await mgr.record_external_close(pos.id)
+
+        assert trade is not None
+        # Realized = (exit - entry) * qty for a long = (49000-50000)*0.05.
+        assert trade.realized_pnl == pytest.approx(-50.0)
+        assert trade.exit_reason == "reconciler_external_close"
+        # No close order was sent to the venue.
+        assert client.close_calls == []
+        # Position deleted, Trade row written, calibration callback fired.
+        async with session_factory() as session:
+            positions = (await session.execute(select(Position))).scalars().all()
+            trades = (await session.execute(select(Trade))).scalars().all()
+        assert positions == []
+        assert len(trades) == 1
+        assert len(captured) == 1 and captured[0].id == trade.id
+
+    async def test_returns_none_when_no_fill(self, session_factory, seed_signal):
+        await seed_signal("sig-1")
+        client = FakeExchangeClient()
+        mgr = OrderManager(client=client, session_factory=session_factory)
+        pos = await mgr.place(_approved("sig-1"))
+        client.next_external_close = None  # venue can't supply the close
+
+        result = await mgr.record_external_close(pos.id)
+        assert result is None
+        # Position left intact (caller falls back to a plain delete).
+        async with session_factory() as session:
+            positions = (await session.execute(select(Position))).scalars().all()
+        assert len(positions) == 1
+
+    async def test_returns_none_when_position_missing(self, session_factory):
+        client = FakeExchangeClient()
+        mgr = OrderManager(client=client, session_factory=session_factory)
+        assert await mgr.record_external_close("nonexistent-id") is None

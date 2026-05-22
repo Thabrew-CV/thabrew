@@ -578,3 +578,113 @@ class TestSelfHealing:
                 session_factory=session_factory,
                 close_after_misses=0,
             )
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Calibration-integrity: phantoms are JOURNALED (real exit P&L), not silently
+# deleted. Duplicates are still plain-deleted (never independent positions).
+# ────────────────────────────────────────────────────────────────────────────
+
+
+class _FakeTrade:
+    def __init__(self, pnl: float) -> None:
+        self.realized_pnl = pnl
+
+
+class _FakeOrderManager:
+    """Mimics OrderManager.record_external_close: records the call, deletes the
+    Position row (as the real one does), and returns a Trade-like object."""
+
+    def __init__(self, session_factory, *, pnl=-1.22, returns_trade=True) -> None:
+        self._sf = session_factory
+        self._pnl = pnl
+        self._returns = returns_trade
+        self.calls: list[tuple[str, str]] = []
+
+    async def record_external_close(self, position_id, *, reason="x"):
+        self.calls.append((position_id, reason))
+        if not self._returns:
+            return None
+        async with self._sf() as s:
+            pos = await s.get(Position, position_id)
+            if pos is not None:
+                await s.delete(pos)
+                await s.commit()
+        return _FakeTrade(self._pnl)
+
+
+class TestExternalCloseJournaling:
+    async def test_phantom_journaled_when_order_manager_present(
+        self, session_factory,
+    ):
+        await _seed_db_position(session_factory, symbol="SUI", pos_id="sui-1")
+        client = FakeExchangeClient()
+        client.positions = []  # exchange flat → SUI is a phantom (real close)
+        om = _FakeOrderManager(session_factory, pnl=-1.22)
+
+        loop = ReconciliationLoop(
+            clients={"hyperliquid": client},
+            session_factory=session_factory,
+            auto_close_stale=True,
+            close_after_misses=2,
+            order_managers={"hyperliquid": om},
+        )
+        await loop.reconcile_once()          # pass 1 — report only
+        r2 = await loop.reconcile_once()     # pass 2 — journal
+
+        # Journaled via the OrderManager (real exit P&L), not plain-deleted.
+        assert om.calls == [("sui-1", "reconciler_external_close")]
+        assert len(r2.closed) == 1
+        assert await _count_positions(session_factory) == 0
+
+    async def test_phantom_falls_back_to_delete_when_journal_returns_none(
+        self, session_factory,
+    ):
+        await _seed_db_position(session_factory, symbol="SUI", pos_id="sui-1")
+        client = FakeExchangeClient()
+        client.positions = []
+        om = _FakeOrderManager(session_factory, returns_trade=False)
+
+        loop = ReconciliationLoop(
+            clients={"hyperliquid": client},
+            session_factory=session_factory,
+            auto_close_stale=True,
+            close_after_misses=2,
+            order_managers={"hyperliquid": om},
+        )
+        await loop.reconcile_once()
+        r2 = await loop.reconcile_once()
+        # Tried to journal, got None → plain-deleted anyway.
+        assert om.calls  # was attempted
+        assert len(r2.closed) == 1
+        assert await _count_positions(session_factory) == 0
+
+    async def test_duplicate_is_not_journaled(self, session_factory):
+        # Exchange holds one BTC short; DB has the keeper + a wrong-side dupe.
+        await _seed_db_position(
+            session_factory, symbol="BTC", side="short", qty=0.001,
+            pos_id="btc-keep",
+        )
+        await _seed_db_position(
+            session_factory, symbol="BTC", side="long", qty=0.002,
+            pos_id="btc-dup",
+        )
+        client = FakeExchangeClient()
+        client.positions = [_ex_pos(symbol="BTC", side="short", qty=0.001)]
+        om = _FakeOrderManager(session_factory)
+
+        loop = ReconciliationLoop(
+            clients={"hyperliquid": client},
+            session_factory=session_factory,
+            auto_close_stale=True,
+            close_after_misses=2,
+            order_managers={"hyperliquid": om},
+        )
+        await loop.reconcile_once()
+        await loop.reconcile_once()
+        # The duplicate is a bookkeeping dupe, never an independent position →
+        # plain-deleted, NEVER journaled (journaling would double-count P&L).
+        assert om.calls == []
+        remaining = await _position_ids(session_factory)
+        assert "btc-dup" not in remaining
+        assert "btc-keep" in remaining

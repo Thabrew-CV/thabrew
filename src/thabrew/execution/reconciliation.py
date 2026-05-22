@@ -49,7 +49,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -58,6 +58,9 @@ from thabrew.execution.protocol import ExchangeClient
 from thabrew.storage.models import Position
 from thabrew.storage.schemas import ExchangePosition
 from thabrew.storage.system_events import write_system_event
+
+if TYPE_CHECKING:
+    from thabrew.execution.order_manager import OrderManager
 
 _log = logging.getLogger(__name__)
 
@@ -119,6 +122,7 @@ class ReconciliationLoop:
         auto_close_stale: bool = False,
         close_after_misses: int = 2,
         alert: Callable[[str], Awaitable[None]] | None = None,
+        order_managers: dict[str, OrderManager] | None = None,
     ) -> None:
         """
         Args:
@@ -134,6 +138,12 @@ class ReconciliationLoop:
                 this many passes in a row before it is closed. Must be >= 1.
             alert: optional async callable that receives a one-line message
                 whenever a stale row is closed (wired to Telegram in prod).
+            order_managers: optional {venue: OrderManager}. When supplied, a
+                phantom (position closed venue-side) is *journaled* — the real
+                exit P&L is pulled from the venue and written to ``trades`` so
+                the calibration scoreboard sees the win/loss — instead of the
+                row being silently deleted. Falls back to a plain delete when
+                absent or when the venue can't supply the close.
         """
         if close_after_misses < 1:
             raise ValueError("close_after_misses must be >= 1")
@@ -146,6 +156,7 @@ class ReconciliationLoop:
         self._auto_close_stale = auto_close_stale
         self._close_after_misses = close_after_misses
         self._alert = alert
+        self._order_managers = order_managers or {}
         # Debounce bookkeeping: position_id -> consecutive stale-pass count.
         self._stale_streak: dict[str, int] = {}
 
@@ -436,26 +447,58 @@ class ReconciliationLoop:
                 ))
 
     async def _close_stale_position(self, c: _StaleCandidate) -> bool:
-        """Delete a stale local Position row (DB-only — never touches the
-        exchange) and emit an audit event + operator alert. Returns True if
-        a row was actually removed."""
-        try:
-            async with self._session_factory() as session:
-                pos = await session.get(Position, c.position_id)
-                if pos is None:
-                    return False
-                await session.delete(pos)
-                await session.commit()
-        except Exception as exc:
-            _log.error(
-                "reconcile_close_failed venue=%s symbol=%s id=%s err=%s",
-                c.venue, c.symbol, c.position_id, exc, exc_info=True,
-            )
-            return False
+        """Retire a stale local Position row. Returns True if a row was
+        removed.
+
+        A **phantom** (the position genuinely closed venue-side) is
+        *journaled* when an OrderManager is available: the real exit P&L is
+        pulled from the venue and written to ``trades`` (firing the
+        calibration callback), so a stop/TP loss is no longer silently
+        dropped from the scoreboard. A **duplicate fragment** (a bookkeeping
+        dupe of a position still open on the exchange) was never an
+        independent position, so it is plain-deleted — journaling it would
+        double-count P&L. If journaling isn't possible (no OrderManager, or
+        the venue can't supply the close), we fall back to a plain delete.
+        All paths are DB-only — the exchange is never touched.
+        """
+        pnl_note = ""
+        journaled = False
+        om = self._order_managers.get(c.venue)
+        if c.reason == "phantom" and om is not None:
+            try:
+                trade = await om.record_external_close(
+                    c.position_id, reason="reconciler_external_close",
+                )
+            except Exception as exc:
+                _log.error(
+                    "reconcile_journal_failed venue=%s symbol=%s id=%s err=%s",
+                    c.venue, c.symbol, c.position_id, exc, exc_info=True,
+                )
+                trade = None
+            if trade is not None:
+                journaled = True
+                pnl_note = f" Realized P&L ${trade.realized_pnl:+.2f} recorded."
+
+        if not journaled:
+            # Plain delete (duplicate fragment, or journaling unavailable).
+            try:
+                async with self._session_factory() as session:
+                    pos = await session.get(Position, c.position_id)
+                    if pos is None:
+                        return False
+                    await session.delete(pos)
+                    await session.commit()
+            except Exception as exc:
+                _log.error(
+                    "reconcile_close_failed venue=%s symbol=%s id=%s err=%s",
+                    c.venue, c.symbol, c.position_id, exc, exc_info=True,
+                )
+                return False
 
         _log.warning(
-            "reconcile_closed_stale venue=%s symbol=%s id=%s reason=%s %s",
-            c.venue, c.symbol, c.position_id, c.reason, c.detail,
+            "reconcile_closed_stale venue=%s symbol=%s id=%s reason=%s "
+            "journaled=%s %s",
+            c.venue, c.symbol, c.position_id, c.reason, journaled, c.detail,
         )
         await write_system_event(
             self._session_factory,
@@ -467,6 +510,7 @@ class ReconciliationLoop:
                 "symbol": c.symbol,
                 "position_id": c.position_id,
                 "reason": c.reason,
+                "journaled": journaled,
                 "detail": c.detail,
             },
             logger=_log,
@@ -478,8 +522,8 @@ class ReconciliationLoop:
             )
             msg = (
                 f"Reconciliation closed a stale local {c.symbol} position on "
-                f"{c.venue} — {reason_label}. {c.detail}. (Local book only; "
-                f"the exchange was untouched.)"
+                f"{c.venue} — {reason_label}.{pnl_note} {c.detail}. (Local "
+                f"book only; the exchange was untouched.)"
             )
             with contextlib.suppress(Exception):
                 await self._alert(msg)

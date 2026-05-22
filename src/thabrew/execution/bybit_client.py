@@ -330,6 +330,12 @@ class BybitTradingClient:
             raw=resp,
         )
 
+    async def get_last_close(self, symbol: str):
+        """Bybit is dormant (geofenced). Reconstructing closes from fill
+        history isn't implemented; returns None so the reconciler falls back
+        to a plain stale-row delete."""
+        return None
+
     async def stream_user_events(self):
         """Phase 3 stub. The reconciliation loop (Phase 3.2) will use Bybit's
         WS user-trade channel via CCXT-pro or a direct websocket."""

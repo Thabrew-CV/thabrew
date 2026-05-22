@@ -20,6 +20,7 @@ from typing import Any, Protocol, runtime_checkable
 from thabrew.storage.schemas import (
     Balance,
     ExchangePosition,
+    ExternalClose,
     OrderResult,
     PolymarketOrderResult,
 )
@@ -69,6 +70,14 @@ class ExchangeClient(Protocol):
     async def cancel_order(self, order_id: str, *, symbol: str | None = None) -> None: ...
 
     async def close_position(self, symbol: str) -> OrderResult: ...
+
+    async def get_last_close(self, symbol: str) -> ExternalClose | None:
+        """Return the most recent venue-side close for ``symbol`` (a stop/TP
+        trigger the bot didn't place), reconstructed from fill history — or
+        None if no close is found. Used by the reconciliation loop to journal
+        the real realized P&L of a position that closed on the exchange.
+        Implementations that can't reconstruct this return None."""
+        ...
 
     # ── Streams ────────────────────────────────────────────────────────────
 

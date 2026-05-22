@@ -42,6 +42,7 @@ from typing import Any, Literal, Protocol
 from thabrew.storage.schemas import (
     Balance,
     ExchangePosition,
+    ExternalClose,
     OrderPlacementError,
     OrderResult,
 )
@@ -436,6 +437,50 @@ class HyperliquidTradingClient:
                 f"cancel failed: {err}", kind="unknown",
                 venue=self.venue, symbol=symbol, raw=resp,
             )
+
+    async def get_last_close(self, symbol: str) -> ExternalClose | None:
+        """Reconstruct the most recent venue-side close for ``symbol`` from
+        fill history (used to journal stop/TP triggers the bot didn't place).
+
+        Hyperliquid splits one close into several fills sharing the same
+        ``time``; we take the most recent close burst (the fills with the
+        max ``time`` whose ``dir`` starts with "Close"), size-weight the exit
+        price, and sum the venue-reported ``closedPnl`` + ``fee``. Returns
+        None if no close fill is found or the data can't be parsed."""
+        try:
+            fills = await asyncio.to_thread(self._info.user_fills, self._address)
+        except Exception as exc:
+            _log.warning(
+                "get_last_close_fills_failed venue=%s symbol=%s err=%s",
+                self.venue, symbol, exc,
+            )
+            return None
+        closes = [
+            f for f in (fills or [])
+            if f.get("coin") == symbol
+            and str(f.get("dir", "")).startswith("Close")
+        ]
+        if not closes:
+            return None
+        latest_t = max(int(f.get("time", 0)) for f in closes)
+        burst = [f for f in closes if int(f.get("time", 0)) == latest_t]
+        try:
+            total_sz = sum(abs(float(f["sz"])) for f in burst)
+            if total_sz <= 0:
+                return None
+            vwap = sum(abs(float(f["sz"])) * float(f["px"]) for f in burst) / total_sz
+            realized = sum(float(f.get("closedPnl") or 0.0) for f in burst)
+            fees = sum(float(f.get("fee") or 0.0) for f in burst)
+        except (KeyError, ValueError, TypeError) as exc:
+            _log.warning(
+                "get_last_close_parse_failed venue=%s symbol=%s err=%s",
+                self.venue, symbol, exc,
+            )
+            return None
+        return ExternalClose(
+            symbol=symbol, exit_price=vwap, quantity=total_sz,
+            realized_pnl=realized, fees=fees,
+        )
 
     async def close_position(self, symbol: str) -> OrderResult:
         resp = await asyncio.to_thread(
