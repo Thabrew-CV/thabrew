@@ -201,7 +201,9 @@ class OpusVerifier:
         items = items or []
         item_lines: list[str] = []
         for it in items[:8]:  # cap context — we just need the gist
-            item_lines.append(f"- [{it.source}] {it.title}")
+            # FeedItem has no `title`; use a trimmed content snippet.
+            snippet = " ".join((it.content or "").split())[:200]
+            item_lines.append(f"- [{it.source}] {snippet}")
         items_block = (
             "\n".join(item_lines) if item_lines
             else "(no item context available)"

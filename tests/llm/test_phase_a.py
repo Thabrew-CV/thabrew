@@ -238,6 +238,22 @@ async def test_verifier_agrees_averages_confidence(session_factory):
 
 
 @pytest.mark.asyncio
+async def test_verifier_with_item_context_builds_prompt(session_factory):
+    """Regression: the verifier prompt must render real FeedItem context.
+
+    FeedItem has `content`, not `title`; an earlier build referenced
+    `it.title`, which only blew up once confidence climbed past the 0.75
+    threshold (so the verifier actually fired). Passing items here exercises
+    `_build_user` end-to-end."""
+    scripted = [_proposal(side="long", confidence=0.72, symbol="BTC")]
+    client = _make_client(session_factory, scripted)
+    v = OpusVerifier(client=client, threshold=0.75)
+    p = _make_proposal(side="long", confidence=0.85)
+    out = await v.maybe_verify(p, items=[_make_item()])
+    assert out.verified is not None  # no AttributeError; call completed
+
+
+@pytest.mark.asyncio
 async def test_verifier_strong_disagree_rejects(session_factory):
     """Opus says OPPOSITE side at high conf → verified = None."""
     scripted = [_proposal(side="short", confidence=0.78, symbol="BTC")]
