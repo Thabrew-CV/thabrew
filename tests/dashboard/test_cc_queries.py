@@ -9,9 +9,41 @@ from thabrew.dashboard.cc_queries import (
     confidence_ladder,
     plain_reason,
     shape_calibration_board,
+    shape_category_calibration,
     shape_equity_series,
     shape_scan_funnel,
 )
+
+
+class TestCategoryCalibration:
+    """Per-niche calibration shaper (POLYMARKET-STRATEGY §2I)."""
+
+    def test_empty_is_empty(self):
+        assert shape_category_calibration([]) == []
+
+    def test_groups_and_sorts_by_sample(self):
+        recs = (
+            [{"category": "macro", "won": True, "pnl": 5.0}] * 6
+            + [{"category": "sports", "won": False, "pnl": -2.0}] * 3
+        )
+        rows = shape_category_calibration(recs)
+        assert [r.category for r in rows] == ["Macro", "Sports"]  # busiest first
+        macro = rows[0]
+        assert macro.sample == 6 and macro.wins == 6 and macro.win_pct == 100
+        assert macro.ev_usd == 5.0 and macro.total_pnl_usd == 30.0
+        assert macro.tone == "good" and macro.enough is True
+
+    def test_small_sample_is_idle(self):
+        rows = shape_category_calibration(
+            [{"category": "crypto", "won": True, "pnl": 1.0}] * 3
+        )
+        assert rows[0].enough is False and rows[0].tone == "idle"
+
+    def test_losing_niche_reads_bad(self):
+        rows = shape_category_calibration(
+            [{"category": "politics", "won": False, "pnl": -3.0}] * 5
+        )
+        assert rows[0].tone == "bad" and rows[0].total_pnl_usd == -15.0
 
 
 class TestEquitySeries:

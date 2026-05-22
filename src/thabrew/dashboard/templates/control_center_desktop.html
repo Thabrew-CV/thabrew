@@ -613,6 +613,34 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
       </div>
       <div style="font-size:11px;color:#7d96b8;margin-top:14px;line-height:1.5">When a tier shows {{ calib.min_for_signal }}+ closed bets landing on (or above) its forecast, that's the green light to size that tier up. Below forecast = the AI's overconfident there, so we hold or trim. This is the evidence behind any decision to bet bigger.</div>
     </div>
+    {% if venue == 'pm' %}
+    <!-- Per-niche calibration: where are we actually sharp? (§2I) -->
+    <div class="glass strong" style="padding:24px 28px;margin-top:20px">
+      <div class="k" style="margin:0">Which niches are we sharp in?</div>
+      <div style="color:#b9cfe5;font-size:14px;margin-top:8px;line-height:1.55">Every settled bet is tagged by category. Capital should follow the niches our own record proves out — not the ones we assumed.</div>
+      {% if pm_categories %}
+      <div style="margin-top:16px;overflow-x:auto">
+        <table class="caltbl">
+          <thead><tr><th>Niche</th><th>Settled</th><th>Win rate</th><th>Avg / bet</th><th>Total P&amp;L</th><th>Read</th></tr></thead>
+          <tbody>
+          {% for c in pm_categories %}
+            <tr>
+              <td>{{ c.category }}</td>
+              <td class="num">{{ c.sample }}</td>
+              <td class="num">{% if c.sample %}{{ c.win_pct }}%{% else %}—{% endif %}</td>
+              <td class="num {{ 'up' if c.ev_usd >= 0 else 'down' }}">{{ '+' if c.ev_usd >= 0 else '-' }}${{ '%.2f'|format(c.ev_usd|abs) }}</td>
+              <td class="num {{ 'up' if c.total_pnl_usd >= 0 else 'down' }}">{{ '+' if c.total_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(c.total_pnl_usd|abs) }}</td>
+              <td><span class="cal-{{ c.tone }}">{{ 'building' if not c.enough else ('leaning in' if c.tone == 'good' else 'easing off') }}</span></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div style="color:#7d96b8;font-size:13px;margin-top:14px">No settled prediction bets yet. As bets resolve, each niche's honesty shows up here and capital tilts toward the ones that prove out.</div>
+      {% endif %}
+    </div>
+    {% endif %}
   </section>
 
 </main>

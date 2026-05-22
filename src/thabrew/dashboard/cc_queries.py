@@ -774,14 +774,29 @@ def shape_calibration_board(
     )
 
 
+def _calibration_venue_match(payload_venue: object, venue: str | None) -> bool:
+    """Venue filter for calibration records. ``None`` = all venues (back-compat).
+    ``"polymarket"`` = PM only. Anything else = perp venues (treat a missing or
+    non-polymarket venue tag as a perp, since legacy HL events may predate the
+    tag)."""
+    if venue is None:
+        return True
+    pv = str(payload_venue or "").lower()
+    if venue == "polymarket":
+        return pv == "polymarket"
+    return pv != "polymarket"
+
+
 async def calibration_board(
     session_factory: async_sessionmaker[AsyncSession],
     *,
     paper: bool,
+    venue: str | None = None,
     min_for_signal: int = 15,
 ) -> CalibrationBoard:
     """Read the auditor's per-closed-trade calibration rows and shape them
-    into the scoreboard for the active mode. Read-only."""
+    into the scoreboard for the active mode. ``venue`` filters the book
+    (None=all, "polymarket"=PM, else perps). Read-only."""
     async with session_factory() as session:
         payloads = (
             await session.execute(
@@ -797,12 +812,94 @@ async def calibration_board(
             continue
         if bool(p.get("paper", False)) != bool(paper):
             continue
+        if not _calibration_venue_match(p.get("venue"), venue):
+            continue
         records.append({
             "tier": p.get("tier", ""),
             "won": bool(p.get("won", False)),
             "pnl": float(p.get("realized_pnl_usd") or 0.0),
         })
     return shape_calibration_board(records, min_for_signal=min_for_signal)
+
+
+@dataclass(frozen=True)
+class CategoryStat:
+    """Per-niche calibration row (POLYMARKET-STRATEGY §2I): how a category is
+    actually doing, so capital can follow the niches our record proves out."""
+
+    category: str           # display label, Title-cased
+    sample: int
+    wins: int
+    win_pct: int
+    ev_usd: float           # average realised $ per bet
+    total_pnl_usd: float
+    tone: str               # "good" | "bad" | "idle"
+    enough: bool            # ≥ min sample to read
+
+
+# Min settled bets in a category before its read is trustworthy.
+_CATEGORY_MIN_SAMPLE = 5
+
+
+def shape_category_calibration(records: list[dict]) -> list[CategoryStat]:
+    """Aggregate {category, won, pnl} records into per-category rows, busiest
+    first. Pure + sync → fixture-testable. Empty-safe."""
+    by_cat: dict[str, list[dict]] = {}
+    for r in records:
+        by_cat.setdefault(str(r.get("category") or "other"), []).append(r)
+
+    rows: list[CategoryStat] = []
+    for cat, recs in by_cat.items():
+        n = len(recs)
+        wins = sum(1 for r in recs if r.get("won"))
+        pnls = [float(r.get("pnl") or 0.0) for r in recs]
+        total = round(sum(pnls), 2)
+        ev = round(total / n, 2) if n else 0.0
+        win_pct = round((wins / n) * 100) if n else 0
+        enough = n >= _CATEGORY_MIN_SAMPLE
+        if not enough:
+            tone = "idle"
+        elif ev > 0:
+            tone = "good"
+        else:
+            tone = "bad"
+        rows.append(CategoryStat(
+            category=cat.title(), sample=n, wins=wins, win_pct=win_pct,
+            ev_usd=ev, total_pnl_usd=total, tone=tone, enough=enough,
+        ))
+    rows.sort(key=lambda r: r.sample, reverse=True)
+    return rows
+
+
+async def polymarket_category_board(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    paper: bool,
+) -> list[CategoryStat]:
+    """Per-niche calibration for the Polymarket book — reads the venue-tagged
+    calibration events and groups by category. Read-only, empty-safe."""
+    async with session_factory() as session:
+        payloads = (
+            await session.execute(
+                select(SystemEvent.payload).where(
+                    SystemEvent.kind == "calibration"
+                )
+            )
+        ).scalars().all()
+    records: list[dict] = []
+    for p in payloads:
+        if not isinstance(p, dict):
+            continue
+        if bool(p.get("paper", False)) != bool(paper):
+            continue
+        if str(p.get("venue") or "").lower() != "polymarket":
+            continue
+        records.append({
+            "category": p.get("category") or "other",
+            "won": bool(p.get("won", False)),
+            "pnl": float(p.get("realized_pnl_usd") or 0.0),
+        })
+    return shape_category_calibration(records)
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -1185,6 +1282,7 @@ __all__ = [
     "BrainOverview",
     "CalibrationBoard",
     "CalibrationTierRow",
+    "CategoryStat",
     "CostBreakdown",
     "CostDay",
     "CostRow",
@@ -1206,9 +1304,11 @@ __all__ = [
     "equity_series",
     "llm_cost_breakdown",
     "plain_reason",
+    "polymarket_category_board",
     "polymarket_overview",
     "scan_funnel",
     "shape_calibration_board",
+    "shape_category_calibration",
     "shape_equity_series",
     "shape_scan_funnel",
 ]

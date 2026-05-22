@@ -557,6 +557,27 @@
         </div>
         {% endfor %}
       </div>
+
+      {% if venue == 'pm' %}
+      <div class="section-h">Which niches are we sharp in?</div>
+      <div class="calib">
+        {% if pm_categories %}
+        {% for c in pm_categories %}
+        <div class="calib-row">
+          <div class="cr-top"><span class="cr-label">{{ c.category }}</span><span class="cr-band">{{ c.sample }} settled</span></div>
+          <div class="cr-stats">
+            <span>Win {% if c.sample %}{{ c.win_pct }}%{% else %}—{% endif %}</span>
+            <span class="{{ 'up' if c.ev_usd >= 0 else 'down' }}">{{ '+' if c.ev_usd >= 0 else '-' }}${{ '%.2f'|format(c.ev_usd|abs) }}/bet</span>
+            <span class="{{ 'up' if c.total_pnl_usd >= 0 else 'down' }}">{{ '+' if c.total_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(c.total_pnl_usd|abs) }}</span>
+          </div>
+          <div class="cr-verdict cal-{{ c.tone }}">{{ 'building' if not c.enough else ('leaning in' if c.tone == 'good' else 'easing off') }}</div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="calib-sub">No settled prediction bets yet — each niche's honesty appears here as bets resolve.</div>
+        {% endif %}
+      </div>
+      {% endif %}
     {% endif %}
   </div>
 

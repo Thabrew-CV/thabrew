@@ -617,6 +617,7 @@ def create_app(
             confidence_ladder,
             equity_series,
             llm_cost_breakdown,
+            polymarket_category_board,
             polymarket_overview,
             scan_funnel,
         )
@@ -674,7 +675,17 @@ def create_app(
             session_factory, llm_budget=llm_budget, paper=paper,
         )
         cost = await llm_cost_breakdown(session_factory, budget=llm_budget)
-        calib = await calibration_board(session_factory, paper=paper)
+        # Calibration is per-venue: the PM toggle shows the prediction book's
+        # honesty, the HL toggle the perp book's. PM also gets a per-niche
+        # breakdown (POLYMARKET-STRATEGY §2I).
+        calib_venue = "polymarket" if venue == "pm" else "hyperliquid"
+        calib = await calibration_board(
+            session_factory, paper=paper, venue=calib_venue,
+        )
+        pm_categories = (
+            await polymarket_category_board(session_factory, paper=paper)
+            if venue == "pm" else []
+        )
         funnel = await scan_funnel(session_factory, paper=paper)
         pm_creds = bool(
             _s is not None
@@ -721,6 +732,7 @@ def create_app(
             "mode": mode,
             "venue": venue,
             "pm": pm,
+            "pm_categories": pm_categories,
             "active_tab": tab,
             "account": account,
             "open_stories": open_stories,
