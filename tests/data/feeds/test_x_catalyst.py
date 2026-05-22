@@ -216,6 +216,35 @@ class TestDailyBudgetCap:
         assert feed.spent_today_usd == pytest.approx(0.005)
 
 
+class TestSpendCallback:
+    async def test_on_spend_fires_when_cents_change(self):
+        spends: list[float] = []
+
+        async def on_spend(v):
+            spends.append(v)
+        f = FakeFetcher([_post(id="a"), _post(id="b")])  # 2 posts → $0.01/call
+        feed = XCatalystFeed(
+            fetcher=f, keywords=["fed"], min_poll_interval=timedelta(0),
+            cost_per_post_usd=0.005, on_spend=on_spend, time_provider=lambda: _NOW,
+        )
+        await feed.poll()                       # spend 0.01 → 1 cent → fires
+        assert spends == [pytest.approx(0.01)]
+
+    async def test_on_spend_skips_when_no_new_posts(self):
+        spends: list[float] = []
+
+        async def on_spend(v):
+            spends.append(v)
+        f = FakeFetcher([])                     # 0 posts → never persists $0
+        feed = XCatalystFeed(
+            fetcher=f, keywords=["fed"], min_poll_interval=timedelta(0),
+            on_spend=on_spend, time_provider=lambda: _NOW,
+        )
+        await feed.poll()
+        await feed.poll()
+        assert spends == []
+
+
 class TestThrottle:
     async def test_skips_paid_call_until_interval_elapsed(self):
         clock = {"t": _NOW}

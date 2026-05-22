@@ -484,6 +484,17 @@
         <div class="empty"><span class="em">🧠</span>No decisions logged yet. As the AI weighs each setup, you'll see it here — taken or skipped, with the reason in plain words.</div>
       {% endif %}
 
+      {% if project_cost %}
+      <div class="section-h">{{ project_cost.book }} — today's costs</div>
+      <div class="kpis">
+        <div class="kpi"><div class="k">AI / ${{ '%.0f'|format(project_cost.ai_budget_usd) }} budget</div><div class="v">${{ '%.2f'|format(project_cost.ai_spent_usd) }}</div></div>
+        {% if project_cost.x_spent_usd is not none %}
+        <div class="kpi"><div class="k">X feed / ${{ '%.0f'|format(project_cost.x_hard_usd) }} cap</div><div class="v">${{ '%.2f'|format(project_cost.x_spent_usd) }}</div></div>
+        {% endif %}
+      </div>
+      <div class="mini" style="margin-bottom:1rem">{{ project_cost.ai_note }} Each project (Hyperliquid / Polymarket) has its own budget.</div>
+      {% endif %}
+
       <div class="section-h">API spending — where the money goes</div>
       <div class="kpis">
         <div class="kpi"><div class="k">Today</div><div class="v">${{ '%.2f'|format(cost.today_usd) }}</div></div>

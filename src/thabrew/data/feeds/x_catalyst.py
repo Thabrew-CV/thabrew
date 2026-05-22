@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Protocol, runtime_checkable
 
@@ -117,6 +117,7 @@ class XCatalystFeed:
         daily_budget_usd: float = 5.0,
         hard_cap_usd: float = 10.0,
         cost_per_post_usd: float = 0.005,
+        on_spend: Callable[[float], Awaitable[None]] | None = None,
         time_provider: Callable[[], datetime] | None = None,
     ) -> None:
         if fetcher is None:  # credential-gated upstream; defensive here
@@ -134,6 +135,7 @@ class XCatalystFeed:
         self._daily_budget_usd = daily_budget_usd
         self._hard_cap_usd = hard_cap_usd
         self._cost_per_post_usd = cost_per_post_usd
+        self._on_spend = on_spend
         self._now = time_provider or (lambda: datetime.now(UTC))
         self._last_fetch_at: datetime | None = None
         self._last_success_at: datetime | None = None
@@ -142,6 +144,7 @@ class XCatalystFeed:
         self._spent_today_usd = 0.0
         self._soft_cap_warned = False
         self._hard_cap_logged = False
+        self._last_persisted_cents = -1
         self._seen: deque[str] = deque(maxlen=_DEDUP_WINDOW_SIZE)
         self._seen_set: set[str] = set()
 
@@ -156,6 +159,7 @@ class XCatalystFeed:
             self._spent_today_usd = 0.0
             self._soft_cap_warned = False
             self._hard_cap_logged = False
+            self._last_persisted_cents = -1
 
     async def poll(self) -> list[FeedItem]:
         """Fetch new posts since the last successful check, emit FeedItems.
@@ -216,6 +220,17 @@ class XCatalystFeed:
                 self._spent_today_usd, self._daily_budget_usd, self._hard_cap_usd,
             )
             self._soft_cap_warned = True
+        # Persist spend for the dashboard (separate process) when the cent
+        # value changes — best-effort, never breaks the poll. Only when we
+        # actually spent (posts returned), so we never persist a $0 row.
+        if self._on_spend is not None and posts:
+            cents = int(self._spent_today_usd * 100)
+            if cents != self._last_persisted_cents:
+                self._last_persisted_cents = cents
+                try:
+                    await self._on_spend(self._spent_today_usd)
+                except Exception as exc:  # pragma: no cover - defensive
+                    _log.error("x_spend_persist_failed err=%s", exc)
 
         out: list[FeedItem] = []
         for post in posts:
@@ -295,6 +310,7 @@ def _build_live_fetcher(
 def build_x_catalyst_feed(
     settings: object,
     *,
+    on_spend: Callable[[float], Awaitable[None]] | None = None,
     time_provider: Callable[[], datetime] | None = None,
 ) -> XCatalystFeed | None:
     """Construct the X feed from settings, or None when it must stay dormant.
@@ -347,6 +363,7 @@ def build_x_catalyst_feed(
         cost_per_post_usd=float(
             getattr(settings, "x_cost_per_post_usd", 0.005) or 0.005
         ),
+        on_spend=on_spend,
         time_provider=time_provider,
     )
 

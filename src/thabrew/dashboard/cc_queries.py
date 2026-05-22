@@ -1277,6 +1277,78 @@ async def polymarket_overview(
     )
 
 
+# ────────────────────────────────────────────────────────────────────────────
+# Per-project cost panel (docs/COSTING.md — HL and PM are separate books with
+# separate budgets). The Usage tab is scoped by the venue toggle, so it shows
+# the active book's costs: HL = AI spend vs the $5 HL budget; PM = AI spend
+# (=$0 until funded) vs the $5 PM budget + the live X-API spend vs $5/$10.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class ProjectCost:
+    book: str                    # "Hyperliquid" | "Polymarket"
+    ai_spent_usd: float
+    ai_budget_usd: float
+    ai_note: str
+    x_spent_usd: float | None    # None for HL (X is a Polymarket cost)
+    x_soft_usd: float
+    x_hard_usd: float
+
+
+async def x_spend_today(
+    session_factory: async_sessionmaker[AsyncSession], *, paper: bool,
+) -> float:
+    """Highest persisted X-API spend for the current UTC day (spend is
+    monotonic within a day), or 0.0. Read-only, empty-safe."""
+    today = datetime.now(UTC).date().isoformat()
+    async with session_factory() as session:
+        payloads = (
+            await session.execute(
+                select(SystemEvent.payload).where(SystemEvent.kind == "x_spend")
+            )
+        ).scalars().all()
+    best = 0.0
+    for p in payloads:
+        if (
+            isinstance(p, dict)
+            and p.get("date") == today
+            and bool(p.get("paper", False)) == bool(paper)
+        ):
+            best = max(best, float(p.get("spent_usd") or 0.0))
+    return round(best, 4)
+
+
+async def project_cost(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    venue: str,
+    paper: bool,
+    llm_today_usd: float,
+    hl_ai_budget: float,
+    pm_ai_budget: float,
+    x_soft: float,
+    x_hard: float,
+) -> ProjectCost:
+    """Per-book cost summary for the active venue (docs/COSTING.md)."""
+    if venue == "pm":
+        return ProjectCost(
+            book="Polymarket",
+            ai_spent_usd=0.0,           # PM AI spend is $0 until the book is funded
+            ai_budget_usd=pm_ai_budget,
+            ai_note="AI analysis spend starts when the Polymarket book is funded.",
+            x_spent_usd=await x_spend_today(session_factory, paper=paper),
+            x_soft_usd=x_soft, x_hard_usd=x_hard,
+        )
+    return ProjectCost(
+        book="Hyperliquid",
+        ai_spent_usd=round(llm_today_usd, 4),
+        ai_budget_usd=hl_ai_budget,
+        ai_note="Today's AI analysis spend for the crypto book.",
+        x_spent_usd=None, x_soft_usd=x_soft, x_hard_usd=x_hard,
+    )
+
+
 __all__ = [
     "BrainDecision",
     "BrainOverview",
@@ -1294,6 +1366,7 @@ __all__ = [
     "PMRule",
     "PMStrategyRow",
     "PolymarketOverview",
+    "ProjectCost",
     "SafetyRail",
     "ScanFunnel",
     "SizeTier",
@@ -1306,9 +1379,11 @@ __all__ = [
     "plain_reason",
     "polymarket_category_board",
     "polymarket_overview",
+    "project_cost",
     "scan_funnel",
     "shape_calibration_board",
     "shape_category_calibration",
     "shape_equity_series",
     "shape_scan_funnel",
+    "x_spend_today",
 ]

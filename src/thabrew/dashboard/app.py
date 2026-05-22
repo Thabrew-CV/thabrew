@@ -619,6 +619,7 @@ def create_app(
             llm_cost_breakdown,
             polymarket_category_board,
             polymarket_overview,
+            project_cost,
             scan_funnel,
         )
         from thabrew.risk.manager import RiskConfig
@@ -695,6 +696,19 @@ def create_app(
         pm = await polymarket_overview(
             session_factory, creds_present=pm_creds, paper=paper,
         )
+        # Per-book cost panel (docs/COSTING.md): HL and PM have separate AI
+        # budgets; X is a PM cost. Scoped to the active venue.
+        pcost = await project_cost(
+            session_factory, venue=venue, paper=paper,
+            llm_today_usd=cost.today_usd,
+            hl_ai_budget=float(getattr(_s, "anthropic_daily_budget_usd", 5.0)
+                               if _s else 5.0),
+            pm_ai_budget=float(
+                getattr(_s, "anthropic_daily_budget_usd_polymarket", 5.0)
+                if _s else 5.0),
+            x_soft=float(getattr(_s, "x_daily_budget_usd", 5.0) if _s else 5.0),
+            x_hard=float(getattr(_s, "x_daily_hard_cap_usd", 10.0) if _s else 10.0),
+        )
         ladder = confidence_ladder()
         strategies_cc: list[dict[str, Any]] = []
         if _s is not None:
@@ -733,6 +747,7 @@ def create_app(
             "venue": venue,
             "pm": pm,
             "pm_categories": pm_categories,
+            "project_cost": pcost,
             "active_tab": tab,
             "account": account,
             "open_stories": open_stories,

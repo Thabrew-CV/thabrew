@@ -502,6 +502,25 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5;margin-bottom:36px">No decisions logged yet. Each setup the AI weighs will appear here — taken or skipped, with the reason in plain words.</div>
     {% endif %}
 
+    <!-- Per-book costs (docs/COSTING.md): Hyperliquid and Polymarket are
+         separate projects with separate budgets; scoped to the venue toggle. -->
+    {% if project_cost %}
+    <div class="glass strong" style="padding:22px 26px;margin-bottom:1.6rem">
+      <div class="flex items-center gap-3 mb-1"><div class="k" style="margin:0">{{ project_cost.book }} — today's costs</div>
+        <span class="ml-auto mini">each project has its own budget</span></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 mt-3">
+        <div class="stat"><div class="k">AI analysis</div>
+          <div class="v num">${{ '%.2f'|format(project_cost.ai_spent_usd) }} <span style="font-size:13px;color:#7d96b8">/ ${{ '%.0f'|format(project_cost.ai_budget_usd) }} budget</span></div>
+          <div class="mini" style="margin-top:4px">{{ project_cost.ai_note }}</div></div>
+        {% if project_cost.x_spent_usd is not none %}
+        <div class="stat"><div class="k">X catalyst feed</div>
+          <div class="v num">${{ '%.2f'|format(project_cost.x_spent_usd) }} <span style="font-size:13px;color:#7d96b8">/ ${{ '%.0f'|format(project_cost.x_soft_usd) }} target · ${{ '%.0f'|format(project_cost.x_hard_usd) }} hard cap</span></div>
+          <div class="mini" style="margin-top:4px">Breaking-news feed for the prediction book; auto-stops at the hard cap.</div></div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
     <!-- Spending breakdown -->
     <div class="k mb-4" style="letter-spacing:1.5px">API spending — where the money goes</div>
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-6">

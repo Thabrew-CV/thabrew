@@ -1086,7 +1086,24 @@ class _RuntimeHandle:
         # fetcher adapter (post §8 verification); returns None otherwise so
         # the HL + RSS stack is unaffected.
         from thabrew.data.feeds.x_catalyst import build_x_catalyst_feed
-        x_feed = build_x_catalyst_feed(settings)
+
+        async def _persist_x_spend(spent_usd: float) -> None:
+            """Record the X feed's running daily spend so the (separate)
+            dashboard process can show the Polymarket-project X cost."""
+            from datetime import datetime as _dt
+
+            from thabrew.storage.system_events import write_system_event
+            await write_system_event(
+                session_scope, kind="x_spend", severity="info",
+                source="x_catalyst_feed",
+                payload={
+                    "date": _dt.now(UTC).date().isoformat(),
+                    "spent_usd": round(spent_usd, 4),
+                    "paper": state_is_paper,
+                },
+            )
+
+        x_feed = build_x_catalyst_feed(settings, on_spend=_persist_x_spend)
         if x_feed is not None:
             feeds.append(x_feed)
             self._log.info("x_catalyst_feed_wired watchlist+keywords active")
