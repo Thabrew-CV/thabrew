@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     # The CLOB client derives its API creds from the private key, so the
     # api_key/secret/passphrase above are optional.
     polymarket_signature_type: int = 0
+    # How often (seconds) the reconciler marks open Polymarket positions to
+    # the current price (no exchange stream exists; marks are stale until
+    # this runs). 120s is plenty for a small, slow-moving event book.
+    polymarket_reconcile_interval_seconds: float = 120.0
 
     # ── Polygon RPC ─────────────────────────────────────────────────────────
     polygon_rpc_url: str | None = None

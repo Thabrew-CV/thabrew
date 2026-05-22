@@ -552,6 +552,14 @@ class _RuntimeHandle:
                     self._pm_arb_scanner.run(),
                     name="polymarket_arb_scanner",
                 )
+            # Phase 7.5 — Polymarket mark-to-market reconciliation loop.
+            # Present only with creds wired; bound to the same TaskGroup so
+            # cancellation drains it cleanly (no in-flight state to flush).
+            if self._pm_reconciler is not None:
+                tg.create_task(
+                    self._run_polymarket_reconcile_loop(),
+                    name="polymarket_reconcile",
+                )
             # Phase A: daily + weekly Opus review crons. Spawn only when
             # the Opus client is wired (i.e. scanner is up).
             if self._opus_client is not None:
@@ -561,6 +569,34 @@ class _RuntimeHandle:
                 )
 
         self._log.info("runtime_stopped_cleanly")
+
+    async def _run_polymarket_reconcile_loop(self) -> None:
+        """Periodic Polymarket mark-to-market. Best-effort: a failed tick is
+        logged and the loop continues (a transient price-read error must NOT
+        take down the bot). Bound to the runtime TaskGroup, so shutdown
+        cancels it cleanly — there is no in-flight state to flush."""
+        if self._pm_reconciler is None:  # pragma: no cover - guarded by caller
+            return
+        interval = max(
+            30.0,
+            float(get_settings().polymarket_reconcile_interval_seconds),
+        )
+        self._log.info(
+            "polymarket_reconcile_loop_started interval_s=%.0f", interval,
+        )
+        while True:
+            try:
+                summary = await self._pm_reconciler.reconcile_marks()
+                if summary.open_positions:
+                    self._log.info(
+                        "polymarket_marks_reconciled open=%d updated=%d "
+                        "failures=%d",
+                        summary.open_positions, summary.marks_updated,
+                        summary.mark_failures,
+                    )
+            except Exception as exc:
+                self._log.error("polymarket_reconcile_tick_failed err=%s", exc)
+            await asyncio.sleep(interval)
 
     async def _run_opus_cron(self) -> None:
         """Long-running cron that fires Opus daily review at UTC midnight
@@ -899,6 +935,7 @@ class _RuntimeHandle:
         # orchestrator's polymarket branch falls through to deferred).
         pm_executor = None
         self._pm_arb_scanner = None
+        self._pm_reconciler = None
         if settings.polymarket_private_key and settings.polymarket_proxy_address:
             from thabrew.data.polymarket_gamma import PolymarketGammaClient
             from thabrew.execution.polymarket_client import (
@@ -912,6 +949,9 @@ class _RuntimeHandle:
                 make_clob_read_client,
             )
             from thabrew.runtime.polymarket_executor import PolymarketExecutor
+            from thabrew.runtime.polymarket_reconciler import (
+                PolymarketReconciler,
+            )
             from thabrew.storage.schemas import (
                 PolymarketAccountState,
                 ProposedPolymarketOrder,
@@ -984,6 +1024,17 @@ class _RuntimeHandle:
             pm_executor = PolymarketExecutor(
                 client=pm_client,
                 account_state_provider=polymarket_account_state_provider,
+                session_factory=session_scope,
+                paper=state_is_paper,
+                alert=llm_alert,
+            )
+            # Reconciler: marks open PM positions to current price + handles
+            # the behavioural (sell/flip) exit and resolution/redemption
+            # settlement. There is no exchange stop or position stream on
+            # Polymarket, so this periodic loop is the only thing keeping the
+            # marks (and the dashboard's live PnL) honest.
+            self._pm_reconciler = PolymarketReconciler(
+                client=pm_client,
                 session_factory=session_scope,
                 paper=state_is_paper,
                 alert=llm_alert,
