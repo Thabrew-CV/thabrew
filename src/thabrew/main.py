@@ -872,6 +872,26 @@ class _RuntimeHandle:
                 _universe_cache["at"] = now
             return _universe_cache["vol"].get(symbol)
 
+        # Pre-warm the universe volume cache BEFORE the scanner starts, so the
+        # very first live signals see real 24h volume instead of an empty cache
+        # → no cold-start false INSUFFICIENT_LIQUIDITY rejects on liquid majors
+        # (the BTC vol=0 bug). Best-effort; the per-call retry path still covers
+        # any later blip.
+        if not state_is_paper:
+            try:
+                _rows = await read_client.fetch_universe()
+                if _rows:
+                    _universe_cache["vol"] = {
+                        str(r["symbol"]): float(r["volume_24h_usd"])
+                        for r in _rows
+                    }
+                    _universe_cache["at"] = asyncio.get_event_loop().time()
+                    self._log.info(
+                        "universe_volume_prewarmed symbols=%d", len(_rows),
+                    )
+            except Exception as exc:
+                self._log.warning("universe_prewarm_failed err=%s", exc)
+
         async def account_state_provider(
             proposed: ProposedOrder,
         ) -> Any:
@@ -894,7 +914,20 @@ class _RuntimeHandle:
                 and proposed.venue in ("hyperliquid", "bybit")
             ):
                 live_vol = await _live_perp_24h_volume(proposed.symbol)
-                if live_vol is not None and live_vol > 0.0:
+                if live_vol is None:
+                    # Volume UNVERIFIABLE (cold cache / HL data blip), not a
+                    # confirmed-low number. Falsely treating this as 0 hard-
+                    # rejects liquid majors (the BTC vol=0 bug). DEFER instead:
+                    # return None so the proposal is skipped this tick and
+                    # re-checked next tick with a warm cache — never burned as
+                    # a false INSUFFICIENT_LIQUIDITY. (A genuinely low number
+                    # falls through below and rejects correctly.)
+                    self._log.warning(
+                        "volume_unverified_deferring symbol=%s — skipping this "
+                        "tick rather than false-rejecting", proposed.symbol,
+                    )
+                    return None
+                if live_vol > 0.0:
                     vol_24h = live_vol
                     vol_1h = live_vol / 24.0
                     self._log.info(
