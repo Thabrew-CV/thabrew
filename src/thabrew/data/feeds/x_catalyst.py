@@ -40,6 +40,10 @@ _log = logging.getLogger(__name__)
 _DEFAULT_MAX_AGE = timedelta(minutes=60)
 _DEDUP_WINDOW_SIZE = 500
 _DEFAULT_MAX_RESULTS = 50
+# Cost throttle: the scanner polls every ~90s, but each X poll is a paid Grok
+# x_search call (~$5/1k). Only actually hit Grok every this-many seconds; poll()
+# returns [] cheaply in between. 300s caps spend ~3-5x below the scan cadence.
+_DEFAULT_MIN_POLL_INTERVAL = timedelta(seconds=300)
 
 
 class XPost(BaseModel):
@@ -104,6 +108,7 @@ class XCatalystFeed:
         keywords: list[str] | None = None,
         max_age: timedelta = _DEFAULT_MAX_AGE,
         max_results: int = _DEFAULT_MAX_RESULTS,
+        min_poll_interval: timedelta = _DEFAULT_MIN_POLL_INTERVAL,
         time_provider: Callable[[], datetime] | None = None,
     ) -> None:
         if fetcher is None:  # credential-gated upstream; defensive here
@@ -117,17 +122,27 @@ class XCatalystFeed:
         self._keywords = keywords or []
         self._max_age = max_age
         self._max_results = max_results
+        self._min_poll_interval = min_poll_interval
         self._now = time_provider or (lambda: datetime.now(UTC))
+        self._last_fetch_at: datetime | None = None
         self._seen: deque[str] = deque(maxlen=_DEDUP_WINDOW_SIZE)
         self._seen_set: set[str] = set()
 
     async def poll(self) -> list[FeedItem]:
         """Fetch recent posts, emit FeedItems for new ones. Transient errors
-        return [] (logged, never raised)."""
+        return [] (logged, never raised). Cost-throttled: skips the paid Grok
+        call (returns []) until ``min_poll_interval`` has elapsed since the
+        last real fetch, so the scanner's fast cadence can't run up the bill."""
         query = build_x_query(self._watchlist, self._keywords)
         if not query:  # pragma: no cover - guarded at construction
             return []
         now = self._now()
+        if (
+            self._last_fetch_at is not None
+            and (now - self._last_fetch_at) < self._min_poll_interval
+        ):
+            return []
+        self._last_fetch_at = now
         cutoff = now - self._max_age
         try:
             posts = await self._fetcher.search(
@@ -254,8 +269,10 @@ def build_x_catalyst_feed(
             "Feed stays dormant."
         )
         return None
+    interval = float(getattr(settings, "x_poll_interval_seconds", 300.0) or 300.0)
     return XCatalystFeed(
         fetcher=fetcher, watchlist=watchlist, keywords=keywords,
+        min_poll_interval=timedelta(seconds=max(60.0, interval)),
         time_provider=time_provider,
     )
 

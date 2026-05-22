@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     # firehose). e.g. "DeItaone,FirstSquawk" / "cpi,rate cut,etf".
     x_watchlist: str = ""
     x_keywords: str = ""
+    # Cost throttle: only hit Grok's paid x_search this often (the scanner
+    # polls far faster). 300s keeps the bill well under the free credit.
+    x_poll_interval_seconds: float = 300.0
 
     # ── Polygon RPC ─────────────────────────────────────────────────────────
     polygon_rpc_url: str | None = None

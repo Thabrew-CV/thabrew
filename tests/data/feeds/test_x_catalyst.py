@@ -60,6 +60,8 @@ def _post(**over) -> XPost:
 def _feed(fetcher, **kw) -> XCatalystFeed:
     base = dict(
         fetcher=fetcher, watchlist=["@DeItaone"], keywords=["fed", "rate cut"],
+        # Throttle off by default so behaviour tests aren't masked by it.
+        min_poll_interval=timedelta(0),
         time_provider=lambda: _NOW,
     )
     base.update(kw)
@@ -134,6 +136,29 @@ class TestXCatalystFeed:
         f = FakeFetcher()
         await _feed(f).aclose()
         assert f.closed is True
+
+
+class TestThrottle:
+    async def test_skips_paid_call_until_interval_elapsed(self):
+        clock = {"t": _NOW}
+        f = FakeFetcher([_post()])
+        feed = XCatalystFeed(
+            fetcher=f, keywords=["fed"],
+            min_poll_interval=timedelta(seconds=300),
+            time_provider=lambda: clock["t"],
+        )
+        # First poll → real fetch.
+        assert len(await feed.poll()) == 1
+        assert len(f.queries) == 1
+        # Too soon → returns [] WITHOUT calling the paid fetcher again.
+        clock["t"] = _NOW + timedelta(seconds=100)
+        assert await feed.poll() == []
+        assert len(f.queries) == 1
+        # Interval elapsed → fetches again (dedup makes the items empty, but
+        # the fetcher IS called — that's the cost that matters).
+        clock["t"] = _NOW + timedelta(seconds=400)
+        await feed.poll()
+        assert len(f.queries) == 2
 
 
 class TestConstruction:
