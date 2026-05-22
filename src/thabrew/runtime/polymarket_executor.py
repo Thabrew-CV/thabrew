@@ -32,9 +32,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from thabrew.execution.protocol import PolymarketClient
 from thabrew.llm.schemas import LLMProposal
 from thabrew.risk.manager import (
+    REASON_CODES,
     RiskConfig,
     evaluate_polymarket_order,
-    tier_for_confidence,
+    polymarket_event_size_usd,
 )
 from thabrew.storage.models import PolymarketPosition
 from thabrew.storage.schemas import (
@@ -103,34 +104,73 @@ class PolymarketExecutor:
                 f"not a polymarket proposal: venue={proposal.venue} "
                 f"side={proposal.side}"
             )
+        entry_price = float(proposal.polymarket_entry_price_max or 0.0)
+        target_price = float(proposal.polymarket_target_price or 0.0)
         # A provisional order (placeholder size) so the account-state
         # provider can build market context; size doesn't affect that.
         provisional = ProposedPolymarketOrder(
             signal_id=signal_id,
             market_slug=proposal.symbol_or_market,
             outcome=proposal.side,
-            max_entry_price=float(proposal.polymarket_entry_price_max or 0.0),
-            target_exit_price=float(proposal.polymarket_target_price or 0.0),
+            max_entry_price=entry_price,
+            target_exit_price=target_price,
             position_size_usd=self._cfg.polymarket_max_per_position_usd,
             source_strategy="event",
             confidence=proposal.confidence,
         )
+        # Edge gate (POLYMARKET-STRATEGY §0/§2C). The fair-value target must
+        # clear the entry by a minimum margin, else there is no/insufficient
+        # edge — this is an *alpha* decision the executor makes before sizing,
+        # distinct from the ruin-rail risk manager. Arb legs (execute()) are
+        # exempt: their edge is structural, not directional.
+        edge = target_price - entry_price
+        if edge < self._cfg.polymarket_min_edge:
+            return await self._reject_edge(provisional, edge)
         state = await self._account_state_provider(provisional)
         if state is None:
             await self._no_state(provisional)
             return None
-        size = self._size_event_position(proposal.confidence, state)
+        size = self._size_event_position(proposal.confidence, entry_price, state)
         proposed = provisional.model_copy(update={"position_size_usd": size})
         return await self._execute_with_state(proposed, state)
 
     def _size_event_position(
-        self, confidence: float, state: PolymarketAccountState,
+        self, confidence: float, entry_price: float,
+        state: PolymarketAccountState,
     ) -> float:
-        """Confidence-tier sizing for an event-router bet, capped at the
-        per-position limit (which binds first on a small book)."""
-        tier = tier_for_confidence(confidence) or 0.05
-        raw = tier * state.active_capital_usd
-        return round(min(raw, self._cfg.polymarket_max_per_position_usd), 6)
+        """Confidence-tier x convexity sizing for an event-router bet, capped
+        at the per-position limit. The price-aware convexity multiplier sizes
+        UP cheap convex entries and DOWN expensive ones (POLYMARKET-STRATEGY
+        §2C); the per-position + exposure caps still bind on top."""
+        return polymarket_event_size_usd(
+            confidence, entry_price, state.active_capital_usd, self._cfg,
+        )
+
+    async def _reject_edge(
+        self, proposed: ProposedPolymarketOrder, edge: float,
+    ) -> RejectedPolymarketOrder:
+        """Build + alert an insufficient-edge rejection (no order placed)."""
+        detail = (
+            f"edge={edge:.3f} (target {proposed.target_exit_price:.2f} - "
+            f"entry {proposed.max_entry_price:.2f}) < min "
+            f"{self._cfg.polymarket_min_edge:.3f}"
+        )
+        verdict = RejectedPolymarketOrder(
+            proposed=proposed,
+            reason=REASON_CODES["POLYMARKET_INSUFFICIENT_EDGE"],
+            detail=detail,
+        )
+        _log.info(
+            "polymarket_edge_rejected market=%s outcome=%s %s",
+            proposed.market_slug, proposed.outcome, detail,
+        )
+        await self._safe_alert("polymarket_rejected", {
+            "market_slug": proposed.market_slug,
+            "outcome": proposed.outcome,
+            "reason": verdict.reason,
+            "detail": detail,
+        })
+        return verdict
 
     async def _no_state(self, proposed: ProposedPolymarketOrder) -> None:
         _log.error(

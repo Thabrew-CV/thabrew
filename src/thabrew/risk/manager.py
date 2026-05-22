@@ -77,6 +77,11 @@ REASON_CODES: Final = {
     "POLYMARKET_PRICE_OUT_OF_RANGE": "POLYMARKET_PRICE_OUT_OF_RANGE",
     "POLYMARKET_POSITION_TOO_LARGE": "POLYMARKET_POSITION_TOO_LARGE",
     "POLYMARKET_BELOW_MIN_SHARES": "POLYMARKET_BELOW_MIN_SHARES",
+    # Edge gate — alpha decision applied by the event executor (not the
+    # ruin-rail risk manager): the fair-value target must clear the entry
+    # price by a minimum margin, else the bet has no/insufficient edge.
+    # See docs/POLYMARKET-STRATEGY.md §0 + §2C.
+    "POLYMARKET_INSUFFICIENT_EDGE": "POLYMARKET_INSUFFICIENT_EDGE",
 }
 
 
@@ -116,6 +121,77 @@ def tier_for_confidence(confidence: float) -> float | None:
         if lo <= confidence < hi:
             return pct
     return None  # pragma: no cover — table covers [0.60, 1.0+ε)
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Polymarket convexity-aware sizing (docs/POLYMARKET-STRATEGY.md §2C).
+#
+# Confidence says *how sure*; the entry price says the *payoff shape*. On a
+# no-stop venue we deliberately size UP on cheap convex entries (a full-stake
+# loss is small in absolute terms, the upside is 10-50x) and DOWN on expensive
+# non-convex entries (paying $0.70 to make ~12% with full-loss risk is bad
+# asymmetry even at high confidence). Both confidence and price drive size.
+#
+# The multiplier is a pure, bounded, monotonic function of entry price:
+#   price → 0           : boost_max   (cheapest = most convex)
+#   price = cheap_thr    : 1.0
+#   cheap..expensive     : 1.0        (neutral mid-band)
+#   price = expensive_thr: 1.0
+#   price → 1.0          : damp_min   (most expensive = least convex)
+# Caps (per-position $ + total-exposure %) still bind on top in the risk
+# manager, so boosting can never breach ruin control. ¼-Kelly on
+# (our_prob vs price) is the documented v2 — only after calibration proves
+# our probabilities are honest (never before).
+# ────────────────────────────────────────────────────────────────────────────
+
+
+def convexity_multiplier(entry_price: float, cfg: RiskConfig | None = None) -> float:
+    """Size scalar for a Polymarket event bet given its entry price.
+
+    Returns a bounded multiplier in [damp_min, boost_max]. Pure function;
+    fail-safe: a non-finite or out-of-(0,1) price returns 1.0 (neutral) so
+    a bad input never amplifies a stake.
+    """
+    cfg = cfg or RiskConfig()
+    if not cfg.polymarket_convexity_sizing_enabled:
+        return 1.0
+    if not (0.0 < entry_price < 1.0):
+        return 1.0
+    cheap = cfg.polymarket_cheap_entry_threshold
+    expensive = cfg.polymarket_expensive_entry_threshold
+    boost = cfg.polymarket_convexity_boost_max
+    damp = cfg.polymarket_convexity_damp_min
+    if entry_price <= cheap:
+        # Linear: boost at price→0, down to 1.0 at the cheap threshold.
+        frac = entry_price / cheap if cheap > 0 else 1.0
+        return boost - (boost - 1.0) * frac
+    if entry_price >= expensive:
+        # Linear: 1.0 at the expensive threshold, down to damp at price→1.0.
+        span = 1.0 - expensive
+        frac = (entry_price - expensive) / span if span > 0 else 1.0
+        return 1.0 - (1.0 - damp) * min(frac, 1.0)
+    return 1.0  # neutral mid-band
+
+
+def polymarket_event_size_usd(
+    confidence: float,
+    entry_price: float,
+    active_capital_usd: float,
+    cfg: RiskConfig | None = None,
+) -> float:
+    """USD to stake on an LLM event-router Polymarket bet (the §2C v1 rule).
+
+    `confidence-tier % x active capital x convexity multiplier`, then capped
+    at the per-position limit (which binds first on a small book). Returns
+    0.0 for a sub-floor confidence (the caller should skip). The risk
+    manager's exposure cap binds again on top.
+    """
+    cfg = cfg or RiskConfig()
+    tier = tier_for_confidence(confidence)
+    if tier is None:
+        return 0.0
+    raw = tier * active_capital_usd * convexity_multiplier(entry_price, cfg)
+    return round(min(raw, cfg.polymarket_max_per_position_usd), 6)
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -210,6 +286,19 @@ class RiskConfig:
     # Pre-trade liquidity: our size must be ≤ this fraction of last-hour
     # volume (when last-hour volume context is available).
     polymarket_max_size_pct_of_last_hour_volume: float = 0.05  # 5%
+
+    # ── Polymarket edge gate + convexity-aware sizing (POLYMARKET-STRATEGY
+    #    §0 + §2C). The edge gate is applied by the EVENT executor (an alpha
+    #    decision), not this ruin-rail manager; the sizing helpers above
+    #    (convexity_multiplier / polymarket_event_size_usd) read these. ──────
+    # Minimum (target - entry) edge for an event bet to be worth taking.
+    polymarket_min_edge: float = 0.08
+    # Convexity-aware sizing toggle + shape parameters.
+    polymarket_convexity_sizing_enabled: bool = True
+    polymarket_cheap_entry_threshold: float = 0.20      # ≤ → boost zone
+    polymarket_expensive_entry_threshold: float = 0.50  # ≥ → damp zone
+    polymarket_convexity_boost_max: float = 1.5         # multiplier at price→0
+    polymarket_convexity_damp_min: float = 0.4          # multiplier at price→1
 
     def __post_init__(self) -> None:
         """Refuse to instantiate a config that loosens past a hard cap.
@@ -727,7 +816,9 @@ __all__ = [
     "RejectedOrder",
     "RejectedPolymarketOrder",
     "RiskConfig",
+    "convexity_multiplier",
     "evaluate_perp_order",
     "evaluate_polymarket_order",
+    "polymarket_event_size_usd",
     "tier_for_confidence",
 ]

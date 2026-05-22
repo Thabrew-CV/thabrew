@@ -271,6 +271,86 @@ class TestExecuteEventProposal:
             await ex.execute_event_proposal(perp, "sig-9")
 
 
+class TestEdgeGate:
+    async def test_insufficient_edge_rejects_without_state_or_place(
+        self, session_factory,
+    ):
+        # entry 0.40, target 0.44 → edge 0.04 < 0.08 default min.
+        called = {"state": False}
+
+        async def provide(_p):
+            called["state"] = True
+            return _state()
+        client = FakeClient()
+        ex = PolymarketExecutor(
+            client=client, account_state_provider=provide,
+            session_factory=session_factory, paper=True,
+        )
+        verdict = await ex.execute_event_proposal(
+            _llm_pm(polymarket_entry_price_max=0.40,
+                    polymarket_target_price=0.44),
+            "sig-edge",
+        )
+        assert isinstance(verdict, RejectedPolymarketOrder)
+        assert verdict.reason == "POLYMARKET_INSUFFICIENT_EDGE"
+        # Gate runs BEFORE state fetch / placement / persistence.
+        assert called["state"] is False
+        assert client.placed == []
+        assert await _rows(session_factory) == []
+
+    async def test_healthy_edge_passes(self, session_factory):
+        # entry 0.40, target 0.70 → edge 0.30 ≥ 0.08.
+        ex = PolymarketExecutor(
+            client=FakeClient(), account_state_provider=_provider(_state()),
+            session_factory=session_factory, paper=True,
+        )
+        verdict = await ex.execute_event_proposal(_llm_pm(), "sig-ok")
+        assert isinstance(verdict, ApprovedPolymarketOrder)
+
+    async def test_edge_rejection_fires_alert(self, session_factory):
+        events = []
+
+        async def alert(ev, payload):
+            events.append((ev, payload))
+        ex = PolymarketExecutor(
+            client=FakeClient(), account_state_provider=_provider(_state()),
+            session_factory=session_factory, paper=True, alert=alert,
+        )
+        await ex.execute_event_proposal(
+            _llm_pm(polymarket_entry_price_max=0.60,
+                    polymarket_target_price=0.62),
+            "sig-edge",
+        )
+        assert any(
+            ev == "polymarket_rejected"
+            and p["reason"] == "POLYMARKET_INSUFFICIENT_EDGE"
+            for ev, p in events
+        )
+
+
+class TestConvexitySizing:
+    async def test_cheap_entry_sizes_up_vs_mid(self, session_factory):
+        # Same confidence/capital; a cheap convex entry buys more $ exposure
+        # than a mid-band entry (POLYMARKET-STRATEGY §2C). Compare usdc_in.
+        async def run(entry, target):
+            ex = PolymarketExecutor(
+                client=FakeClient(),
+                account_state_provider=_provider(_state(active_capital_usd=200.0)),
+                session_factory=session_factory, paper=True,
+            )
+            v = await ex.execute_event_proposal(
+                _llm_pm(polymarket_entry_price_max=entry,
+                        polymarket_target_price=target),
+                "sig-cx",
+            )
+            assert isinstance(v, ApprovedPolymarketOrder)
+            return v.usdc_cost_estimate
+
+        mid = await run(0.40, 0.70)     # mid-band, multiplier 1.0
+        cheap = await run(0.10, 0.50)   # cheap, boosted
+        assert cheap > mid
+
+
 class TestAlerts:
     async def test_executed_alert_fired(self, session_factory):
         events = []
