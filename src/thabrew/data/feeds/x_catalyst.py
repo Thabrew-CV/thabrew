@@ -181,16 +181,32 @@ class XCatalystFeed:
         await self._fetcher.aclose()
 
 
-def _build_live_fetcher(settings: object) -> XSearchFetcher | None:
-    """Construct the live X/Grok-backed fetcher from settings, or None.
+def _secret_value(val: object) -> str | None:
+    """Read a settings credential whether it's a pydantic SecretStr or a str."""
+    if val is None:
+        return None
+    get = getattr(val, "get_secret_value", None)
+    return get() if callable(get) else str(val)
 
-    Deliberately returns None until the §8 verification pass confirms the
-    live X API v2 / Grok endpoint + pricing — at which point this is the
-    single place the adapter gets wired. Building it blind against an
-    unverified API is exactly what the strategy doc says not to do.
+
+def _build_live_fetcher(
+    settings: object, watchlist: list[str],
+) -> XSearchFetcher | None:
+    """Construct the live X-backed fetcher from settings, or None.
+
+    Path = Grok (xAI) x_search — verified §8, ~$0 net via the free credit.
+    The X-API-v2-direct path is intentionally not built (pricing is worse for
+    us); a bearer token alone won't activate the feed.
     """
-    # TODO(POLYMARKET-STRATEGY §8): wire Grok (xAI) real-time X access OR the
-    # X API v2 recent-search endpoint behind XSearchFetcher once verified.
+    grok_key = _secret_value(getattr(settings, "grok_api_key", None))
+    if grok_key:
+        from thabrew.data.feeds.grok_x_fetcher import GrokXFetcher
+        return GrokXFetcher(api_key=grok_key, allowed_x_handles=watchlist)
+    if _secret_value(getattr(settings, "x_api_bearer_token", None)):
+        _log.warning(
+            "x_api_bearer_token set but the X-API-v2-direct fetcher is not "
+            "built (Grok is the chosen path — §3). Set GROK_API_KEY instead."
+        )
     return None
 
 
@@ -231,11 +247,10 @@ def build_x_catalyst_feed(
             "x_feed_enabled but no X_WATCHLIST / X_KEYWORDS set — skipping"
         )
         return None
-    fetcher = _build_live_fetcher(settings)
+    fetcher = _build_live_fetcher(settings, watchlist)
     if fetcher is None:
         _log.warning(
-            "x_feed_enabled + creds present, but the live X/Grok fetcher is "
-            "not wired yet (verify API + pricing — POLYMARKET-STRATEGY §8). "
+            "x_feed_enabled but no usable fetcher (set GROK_API_KEY — §3). "
             "Feed stays dormant."
         )
         return None

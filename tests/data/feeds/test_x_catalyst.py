@@ -158,7 +158,12 @@ class TestFactory:
         s = _settings(x_watchlist="", x_keywords="")
         assert build_x_catalyst_feed(s) is None
 
-    def test_enabled_with_creds_still_dormant_until_adapter_wired(self):
-        # Honest dormancy: a key alone does not activate it (live fetcher is
-        # the post-§8-verification wire-up). Returns None for now.
-        assert build_x_catalyst_feed(_settings()) is None
+    def test_grok_key_activates_feed(self):
+        # With a Grok key + terms, the live fetcher is wired → real feed.
+        feed = build_x_catalyst_feed(_settings())
+        assert feed is not None and feed.source == "x"
+
+    def test_bearer_only_stays_dormant(self):
+        # Grok is the chosen path; an X bearer token alone won't activate it.
+        s = _settings(grok_api_key=None, x_api_bearer_token="bearer")
+        assert build_x_catalyst_feed(s) is None
