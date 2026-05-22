@@ -76,6 +76,13 @@ class Settings(BaseSettings):
     # Posts pulled per call. On X-API pay-per-use each post is a billed read
     # (~$0.005), so keep this low for cost control.
     x_max_results: int = 10
+    # X is a POLYMARKET-project cost (it's an event/catalyst feed). Daily spend
+    # budget: target ~$5/day, HARD stop at $10/day. The feed estimates spend as
+    # posts_returned x x_cost_per_post_usd, warns at the soft cap, and stops
+    # polling for the UTC day at the hard cap. (docs/COSTING.md)
+    x_daily_budget_usd: float = 5.0
+    x_daily_hard_cap_usd: float = 10.0
+    x_cost_per_post_usd: float = 0.005
 
     # ── Polygon RPC ─────────────────────────────────────────────────────────
     polygon_rpc_url: str | None = None
@@ -83,8 +90,16 @@ class Settings(BaseSettings):
     polygon_wss_urls: str | None = None
 
     # ── Anthropic ───────────────────────────────────────────────────────────
+    # Per the two-projects doctrine (Hyperliquid and Polymarket are separate
+    # books with separate capital + cost budgets — see docs/COSTING.md):
+    #   - anthropic_daily_budget_usd        → the HYPERLIQUID AI budget ($5/day)
+    #   - anthropic_daily_budget_usd_polymarket → the POLYMARKET AI budget ($5/day)
+    # The router is a single shared brain today, so the PM budget is provisioned
+    # here + reported separately; independent PM enforcement lands when the
+    # Polymarket book is funded + activated (its AI spend is $0 until then).
     anthropic_api_key: SecretStr | None = None
     anthropic_daily_budget_usd: float = 5.0
+    anthropic_daily_budget_usd_polymarket: float = 5.0
     # Phase 7: model routing + budget guardrails.
     llm_primary_model: str = Field(
         default="claude-sonnet-4-6",

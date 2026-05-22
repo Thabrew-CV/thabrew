@@ -165,6 +165,7 @@ If a future change appears to require relaxing one of these, stop and ask the op
 - **`docs/06-deployment.md`** — Local dev → Hetzner VPS, systemd, logging, secrets.
 - **`docs/07-build-phases.md`** — Phased roadmap. Work through in order. Polymarket integration is Phase 7.5.
 - **`docs/08-polymarket-integration.md`** — Polymarket-specific spec. Mandatory reading before Phase 7.5.
+- **`docs/COSTING.md`** — **Two-projects doctrine.** Hyperliquid and Polymarket are separate books with separate capital + cost budgets (AI $5/day each; X API is a PM cost, $5 soft / $10 hard). Read before touching budgets, costs, or per-venue dashboard/reporting.
 
 ---
 

@@ -114,6 +114,9 @@ class XCatalystFeed:
         max_age: timedelta = _DEFAULT_MAX_AGE,
         max_results: int = _DEFAULT_MAX_RESULTS,
         min_poll_interval: timedelta = _DEFAULT_MIN_POLL_INTERVAL,
+        daily_budget_usd: float = 5.0,
+        hard_cap_usd: float = 10.0,
+        cost_per_post_usd: float = 0.005,
         time_provider: Callable[[], datetime] | None = None,
     ) -> None:
         if fetcher is None:  # credential-gated upstream; defensive here
@@ -128,11 +131,31 @@ class XCatalystFeed:
         self._max_age = max_age
         self._max_results = max_results
         self._min_poll_interval = min_poll_interval
+        self._daily_budget_usd = daily_budget_usd
+        self._hard_cap_usd = hard_cap_usd
+        self._cost_per_post_usd = cost_per_post_usd
         self._now = time_provider or (lambda: datetime.now(UTC))
         self._last_fetch_at: datetime | None = None
         self._last_success_at: datetime | None = None
+        # Per-UTC-day X-API spend tracking (POLYMARKET-project cost cap).
+        self._spend_date = self._now().date()
+        self._spent_today_usd = 0.0
+        self._soft_cap_warned = False
+        self._hard_cap_logged = False
         self._seen: deque[str] = deque(maxlen=_DEDUP_WINDOW_SIZE)
         self._seen_set: set[str] = set()
+
+    @property
+    def spent_today_usd(self) -> float:
+        """Estimated X-API spend so far this UTC day (for the dashboard)."""
+        return round(self._spent_today_usd, 4)
+
+    def _roll_day(self, now: datetime) -> None:
+        if now.date() != self._spend_date:
+            self._spend_date = now.date()
+            self._spent_today_usd = 0.0
+            self._soft_cap_warned = False
+            self._hard_cap_logged = False
 
     async def poll(self) -> list[FeedItem]:
         """Fetch new posts since the last successful check, emit FeedItems.
@@ -153,6 +176,18 @@ class XCatalystFeed:
             and (now - self._last_fetch_at) < self._min_poll_interval
         ):
             return []
+        # Daily X-API budget cap (POLYMARKET-project cost). Hard-stop polling
+        # for the rest of the UTC day once spend hits the ceiling.
+        self._roll_day(now)
+        if self._spent_today_usd >= self._hard_cap_usd:
+            if not self._hard_cap_logged:
+                _log.warning(
+                    "x_daily_hard_cap_reached spent=$%.2f cap=$%.2f — X feed "
+                    "paused until UTC midnight",
+                    self._spent_today_usd, self._hard_cap_usd,
+                )
+                self._hard_cap_logged = True
+            return []
         self._last_fetch_at = now
         age_cutoff = now - self._max_age
         # Incremental window: only what's new since the last success (with a
@@ -169,6 +204,18 @@ class XCatalystFeed:
             _log.warning("x_fetch_failed query=%r err=%s", query, exc)
             return []
         self._last_success_at = now
+        # Accrue estimated spend: the API bills per post RETURNED (pre-dedup).
+        self._spent_today_usd += len(posts) * self._cost_per_post_usd
+        if (
+            not self._soft_cap_warned
+            and self._spent_today_usd >= self._daily_budget_usd
+        ):
+            _log.warning(
+                "x_daily_soft_cap_crossed spent=$%.2f budget=$%.2f (hard cap "
+                "$%.2f) — X feed still running",
+                self._spent_today_usd, self._daily_budget_usd, self._hard_cap_usd,
+            )
+            self._soft_cap_warned = True
 
         out: list[FeedItem] = []
         for post in posts:
@@ -295,6 +342,11 @@ def build_x_catalyst_feed(
         fetcher=fetcher, watchlist=watchlist, keywords=keywords,
         max_results=max_results,
         min_poll_interval=timedelta(seconds=max(60.0, interval)),
+        daily_budget_usd=float(getattr(settings, "x_daily_budget_usd", 5.0) or 5.0),
+        hard_cap_usd=float(getattr(settings, "x_daily_hard_cap_usd", 10.0) or 10.0),
+        cost_per_post_usd=float(
+            getattr(settings, "x_cost_per_post_usd", 0.005) or 0.005
+        ),
         time_provider=time_provider,
     )
 

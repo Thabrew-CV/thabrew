@@ -172,6 +172,50 @@ class TestIncrementalWindow:
         assert f.sinces[1] == (_NOW + timedelta(seconds=90)) - timedelta(minutes=60)
 
 
+class TestDailyBudgetCap:
+    async def test_hard_cap_stops_polling(self):
+        f = FakeFetcher([_post(id="a"), _post(id="b")])  # 2 billed posts/call
+        feed = XCatalystFeed(
+            fetcher=f, keywords=["fed"], min_poll_interval=timedelta(0),
+            daily_budget_usd=0.005, hard_cap_usd=0.02, cost_per_post_usd=0.005,
+            time_provider=lambda: _NOW,
+        )
+        await feed.poll()                       # spend 0.01
+        await feed.poll()                       # spend 0.02 (== hard cap)
+        assert len(f.queries) == 2
+        assert feed.spent_today_usd == pytest.approx(0.02)
+        await feed.poll()                       # hard-stopped → no fetch
+        assert len(f.queries) == 2
+
+    async def test_spend_accrues_even_when_deduped(self):
+        # Cost is per post RETURNED by the API, not per emitted item.
+        f = FakeFetcher([_post(id="a")])
+        feed = XCatalystFeed(
+            fetcher=f, keywords=["fed"], min_poll_interval=timedelta(0),
+            cost_per_post_usd=0.005, time_provider=lambda: _NOW,
+        )
+        await feed.poll()                       # emits 1
+        await feed.poll()                       # deduped → emits 0, still billed
+        assert feed.spent_today_usd == pytest.approx(0.01)
+
+    async def test_rolls_over_at_utc_midnight(self):
+        clock = {"t": _NOW}
+        f = FakeFetcher([_post()])
+        feed = XCatalystFeed(
+            fetcher=f, keywords=["fed"], min_poll_interval=timedelta(0),
+            hard_cap_usd=0.005, cost_per_post_usd=0.005,
+            time_provider=lambda: clock["t"],
+        )
+        await feed.poll()                       # spend 0.005 == cap
+        n = len(f.queries)
+        await feed.poll()                       # capped → no fetch
+        assert len(f.queries) == n
+        clock["t"] = _NOW + timedelta(days=1)   # new UTC day
+        await feed.poll()                       # resets → fetches again
+        assert len(f.queries) == n + 1
+        assert feed.spent_today_usd == pytest.approx(0.005)
+
+
 class TestThrottle:
     async def test_skips_paid_call_until_interval_elapsed(self):
         clock = {"t": _NOW}
