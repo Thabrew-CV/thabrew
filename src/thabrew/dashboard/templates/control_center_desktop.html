@@ -266,24 +266,56 @@ tailwind.config = { darkMode:'class', theme:{ extend:{
     <header class="section-head">
       <div class="section-marker">§ 02 / Trades</div>
       <h2 class="section-title">Prediction bets.</h2>
-      <span class="section-sub">Your open Polymarket positions, with their cost and current value.</span>
+      <span class="section-sub">Open Polymarket positions with their live value, then every settled bet.</span>
     </header>
+    {% if pm.positions or pm.closed %}
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-7">
+      <div class="glass kpi"><div class="k">Open bets vs cost</div>
+        {% if pm.unrealized_pnl_usd is not none %}<div class="v num {{ 'up' if pm.unrealized_pnl_usd >= 0 else 'down' }}">{{ '+' if pm.unrealized_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(pm.unrealized_pnl_usd|abs) }}</div>{% else %}<div class="v num">—</div>{% endif %}</div>
+      <div class="glass kpi"><div class="k">Realised P&amp;L</div><div class="v num {{ 'up' if pm.realized_pnl_usd >= 0 else 'down' }}">{{ '+' if pm.realized_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(pm.realized_pnl_usd|abs) }}</div></div>
+      <div class="glass kpi"><div class="k">Record</div><div class="v num">{{ pm.wins }}W &middot; {{ pm.losses }}L</div></div>
+    </div>
+    {% endif %}
     {% if pm.positions %}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {% for p in pm.positions %}
       <div class="glass strong" style="padding:20px 24px">
-        <div class="flex items-center gap-3 mb-1"><span class="dir l">{{ p.outcome }}</span><span class="num" style="font-size:16px;font-weight:700">{{ p.shares }} shares</span></div>
+        <div class="flex items-center gap-3 mb-1"><span class="dir l">{{ p.outcome }}</span><span class="num" style="font-size:16px;font-weight:700">{{ p.shares }} shares</span>
+          {% if p.pnl is not none %}<div class="ml-auto text-right"><div class="num {{ 'up' if p.pnl >= 0 else 'down' }}" style="font-size:22px;font-weight:800">{{ '+' if p.pnl >= 0 else '-' }}${{ '%.2f'|format(p.pnl|abs) }}</div><div class="k">P&amp;L now</div></div>{% else %}<div class="ml-auto k" style="color:#7f95ab">no live mark yet</div>{% endif %}
+        </div>
         <div style="color:#eaf5ff;font-size:14px;margin:8px 0">{{ p.question }}</div>
-        <div class="grid grid-cols-3 gap-3 mt-2">
+        <div class="grid grid-cols-4 gap-3 mt-2">
           <div class="stat"><div class="k">Entry</div><div class="v num">${{ '%.2f'|format(p.entry) }}</div></div>
           <div class="stat"><div class="k">Cost</div><div class="v num">${{ '%.2f'|format(p.usdc_in) }}</div></div>
-          <div class="stat"><div class="k">Now</div><div class="v num">{% if p.mark is not none %}${{ '%.2f'|format(p.mark) }}{% else %}—{% endif %}</div></div>
+          <div class="stat"><div class="k">Price now</div><div class="v num">{% if p.mark is not none %}${{ '%.2f'|format(p.mark) }}{% else %}—{% endif %}</div></div>
+          <div class="stat"><div class="k">Value now</div><div class="v num">{% if p.value_now is not none %}${{ '%.2f'|format(p.value_now) }}{% else %}—{% endif %}</div></div>
         </div>
       </div>
       {% endfor %}
     </div>
     {% else %}
-    <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5">No Polymarket positions yet. Fund the wallet (see Overview) and your bets appear here.</div>
+    <div class="glass" style="padding:36px;text-align:center;color:#b9cfe5">No open Polymarket positions yet. Fund the wallet (see Overview) and your bets appear here.</div>
+    {% endif %}
+
+    <!-- Settled PM journal -->
+    <header class="section-head" style="margin-top:3.4rem">
+      <div class="section-marker">Journal</div>
+      <h2 class="section-title" style="font-size:clamp(28px,3vw,46px)">Settled bets.</h2>
+      <span class="section-sub">Every finished prediction bet — how it resolved and what it returned.</span>
+    </header>
+    {% if pm.closed %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {% for t in pm.closed %}
+      <div class="glass" style="padding:18px 22px">
+        <div class="flex items-center gap-3 mb-2"><span class="dir {{ 'l' if t.won else 's' }}">{{ t.outcome }}</span><span class="num" style="font-size:15px;font-weight:700">{{ t.shares }} shares</span>
+          <div class="ml-auto num {{ 'up' if t.won else 'down' }}" style="font-size:20px;font-weight:800">{{ '+' if t.pnl >= 0 else '-' }}${{ '%.2f'|format(t.pnl|abs) }}</div></div>
+        <div style="color:#eaf5ff;font-size:14px;margin-bottom:8px">{{ t.question }}</div>
+        <div style="color:var(--accent-2);font-weight:600;font-size:13px">{{ t.reason }} &middot; entry ${{ '%.2f'|format(t.entry) }} &rarr; exit ${{ '%.2f'|format(t.exit) }} ({{ '%+.0f'|format(t.pnl_pct*100) }}%)</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="glass" style="padding:32px;text-align:center;color:#b9cfe5">No bets have settled yet. When one resolves — or you flip it on a move — it lands here with its return.</div>
     {% endif %}
   {% else %}
     <header class="section-head">

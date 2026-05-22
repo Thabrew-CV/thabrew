@@ -18,6 +18,7 @@ from thabrew.storage.models import (
     EquitySnapshot,
     LLMCall,
     PolymarketPosition,
+    PolymarketTrade,
     Position,
     Signal,
     SystemEvent,
@@ -982,6 +983,26 @@ class PMPositionRow:
     usdc_in: float
     mark: float | None
     status: str
+    # Live mark-to-market (populated once the reconciler stamps a mark):
+    # value now = mark x shares; pnl = value - usdc_in.
+    value_now: float | None = None
+    pnl: float | None = None
+    pnl_pct: float | None = None
+
+
+@dataclass(frozen=True)
+class PMClosedRow:
+    """One settled Polymarket bet for the closed journal."""
+
+    question: str
+    outcome: str
+    shares: int
+    entry: float
+    exit: float
+    pnl: float
+    pnl_pct: float
+    reason: str          # plain-English exit reason
+    won: bool
 
 
 @dataclass(frozen=True)
@@ -1002,6 +1023,22 @@ class PolymarketOverview:
     rules: list[PMRule] = field(default_factory=list)
     strategies: list[PMStrategyRow] = field(default_factory=list)
     readiness: list[PMReadyStep] = field(default_factory=list)
+    # Live + realised PnL summary + the closed journal.
+    unrealized_pnl_usd: float | None = None  # None when no marks yet
+    realized_pnl_usd: float = 0.0
+    wins: int = 0
+    losses: int = 0
+    closed: list[PMClosedRow] = field(default_factory=list)
+
+
+# Plain-English shadow for the polymarket_trades.exit_reason codes.
+_PM_EXIT_PLAIN: dict[str, str] = {
+    "sold": "Sold early — flipped on a move",
+    "resolved_win": "Resolved — won",
+    "resolved_loss": "Resolved — lost",
+    "redeemed": "Redeemed on-chain",
+    "behavioral_stop": "Behavioural stop",
+}
 
 
 async def polymarket_overview(
@@ -1023,21 +1060,64 @@ async def polymarket_overview(
                 .order_by(PolymarketPosition.entry_time)
             )
         ).scalars().all()
+        closed_rows = (
+            await session.execute(
+                select(PolymarketTrade)
+                .where(PolymarketTrade.paper.is_(paper))
+                .order_by(PolymarketTrade.exit_time.desc())
+                .limit(50)
+            )
+        ).scalars().all()
 
-    positions = [
-        PMPositionRow(
+    positions: list[PMPositionRow] = []
+    unrealized_known = False
+    unrealized = 0.0
+    for r in rows:
+        shares = int(r.quantity or 0)
+        usdc_in = float(r.usdc_in or 0.0)
+        mark = (float(r.current_mark_price)
+                if r.current_mark_price is not None else None)
+        value_now = pnl = pnl_pct = None
+        if mark is not None:
+            value_now = round(mark * shares, 2)
+            pnl = round(value_now - usdc_in, 2)
+            pnl_pct = round(pnl / usdc_in, 4) if usdc_in > 0 else 0.0
+            unrealized += pnl
+            unrealized_known = True
+        positions.append(PMPositionRow(
             question=r.market_question or r.market_slug,
             outcome=(r.outcome or "").upper(),
-            shares=int(r.quantity or 0),
+            shares=shares,
             entry=float(r.entry_price or 0.0),
-            usdc_in=float(r.usdc_in or 0.0),
-            mark=(float(r.current_mark_price)
-                  if r.current_mark_price is not None else None),
+            usdc_in=usdc_in,
+            mark=mark,
             status=r.status,
-        )
-        for r in rows
-    ]
+            value_now=value_now,
+            pnl=pnl,
+            pnl_pct=pnl_pct,
+        ))
     exposure = sum(p.usdc_in for p in positions)
+
+    closed: list[PMClosedRow] = []
+    realized = 0.0
+    wins = losses = 0
+    for t in closed_rows:
+        rp = float(t.realized_pnl or 0.0)
+        realized += rp
+        won = rp >= 0
+        wins += 1 if won else 0
+        losses += 0 if won else 1
+        closed.append(PMClosedRow(
+            question=t.market_question or t.market_slug,
+            outcome=(t.outcome or "").upper(),
+            shares=int(t.quantity or 0),
+            entry=float(t.entry_price or 0.0),
+            exit=float(t.exit_price or 0.0),
+            pnl=round(rp, 2),
+            pnl_pct=round(float(t.realized_pnl_pct or 0.0), 4),
+            reason=_PM_EXIT_PLAIN.get(t.exit_reason, t.exit_reason or "closed"),
+            won=won,
+        ))
 
     rules = [
         PMRule("Max per bet", f"${c.polymarket_max_per_position_usd:.0f}",
@@ -1094,6 +1174,9 @@ async def polymarket_overview(
         exposure_usd=round(exposure, 2), status_line=status_line,
         positions=positions, rules=rules, strategies=strategies,
         readiness=readiness,
+        unrealized_pnl_usd=(round(unrealized, 2) if unrealized_known else None),
+        realized_pnl_usd=round(realized, 2), wins=wins, losses=losses,
+        closed=closed,
     )
 
 
@@ -1107,6 +1190,7 @@ __all__ = [
     "CostRow",
     "EquitySeries",
     "FunnelStep",
+    "PMClosedRow",
     "PMPositionRow",
     "PMReadyStep",
     "PMRule",

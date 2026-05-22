@@ -290,13 +290,35 @@
 
     {% elif active_tab == "trades" %}
       {% if venue == 'pm' %}
-      <div class="lead">Your open Polymarket positions.</div>
+      <div class="lead">Open Polymarket bets with live value, then settled bets.</div>
+      {% if pm.positions or pm.closed %}
+      <div class="kpis">
+        <div class="kpi"><div class="k">Open vs cost</div>
+          {% if pm.unrealized_pnl_usd is not none %}<div class="v {{ 'up' if pm.unrealized_pnl_usd >= 0 else 'down' }}">{{ '+' if pm.unrealized_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(pm.unrealized_pnl_usd|abs) }}</div>{% else %}<div class="v">—</div>{% endif %}
+        </div>
+        <div class="kpi"><div class="k">Realised</div><div class="v {{ 'up' if pm.realized_pnl_usd >= 0 else 'down' }}">{{ '+' if pm.realized_pnl_usd >= 0 else '-' }}${{ '%.2f'|format(pm.realized_pnl_usd|abs) }}</div></div>
+        <div class="kpi"><div class="k">Record</div><div class="v">{{ pm.wins }}W&middot;{{ pm.losses }}L</div></div>
+      </div>
+      {% endif %}
       {% if pm.positions %}
+      <div class="section-h">Open right now — {{ pm.positions|length }}</div>
       {% for p in pm.positions %}
-      <div class="story"><div class="head"><span class="sym">{{ p.outcome }}</span><div class="pnlbig"><div class="v">${{ '%.2f'|format(p.usdc_in) }}</div><div class="k">cost</div></div></div><div class="mini">{{ p.question }}</div></div>
+      <div class="story"><div class="head"><span class="sym">{{ p.outcome }}</span>
+        <div class="pnlbig">{% if p.pnl is not none %}<div class="v {{ 'up' if p.pnl >= 0 else 'down' }}">{{ '+' if p.pnl >= 0 else '-' }}${{ '%.2f'|format(p.pnl|abs) }}</div><div class="k">P&amp;L now</div>{% else %}<div class="v">${{ '%.2f'|format(p.usdc_in) }}</div><div class="k">cost</div>{% endif %}</div></div>
+        <div class="mini">{{ p.question }}</div>
+        <div class="mini" style="margin-top:6px">{{ p.shares }} shares · entry ${{ '%.2f'|format(p.entry) }}{% if p.mark is not none %} · now ${{ '%.2f'|format(p.mark) }}{% endif %}</div></div>
       {% endfor %}
       {% else %}
-      <div class="empty"><span class="em">🔮</span>No Polymarket bets yet. Fund the wallet (see Overview) and they'll appear here.</div>
+      <div class="empty"><span class="em">🔮</span>No open Polymarket bets yet. Fund the wallet (see Overview) and they'll appear here.</div>
+      {% endif %}
+      {% if pm.closed %}
+      <div class="section-h" style="margin-top:1.4rem">Settled bets</div>
+      {% for t in pm.closed %}
+      <div class="story"><div class="head"><span class="sym">{{ t.outcome }}</span>
+        <div class="pnlbig"><div class="v {{ 'up' if t.won else 'down' }}">{{ '+' if t.pnl >= 0 else '-' }}${{ '%.2f'|format(t.pnl|abs) }}</div><div class="k">{{ '%+.0f'|format(t.pnl_pct*100) }}%</div></div></div>
+        <div class="mini">{{ t.question }}</div>
+        <div class="mini" style="margin-top:6px">{{ t.reason }} · ${{ '%.2f'|format(t.entry) }} → ${{ '%.2f'|format(t.exit) }}</div></div>
+      {% endfor %}
       {% endif %}
       {% else %}
       {% if open_stories %}
