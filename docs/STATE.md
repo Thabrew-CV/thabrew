@@ -7,13 +7,33 @@
 > canonical specs live in `docs/0X-*.md`; the phase ledger lives in
 > `docs/07-build-phases.md`; project rules live in `CLAUDE.md`.
 >
-> Last synced: 2026-05-21 (**LIVE TRADING on Hyperliquid mainnet**, full
+> Last synced: 2026-05-22 (**LIVE TRADING on Hyperliquid mainnet**, full
 > LLM stack auto-executing 24/7 on the VPS; auto-execute floor 0.60;
 > control center `/cc` rebuilt (5 tabs + venue toggle + equity chart +
 > calibration scoreboard); cost-optimised — relevance filter on,
 > `ANTHROPIC_DAILY_BUDGET_USD=5`, `SCANNER_INTERVAL_SECONDS=90`, Opus
 > prompt-improver off; sizing ladder raised to 8/20/25/30 + confidence
 > prompt de-anchored).
+>
+> **2026-05-22 forensic fixes (all live on the VPS):**
+> 1. **Liquidity floor $10M -> $2M** (`min_perp_24h_volume_usd`). The $10M
+>    floor was too high for our tiny tranche and falsely rejected liquid
+>    majors (e.g. BNB ~$7M/24h on HL). The size-relative cap (0.5% of
+>    last-hour volume) remains the precise slippage guard.
+> 2. **Reconciliation self-heal (the "6-of-5 positions" fix).** The
+>    reconciler now CLOSES stale local rows — phantoms (exchange flat) and
+>    duplicate fragments (exchange holds one, DB has several) — debounced
+>    over 2 consecutive passes, DB-only (never touches the exchange), with
+>    an audit `reconciliation_close` event + Telegram alert. Fixed the
+>    symbol-collapse bug that hid duplicate same-symbol rows. Verified
+>    live: local book 6 -> 3, matching HL truth.
+> 3. **Synthesis de-penalised (confidence flatness fix).** The multi-angle
+>    SYNTH overlay applied a flat mechanical penalty (avg / -0.10 / -0.15)
+>    whenever bull and bear disagreed — but they are adversarial BY
+>    ASSIGNMENT and disagree almost always, so the penalty fired
+>    universally and crushed every score into a 0.60-0.64 cluster. Replaced
+>    with merit-based judgment over the full 0.60-0.95 range. Watch the
+>    Playbook calibration scoreboard as new trades close.
 
 ---
 

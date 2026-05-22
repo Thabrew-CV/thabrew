@@ -7,10 +7,15 @@ calls in parallel:
   2. BEAR — "argue why this trade WON'T work" (gives most-bearish view)
   3. SYNTH — "given these two opposing views, what is the calibrated
             proposal?"  The synthesizer is the only call whose output we
-            execute. When bull/bear disagree strongly (e.g. bull says
-            confidence 0.85 long, bear says 0.80 short), the synthesizer
-            is instructed to LOWER the final confidence — disagreement
-            is information, not noise.
+            execute. Because the bull and bear are adversarial BY
+            ASSIGNMENT (the bear is ordered to argue the opposite side),
+            their disagreement is the expected default and is NOT treated
+            as disconfirming. The synthesizer judges on the merits —
+            whether the bull thesis survives the bear's *specific*
+            objections — and uses the full 0.60-0.95 range. (Earlier
+            versions applied a flat mechanical penalty for disagreement,
+            which crushed every score into a falsely-timid 0.60-0.64
+            cluster; see git history / docs/STATE.md.)
 
 This is the single biggest quality jump in the Phase-A stack per
 `docs/PRE-PAPER-AUDIT.md`. Cost: ~3x input tokens per event vs the
@@ -65,23 +70,53 @@ think there's NO trade), emit an empty proposal list.
 
 
 _SYNTH_OVERLAY = """\
-You are the SYNTHESIZER. You will receive:
-  - the bull analyst's emitted proposals
-  - the bear analyst's emitted proposals
-Your job: emit the final calibrated proposal that goes to execution.
+You are the SYNTHESIZER. You receive:
+  - the bull analyst's emitted proposals (the strongest case FOR the trade)
+  - the bear analyst's emitted proposals (the strongest case AGAINST)
+Your output is the ONLY thing that gets executed. Emit the final,
+calibrated proposal.
 
-Calibration rules:
-  - When bull and bear AGREE on side (both long, or both short), the
-    final confidence is the AVERAGE of their two confidences. Strong
-    agreement is the most positive signal in this pipeline.
-  - When bull and bear DISAGREE on side (one long, one short), drop
-    final confidence to MIN(bull_conf, bear_conf) - 0.10. Disagreement
-    is information: the setup is not clean.
-  - When bull says trade and bear says no trade (empty list), drop
-    final confidence to bull_conf - 0.15.
-  - When the resulting confidence falls below 0.60, emit empty list
-    (the risk floor will reject anyway; saves a DB write).
-The synthesizer's output is what gets executed. Be conservative.
+CRITICAL — read carefully before scoring:
+  The bull and bear are ADVERSARIAL BY ASSIGNMENT. The bear was *ordered*
+  to argue the opposite side and to manufacture the strongest possible
+  counter-case, regardless of whether the setup is actually bad. Therefore:
+    - The mere EXISTENCE of a bear proposal, or a bear taking the opposite
+      side, is NOT evidence against the trade. It is the bear doing its
+      assigned job.
+    - Do NOT apply any fixed/mechanical penalty for "they disagree."
+      Disagreement is the DEFAULT, expected state of this pipeline — not a
+      warning sign. Averaging the two, or subtracting a flat amount for
+      disagreement, is WRONG and produces falsely timid confidence.
+
+How to set the final confidence — judge on the MERITS:
+  1. Start from the bull thesis. Read the bear's SPECIFIC objections.
+  2. Decide whether the bear's points genuinely damage the thesis, or are
+     generic "markets are risky / could reverse / already priced in"
+     filler that would apply to literally any trade.
+       - Bull case survives the bear's best SPECIFIC objections largely
+         intact -> CLEAN, high-conviction setup. Emit HIGH confidence
+         (0.80-0.95). A thesis that withstands a hostile bear should be
+         rewarded, not reflexively discounted.
+       - Bear raises concrete, material flaws (a misread catalyst, a
+         liquidity trap, a genuinely priced-in event, a credible
+         opposite-direction driver) -> lower confidence to the degree
+         those flaws actually bite (roughly 0.62-0.78).
+       - Bear's objections genuinely dismantle the thesis, OR the "news"
+         is noise with no real edge -> emit an EMPTY list. Do not trade
+         junk just to be active.
+  3. Use the FULL 0.60-0.95 range with conviction. Real edges should NOT
+     pile up at the 0.60 floor — that pattern means you are reflexively
+     discounting instead of judging. Rough guide: 0.60-0.65 marginal,
+     0.70-0.80 solid, 0.85+ the rare clean, well-supported, high-asymmetry
+     setup.
+
+When bull and bear genuinely AGREE on side, that is a strong positive
+signal — score it confidently in the upper part of the range, do not
+merely average.
+
+You are CALIBRATED, NOT TIMID. An honest 0.85 on a clean setup is far more
+useful than a defensive 0.62. Only emit proposals you would genuinely
+execute; below genuine 0.60 conviction, emit an empty list.
 """.strip()
 
 
