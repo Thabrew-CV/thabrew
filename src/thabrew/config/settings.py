@@ -33,6 +33,15 @@ class Settings(BaseSettings):
     hyperliquid_private_key: SecretStr | None = None
     hyperliquid_testnet: bool = True
     hyperliquid_main_address: str | None = None
+    hyperliquid_min_order_notional_usd: float = Field(
+        default=5.0,
+        ge=0.0,
+        description="Dust-fill floor. If the venue partially fills an order "
+        "far below the intended size (near-empty margin), positions below "
+        "this notional are closed and rejected instead of kept as a "
+        "pointless dust trade. 0 disables. Legit trades are ~$100 notional, "
+        "so $5 only catches margin-starved scraps.",
+    )
 
     # ── Bybit ───────────────────────────────────────────────────────────────
     bybit_api_key: SecretStr | None = None

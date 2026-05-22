@@ -401,6 +401,63 @@ class TestPlaceMarketWithBrackets:
 
 
 # ────────────────────────────────────────────────────────────────────────────
+# Dust / margin-starved fill guard
+# ────────────────────────────────────────────────────────────────────────────
+
+
+class TestDustFillGuard:
+    """A near-empty margin account can partially fill far below the intended
+    size. With a min-notional floor set, such a dust fill is closed and
+    rejected rather than bracketed and kept."""
+
+    def _client(self, fake_exchange, fake_info, floor):
+        return HyperliquidTradingClient(
+            account_address="0xtest", exchange=fake_exchange, info=fake_info,
+            min_order_notional_usd=floor,
+        )
+
+    async def test_dust_fill_closed_and_rejected(self, fake_exchange, fake_info):
+        c = self._client(fake_exchange, fake_info, floor=5.0)
+        # Filled 0.01 SOL @ $100 = $1 notional, below the $5 floor.
+        fake_exchange.market_open_resp = _ok_entry_resp(oid=1001, sz=0.01, px=100.0)
+        with pytest.raises(OrderPlacementError) as exc:
+            await c.place_market_with_brackets(
+                symbol="SOL", side="long", quantity=5.0, leverage=2.0,
+                stop_price=95.0, tp_price=110.0, client_order_id="c1",
+            )
+        assert exc.value.kind == "entry_rejected"
+        # Dust was closed; no stop/tp triggers were ever placed.
+        assert any(call[0] == "market_close" for call in fake_exchange.calls)
+        assert not any(call[0] == "order" for call in fake_exchange.calls)
+
+    async def test_normal_fill_above_floor_not_rejected(
+        self, fake_exchange, fake_info,
+    ):
+        c = self._client(fake_exchange, fake_info, floor=5.0)
+        # 0.05 BTC @ $50k = $2,500 — well above the floor; places normally.
+        fake_exchange.market_open_resp = _ok_entry_resp(oid=1001, sz=0.05, px=50000.0)
+        fake_exchange.order_resps = [_ok_resting_resp(2001), _ok_resting_resp(2002)]
+        result = await c.place_market_with_brackets(
+            symbol="BTC", side="long", quantity=0.05, leverage=5.0,
+            stop_price=49000.0, tp_price=52000.0, client_order_id="c1",
+        )
+        assert result.filled_quantity == 0.05
+        assert result.stop_order_id == "2001"
+        assert not any(call[0] == "market_close" for call in fake_exchange.calls)
+
+    async def test_floor_zero_disables_guard(self, fake_exchange, fake_info):
+        # Default floor 0 → dust is NOT rejected (legacy behaviour preserved).
+        c = self._client(fake_exchange, fake_info, floor=0.0)
+        fake_exchange.market_open_resp = _ok_entry_resp(oid=1001, sz=0.01, px=100.0)
+        fake_exchange.order_resps = [_ok_resting_resp(2001), _ok_resting_resp(2002)]
+        result = await c.place_market_with_brackets(
+            symbol="SOL", side="long", quantity=0.01, leverage=2.0,
+            stop_price=95.0, tp_price=110.0, client_order_id="c1",
+        )
+        assert result.filled_quantity == 0.01  # kept, not rejected
+
+
+# ────────────────────────────────────────────────────────────────────────────
 # place_market_with_brackets — failure paths (the most important code path)
 # ────────────────────────────────────────────────────────────────────────────
 

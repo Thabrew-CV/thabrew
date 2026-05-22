@@ -156,11 +156,20 @@ class HyperliquidTradingClient:
         exchange: _ExchangeLike,
         info: _InfoLike,
         default_slippage: float = 0.01,  # 1% — HL recommended for market-open
+        min_order_notional_usd: float = 0.0,
     ) -> None:
         self._address = account_address
         self._exchange = exchange
         self._info = info
         self._slippage = default_slippage
+        # Dust-fill floor. A near-empty margin account can partially fill a
+        # market order far below the intended size (e.g. risk sized $68 but
+        # margin only allowed $0.09 to fill). Such a position is pointless
+        # and misleads the operator. When > 0, a fill whose notional falls
+        # below this floor is closed and rejected as entry_rejected — the
+        # same operator-facing outcome as an outright margin rejection.
+        # 0.0 (default) disables the guard so existing tests are unaffected.
+        self._min_order_notional_usd = max(0.0, float(min_order_notional_usd))
         # Per-asset size precision (`szDecimals`), lazily loaded from HL's
         # `meta()` and cached for the process lifetime. HL rejects an order
         # whose size carries more decimals than the asset allows; the SDK's
@@ -176,11 +185,15 @@ class HyperliquidTradingClient:
         private_key: str,
         account_address: str,
         testnet: bool = False,
+        min_order_notional_usd: float = 0.0,
     ) -> HyperliquidTradingClient:
         exchange, info, address = _build_exchange_and_info(
             private_key=private_key, address=account_address, testnet=testnet,
         )
-        return cls(account_address=address, exchange=exchange, info=info)
+        return cls(
+            account_address=address, exchange=exchange, info=info,
+            min_order_notional_usd=min_order_notional_usd,
+        )
 
     # ── Account / state ────────────────────────────────────────────────────
 
@@ -331,6 +344,29 @@ class HyperliquidTradingClient:
             )
             await self._safe_close(symbol)
             raise
+
+        # 2c. Dust / margin-starved fill guard. If the venue partially filled
+        # far below the intended size (near-empty margin), the resulting
+        # position is pointless and misleading. Close it and reject — same
+        # operator outcome as an outright margin rejection — rather than
+        # bracket and keep a dust position. Skipped when disabled (floor 0)
+        # or when the fill price is unknown (never reject on missing data).
+        if self._min_order_notional_usd > 0.0 and fill_px and fill_qty:
+            fill_notional = fill_qty * fill_px
+            if fill_notional < self._min_order_notional_usd:
+                _log.warning(
+                    "dust_fill_rejected venue=%s symbol=%s filled_notional=%.4f "
+                    "floor=%.2f (margin-starved partial fill); closing dust",
+                    self.venue, symbol, fill_notional,
+                    self._min_order_notional_usd,
+                )
+                await self._safe_close(symbol)
+                raise OrderPlacementError(
+                    f"filled notional ${fill_notional:.4f} below floor "
+                    f"${self._min_order_notional_usd:.2f} — margin-starved "
+                    f"partial fill; closed dust",
+                    kind="entry_rejected", venue=self.venue, symbol=symbol,
+                )
 
         # 3. Stop trigger (reduce-only, market-on-trigger).
         try:

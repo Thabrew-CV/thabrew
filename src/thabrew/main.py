@@ -1606,6 +1606,7 @@ async def _run_live_mode() -> None:
             private_key=settings.hyperliquid_private_key.get_secret_value(),
             account_address=settings.hyperliquid_main_address,
             testnet=False,
+            min_order_notional_usd=settings.hyperliquid_min_order_notional_usd,
         )
 
         # Belt-and-braces: read the live balance once before any orders

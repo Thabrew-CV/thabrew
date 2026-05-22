@@ -410,12 +410,18 @@ class ApprovalOrchestrator:
             )
             return
 
+        # Report the ACTUAL filled notional (qty x entry), not the risk
+        # manager's *intended* size. They diverge when the venue partially
+        # fills a margin-starved order — e.g. risk sized $68 but only $0.09
+        # filled. Showing the intended figure misled the operator about
+        # real exposure. The filled position is the truth.
+        actual_notional = position.quantity * position.entry_price
         _log.info(
             "approval_executed signal=%s venue=%s symbol=%s position_id=%s "
-            "quantity=%.6f leverage=%.2f notional=%.2f",
+            "quantity=%.6f leverage=%.2f notional=%.2f intended_notional=%.2f",
             signal_id, proposal.venue, position.symbol, position.id,
             position.quantity, position.leverage,
-            verdict.notional_usd,
+            actual_notional, verdict.notional_usd,
         )
         await self._safe_alert(
             "approval_executed",
@@ -426,7 +432,7 @@ class ApprovalOrchestrator:
                 "position_id": position.id,
                 "quantity": position.quantity,
                 "leverage": position.leverage,
-                "notional_usd": verdict.notional_usd,
+                "notional_usd": actual_notional,
             },
         )
 
