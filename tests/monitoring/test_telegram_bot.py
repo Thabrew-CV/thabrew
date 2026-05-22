@@ -134,3 +134,89 @@ class TestConfigFromSettings:
         cfg = TelegramBotConfig.from_settings(FakeSettings())
         assert cfg.bot_token == "token-abc"
         assert cfg.chat_id == 12345
+
+
+# ── /close order-manager registration (regression) ─────────────────────────
+#
+# The composer builds the bot before the OrderManagers exist, so without
+# register_order_managers() the /close command failed live with
+# "no order manager registered for venue 'hyperliquid'". These lock the fix.
+
+
+@dataclass
+class _FakeMessage:
+    sent: list[str]
+
+    async def reply_text(self, text: str) -> None:
+        self.sent.append(text)
+
+
+@dataclass
+class _FakeUpdateMsg:
+    effective_chat: _FakeChat | None
+    message: _FakeMessage
+
+
+@dataclass
+class _FakeCtx:
+    args: list[str]
+
+
+@dataclass
+class _FakeTrade:
+    side: str = "short"
+    entry_price: float = 9.43
+    exit_price: float = 9.40
+    realized_pnl: float = 0.0
+
+
+class _FakeOM:
+    def __init__(self) -> None:
+        self.closed: list[tuple[str, str]] = []
+
+    async def force_close(self, symbol: str, *, reason: str) -> _FakeTrade:
+        self.closed.append((symbol, reason))
+        return _FakeTrade()
+
+
+async def _seed_position(session_factory, *, symbol="AVAX", venue="hyperliquid"):
+    from datetime import UTC, datetime
+
+    from thabrew.storage.models import Position
+
+    async with session_factory() as s:
+        s.add(Position(
+            id="p1", signal_id=None, symbol=symbol, venue=venue, side="short",
+            entry_time=datetime.now(UTC), entry_price=9.43, quantity=0.01,
+            leverage=2.0, current_stop_price=9.9, current_tp_price=8.5,
+        ))
+        await s.commit()
+
+
+class TestCloseCommandWiring:
+    def _bot(self, session_factory):
+        return TelegramBot(
+            config=TelegramBotConfig(bot_token="x", chat_id=1),
+            session_factory=session_factory,
+        )
+
+    async def test_close_fails_without_registered_managers(self, session_factory):
+        # Reproduces the live bug: no managers registered -> command errors.
+        await _seed_position(session_factory)
+        bot = self._bot(session_factory)
+        msg = _FakeMessage(sent=[])
+        update = _FakeUpdateMsg(effective_chat=_FakeChat(id=1), message=msg)
+        await bot._cmd_close(update, _FakeCtx(args=["AVAX"]))
+        assert any("no order manager registered" in m for m in msg.sent)
+
+    async def test_register_then_close_invokes_force_close(self, session_factory):
+        # The fix: after register_order_managers, /close flattens the position.
+        await _seed_position(session_factory)
+        bot = self._bot(session_factory)
+        om = _FakeOM()
+        bot.register_order_managers({"hyperliquid": om})  # type: ignore[dict-item]
+        msg = _FakeMessage(sent=[])
+        update = _FakeUpdateMsg(effective_chat=_FakeChat(id=1), message=msg)
+        await bot._cmd_close(update, _FakeCtx(args=["AVAX"]))
+        assert om.closed == [("AVAX", "manual_telegram")]
+        assert any("closed hyperliquid:AVAX" in m for m in msg.sent)

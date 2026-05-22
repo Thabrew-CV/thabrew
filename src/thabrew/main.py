@@ -407,6 +407,14 @@ class _RuntimeHandle:
         dispatcher = VenueDispatcher(order_managers=order_managers)
         venues = sorted(self._clients)
 
+        # Wire the just-built OrderManagers into the bot so the operator's
+        # /close + /close_all commands can flatten positions. The bot was
+        # constructed before these existed (clients are built first), so
+        # without this registration step those commands fail with
+        # "no order manager registered for venue ...".
+        if self._bot is not None:
+            self._bot.register_order_managers(order_managers)
+
         trade_loop = TradeLoop(
             dispatcher=dispatcher,
             session_factory=session_scope,

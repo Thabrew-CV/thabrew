@@ -108,6 +108,17 @@ class TelegramBot:
         # run()/request_stop() coordination.
         self._stop_event: asyncio.Event | None = None
 
+    def register_order_managers(
+        self, order_managers: dict[str, OrderManager],
+    ) -> None:
+        """Attach the per-venue OrderManagers after construction.
+
+        The composer builds the bot *before* the OrderManagers exist, so
+        without this they default to an empty dict and the /close + /close_all
+        commands fail with "no order manager registered for venue ...". This
+        wires them in once the runtime has built them."""
+        self._order_managers = dict(order_managers)
+
     # ── Lazy senders (callable before start; raise if invoked early) ───────
 
     async def send_text(self, text: str) -> None:
