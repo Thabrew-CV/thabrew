@@ -34,11 +34,13 @@ class FakeFetcher:
     def __init__(self, posts: list[XPost] | None = None) -> None:
         self.posts = posts or []
         self.queries: list[str] = []
+        self.sinces: list[datetime] = []
         self.raise_exc: Exception | None = None
         self.closed = False
 
     async def search(self, query, *, since, max_results):
         self.queries.append(query)
+        self.sinces.append(since)
         if self.raise_exc is not None:
             raise self.raise_exc
         return list(self.posts)
@@ -136,6 +138,38 @@ class TestXCatalystFeed:
         f = FakeFetcher()
         await _feed(f).aclose()
         assert f.closed is True
+
+
+class TestIncrementalWindow:
+    async def test_first_call_uses_max_age_then_incremental(self):
+        clock = {"t": _NOW}
+        f = FakeFetcher([_post()])
+        feed = XCatalystFeed(
+            fetcher=f, keywords=["fed"], max_age=timedelta(minutes=60),
+            min_poll_interval=timedelta(0), time_provider=lambda: clock["t"],
+        )
+        await feed.poll()
+        # First call reaches back ~max_age (the initial backlog).
+        assert f.sinces[0] == _NOW - timedelta(minutes=60)
+        # Advance 90s and poll again → fetch only since the last success
+        # (minus the small overlap), NOT a full 60-min re-fetch.
+        clock["t"] = _NOW + timedelta(seconds=90)
+        await feed.poll()
+        assert f.sinces[1] == _NOW - timedelta(seconds=30)  # last success - overlap
+
+    async def test_failed_fetch_does_not_advance_window(self):
+        clock = {"t": _NOW}
+        f = FakeFetcher([_post()])
+        feed = XCatalystFeed(
+            fetcher=f, keywords=["fed"], max_age=timedelta(minutes=60),
+            min_poll_interval=timedelta(0), time_provider=lambda: clock["t"],
+        )
+        f.raise_exc = RuntimeError("boom")
+        await feed.poll()                       # fails, no success mark
+        f.raise_exc = None
+        clock["t"] = _NOW + timedelta(seconds=90)
+        await feed.poll()                       # backfills from max_age, no gap
+        assert f.sinces[1] == (_NOW + timedelta(seconds=90)) - timedelta(minutes=60)
 
 
 class TestThrottle:

@@ -44,6 +44,11 @@ _DEFAULT_MAX_RESULTS = 50
 # x_search call (~$5/1k). Only actually hit Grok every this-many seconds; poll()
 # returns [] cheaply in between. 300s caps spend ~3-5x below the scan cadence.
 _DEFAULT_MIN_POLL_INTERVAL = timedelta(seconds=300)
+# On each poll we fetch only posts since the last SUCCESSFUL fetch (so
+# high-frequency polling pays per post once, not once-per-tick). A small
+# overlap back from that mark guards against boundary gaps; dedup drops the
+# repeats.
+_FETCH_OVERLAP = timedelta(seconds=30)
 
 
 class XPost(BaseModel):
@@ -125,14 +130,20 @@ class XCatalystFeed:
         self._min_poll_interval = min_poll_interval
         self._now = time_provider or (lambda: datetime.now(UTC))
         self._last_fetch_at: datetime | None = None
+        self._last_success_at: datetime | None = None
         self._seen: deque[str] = deque(maxlen=_DEDUP_WINDOW_SIZE)
         self._seen_set: set[str] = set()
 
     async def poll(self) -> list[FeedItem]:
-        """Fetch recent posts, emit FeedItems for new ones. Transient errors
-        return [] (logged, never raised). Cost-throttled: skips the paid Grok
-        call (returns []) until ``min_poll_interval`` has elapsed since the
-        last real fetch, so the scanner's fast cadence can't run up the bill."""
+        """Fetch new posts since the last successful check, emit FeedItems.
+        Transient errors return [] (logged, never raised).
+
+        Cost shape: throttled to ``min_poll_interval`` between real calls, and
+        **incremental** — each call asks only for posts since the last
+        *successful* fetch (bounded by ``max_age`` on the first call / after a
+        gap), so polling fast costs per-post-once, not per-tick. A failed fetch
+        does not advance the success mark, so the next success backfills the
+        gap (no posts lost)."""
         query = build_x_query(self._watchlist, self._keywords)
         if not query:  # pragma: no cover - guarded at construction
             return []
@@ -143,18 +154,25 @@ class XCatalystFeed:
         ):
             return []
         self._last_fetch_at = now
-        cutoff = now - self._max_age
+        age_cutoff = now - self._max_age
+        # Incremental window: only what's new since the last success (with a
+        # small overlap), but never reach further back than max_age.
+        if self._last_success_at is not None:
+            fetch_since = max(self._last_success_at - _FETCH_OVERLAP, age_cutoff)
+        else:
+            fetch_since = age_cutoff
         try:
             posts = await self._fetcher.search(
-                query, since=cutoff, max_results=self._max_results,
+                query, since=fetch_since, max_results=self._max_results,
             )
         except Exception as exc:
             _log.warning("x_fetch_failed query=%r err=%s", query, exc)
             return []
+        self._last_success_at = now
 
         out: list[FeedItem] = []
         for post in posts:
-            item = self._post_to_item(post, now=now, cutoff=cutoff)
+            item = self._post_to_item(post, now=now, cutoff=age_cutoff)
             if item is None:
                 continue
             out.append(item)
