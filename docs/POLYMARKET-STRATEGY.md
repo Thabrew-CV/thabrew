@@ -374,14 +374,15 @@ X first* (politics, sports, crypto announcements, officials' statements).
 4. **Don't** build a sentiment-aggregation product — catalyst *detection* > crowd
    *sentiment* for our size.
 
-**Verdict:** ✅ **GREENLIT (operator, 2026-05-22) · pricing verified · path =
-Grok.** Pilot X as a catalyst feed into the existing router, capital-light,
-measure the lift on the leads→proposal funnel. **Built:** a credential-gated
-catalyst source (`data/feeds/x_catalyst.py`) that plugs into the scanner exactly
-like the RSS feeds, dormant until `X_FEED_ENABLED` + a key are set. **Remaining:**
-wire the live fetcher to **Grok's X Search** (the §8-verified, ~$0-net path via
-the $175/mo free credit) and set `GROK_API_KEY` + `X_WATCHLIST`/`X_KEYWORDS`.
-Only consider a paid X tier if it demonstrably beats RSS **and** the fund grows.
+**Verdict:** ✅ **GREENLIT · verified · BUILT end-to-end (2026-05-22).** Pilot X
+as a catalyst feed into the existing router, capital-light, measure the lift on
+the leads→proposal funnel. **Shipped:** the catalyst source
+(`data/feeds/x_catalyst.py`) **and** the live Grok backend
+(`data/feeds/grok_x_fetcher.py`, xAI Responses API + `x_search`), plugged into
+the scanner like the RSS feeds. **To switch on (operator):** `X_FEED_ENABLED=true`
++ `GROK_API_KEY` (console.x.ai) + `X_WATCHLIST`/`X_KEYWORDS` — runs ~$0 net on
+the $175/mo free credit. Only consider a paid X tier if it demonstrably beats
+RSS **and** the fund grows.
 
 ---
 
