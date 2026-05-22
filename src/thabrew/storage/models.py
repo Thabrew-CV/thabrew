@@ -257,6 +257,10 @@ class PolymarketPosition(Base):
     last_synced_at: Mapped[datetime | None] = mapped_column(
         UTCDateTime(), nullable=True
     )
+    # LLM-emitted confidence the bet was entered at — carried into the trade
+    # row + the calibration scoreboard so per-niche honesty can be graded
+    # (POLYMARKET-STRATEGY §2I). Nullable: pre-existing rows have none.
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     paper: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
@@ -285,6 +289,8 @@ class PolymarketTrade(Base):
     # sold | resolved_win | resolved_loss | redeemed | behavioral_stop
     exit_reason: Mapped[str] = mapped_column(String(32))
     payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Entry confidence, carried from the position (POLYMARKET-STRATEGY §2I).
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     paper: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 

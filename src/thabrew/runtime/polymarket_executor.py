@@ -293,6 +293,7 @@ class PolymarketExecutor:
             realized_pnl=None,
             exchange_order_id=result.order_id,
             last_synced_at=self._now(),
+            confidence=proposed.confidence,
             paper=self._paper,
         )
         async with self._session_factory() as session:

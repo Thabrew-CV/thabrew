@@ -39,9 +39,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from thabrew.data.market_category import classify_category
 from thabrew.execution.protocol import PolymarketClient
+from thabrew.llm.calibration import confidence_to_tier
 from thabrew.storage.models import PolymarketPosition, PolymarketTrade
 from thabrew.storage.schemas import OrderPlacementError
+from thabrew.storage.system_events import write_system_event
 
 _log = logging.getLogger(__name__)
 
@@ -260,14 +263,23 @@ class PolymarketReconciler:
             row = await session.get(PolymarketPosition, position_id)
             if row is None or row.status != "open":
                 return None
+            # Capture everything we need into locals while the row is still
+            # attached — it is deleted below and read again after commit.
+            signal_id = row.signal_id
+            market_slug = row.market_slug
+            market_question = row.market_question
+            outcome = row.outcome
+            confidence = row.confidence
+            paper = bool(row.paper)
             usdc_in = float(row.usdc_in or 0.0)
             realized = round(usdc_out - usdc_in, 6)
             pnl_pct = round(realized / usdc_in, 6) if usdc_in > 0 else 0.0
+            trade_id = str(uuid.uuid4())
             trade = PolymarketTrade(
-                id=str(uuid.uuid4()),
-                signal_id=row.signal_id,
-                market_slug=row.market_slug,
-                market_question=row.market_question,
+                id=trade_id,
+                signal_id=signal_id,
+                market_slug=market_slug,
+                market_question=market_question,
                 outcome=row.outcome,
                 condition_id=row.condition_id,
                 token_id=row.token_id,
@@ -283,16 +295,27 @@ class PolymarketReconciler:
                 fees_paid=0.0,
                 exit_reason=exit_reason,
                 payload=None,
-                paper=row.paper,
+                confidence=confidence,
+                paper=paper,
             )
             session.add(trade)
             await session.delete(row)
             await session.commit()
-            result = CloseResult(
-                position_id=position_id, trade_id=trade.id,
-                exit_reason=exit_reason, exit_price=exit_price,
-                usdc_in=usdc_in, usdc_out=usdc_out, realized_pnl=realized,
-                realized_pnl_pct=pnl_pct, paper=row.paper,
+        result = CloseResult(
+            position_id=position_id, trade_id=trade_id,
+            exit_reason=exit_reason, exit_price=exit_price,
+            usdc_in=usdc_in, usdc_out=usdc_out, realized_pnl=realized,
+            realized_pnl_pct=pnl_pct, paper=paper,
+        )
+        # Calibration: record one data point per settled bet so the scoreboard
+        # can grade per-niche honesty (POLYMARKET-STRATEGY §2I). Best-effort —
+        # a calibration write must never break the close. Only graded bets
+        # (known confidence) are recorded.
+        if confidence is not None:
+            await self._record_calibration(
+                signal_id=signal_id, confidence=confidence,
+                realized_pnl=realized, market_slug=market_slug,
+                market_question=market_question, paper=paper,
             )
         _log.info(
             "polymarket_position_closed id=%s reason=%s exit_px=%.4f "
@@ -302,13 +325,51 @@ class PolymarketReconciler:
         )
         await self._safe_alert(alert_event, {
             "position_id": position_id,
-            "market_slug": trade.market_slug,
-            "outcome": trade.outcome,
+            "market_slug": market_slug,
+            "outcome": outcome,
             "exit_reason": exit_reason,
             "realized_pnl": result.realized_pnl,
             "paper": result.paper,
         })
         return result
+
+    async def _record_calibration(
+        self,
+        *,
+        signal_id: str | None,
+        confidence: float,
+        realized_pnl: float,
+        market_slug: str,
+        market_question: str | None,
+        paper: bool,
+    ) -> None:
+        """Append one calibration data point for a settled Polymarket bet.
+
+        Same payload shape the perp CalibrationAuditor writes (so the shared
+        scoreboard reads both), tagged `venue="polymarket"` + the derived
+        `category` for the per-niche breakdown. Best-effort: never raises into
+        the close path."""
+        try:
+            category = classify_category(market_slug, market_question)
+            await write_system_event(
+                self._session_factory,
+                kind="calibration",
+                severity="info",
+                source="polymarket_reconciler",
+                payload={
+                    "signal_id": signal_id,
+                    "tier": confidence_to_tier(confidence),
+                    "confidence": confidence,
+                    "won": realized_pnl >= 0,
+                    "realized_pnl_usd": realized_pnl,
+                    "venue": "polymarket",
+                    "category": category,
+                    "symbol": market_slug,
+                    "paper": paper,
+                },
+            )
+        except Exception as exc:  # pragma: no cover - defensive
+            _log.error("polymarket_calibration_write_failed err=%s", exc)
 
     async def _safe_alert(self, event: str, payload: dict[str, Any]) -> None:
         if self._alert is None:

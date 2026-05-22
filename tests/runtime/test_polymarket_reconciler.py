@@ -20,7 +20,12 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from thabrew.runtime.polymarket_reconciler import PolymarketReconciler
-from thabrew.storage.models import Base, PolymarketPosition, PolymarketTrade
+from thabrew.storage.models import (
+    Base,
+    PolymarketPosition,
+    PolymarketTrade,
+    SystemEvent,
+)
 from thabrew.storage.schemas import OrderPlacementError, PolymarketOrderResult
 
 _T0 = datetime(2026, 5, 22, 12, 0, tzinfo=UTC)
@@ -258,6 +263,55 @@ class TestSettlement:
 
 
 # ── alerts ────────────────────────────────────────────────────────────────────
+
+
+async def _calibration_events(sf) -> list[dict]:
+    async with sf() as s:
+        rows = (await s.execute(
+            select(SystemEvent).where(SystemEvent.kind == "calibration")
+        )).scalars().all()
+    return [r.payload for r in rows]
+
+
+class TestCalibrationRecording:
+    async def test_settle_writes_calibration_with_venue_and_category(
+        self, session_factory,
+    ):
+        # fed-cuts market + confidence 0.82 → tier_15, category macro.
+        pid = await _seed(session_factory, confidence=0.82)
+        ex = _reconciler(session_factory, FakeClient(), paper=True)
+        await ex.settle_resolved(pid, won=True)
+        events = await _calibration_events(session_factory)
+        assert len(events) == 1
+        p = events[0]
+        assert p["venue"] == "polymarket"
+        assert p["category"] == "macro"      # "fed-cuts-june-2026"
+        assert p["tier"] == "tier_15"        # 0.82
+        assert p["won"] is True
+        assert p["confidence"] == pytest.approx(0.82)
+        assert p["paper"] is True
+
+    async def test_loss_records_won_false(self, session_factory):
+        pid = await _seed(session_factory, confidence=0.65)
+        ex = _reconciler(session_factory, FakeClient(), paper=True)
+        await ex.settle_resolved(pid, won=False)
+        p = (await _calibration_events(session_factory))[0]
+        assert p["won"] is False
+        assert p["tier"] == "tier_5"         # 0.65
+
+    async def test_no_confidence_skips_calibration(self, session_factory):
+        # A position with no recorded confidence is not graded.
+        pid = await _seed(session_factory, confidence=None)
+        ex = _reconciler(session_factory, FakeClient(), paper=True)
+        await ex.settle_resolved(pid, won=True)
+        assert await _calibration_events(session_factory) == []
+
+    async def test_sell_also_records_calibration(self, session_factory):
+        pid = await _seed(session_factory, confidence=0.82)
+        ex = _reconciler(session_factory, FakeClient(), paper=True)
+        await ex.sell_position(pid, min_price=0.70)
+        events = await _calibration_events(session_factory)
+        assert len(events) == 1 and events[0]["won"] is True  # sold at profit
 
 
 class TestAlerts:
