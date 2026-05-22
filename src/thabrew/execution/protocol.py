@@ -98,6 +98,21 @@ class PolymarketClient(Protocol):
         client_order_id: str,
     ) -> PolymarketOrderResult: ...
 
+    async def place_polymarket_sell(
+        self,
+        *,
+        market_slug: str,
+        outcome: str,
+        shares: int,
+        min_price: float,
+        client_order_id: str,
+    ) -> PolymarketOrderResult:
+        """Sell (exit) shares of an open outcome at/above ``min_price`` — the
+        flip-on-catalyst exit (docs/POLYMARKET-STRATEGY.md §2B). No exchange
+        stop exists; this is the behavioural exit primitive the reconciler
+        uses to realise a position before resolution."""
+        ...
+
     async def get_market_price(self, market_slug: str, outcome: str) -> float: ...
 
     async def redeem_resolved(self, condition_id: str) -> dict[str, Any]: ...

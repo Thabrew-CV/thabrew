@@ -58,6 +58,10 @@ class _ClobLike(Protocol):
         self, *, token_id: str, price: float, size: float
     ) -> dict[str, Any]: ...
 
+    def place_limit_sell(
+        self, *, token_id: str, price: float, size: float
+    ) -> dict[str, Any]: ...
+
     def get_price(self, token_id: str, side: str) -> Any: ...
 
     def cancel(self, order_id: str) -> Any: ...
@@ -203,6 +207,49 @@ class PolymarketTradingClient:
         )
         return result
 
+    async def place_polymarket_sell(
+        self,
+        *,
+        market_slug: str,
+        outcome: str,
+        shares: int,
+        min_price: float,
+        client_order_id: str,
+    ) -> PolymarketOrderResult:
+        """Sell (exit) shares of an open outcome at/above ``min_price`` — the
+        behavioural flip-on-catalyst exit (§2B). Mirrors the buy path: place a
+        GTC limit sell, the CLOB matches or rests it; fills are best-effort and
+        reconciled against on-chain state."""
+        token_id = await self._resolve(market_slug, outcome)
+        if not token_id:
+            raise OrderPlacementError(
+                f"could not resolve token_id for {market_slug}/{outcome}",
+                kind="entry_rejected", venue=self.venue, symbol=market_slug,
+            )
+        try:
+            resp = await asyncio.to_thread(
+                self._clob.place_limit_sell,
+                token_id=token_id, price=min_price, size=float(shares),
+            )
+        except OrderPlacementError:
+            raise
+        except Exception as exc:
+            raise OrderPlacementError(
+                f"polymarket sell failed: {exc}",
+                kind="transient", venue=self.venue, symbol=market_slug,
+            ) from exc
+        result = _parse_post_order_response(
+            resp, market_slug=market_slug, outcome=outcome,
+            token_id=token_id, shares=shares, max_price=min_price,
+        )
+        _log.info(
+            "polymarket_sell_placed market=%s outcome=%s shares=%d "
+            "min_px=%.4f status=%s order_id=%s",
+            market_slug, outcome, shares, min_price, result.status,
+            result.order_id,
+        )
+        return result
+
     async def get_market_price(self, market_slug: str, outcome: str) -> float:
         """Current per-share BUY price (best ask) for the outcome, or 0.0
         when unresolvable/unavailable."""
@@ -282,6 +329,21 @@ class _RealClobAdapter:
         )
 
         args = OrderArgs(token_id=token_id, price=price, size=size, side=BUY)
+        signed = self._c.create_order(args)
+        return self._c.post_order(signed, OrderType.GTC)
+
+    def place_limit_sell(
+        self, *, token_id: str, price: float, size: float
+    ) -> dict[str, Any]:
+        from py_clob_client.clob_types import (  # type: ignore[import-not-found]
+            OrderArgs,
+            OrderType,
+        )
+        from py_clob_client.order_builder.constants import (  # type: ignore[import-not-found]
+            SELL,
+        )
+
+        args = OrderArgs(token_id=token_id, price=price, size=size, side=SELL)
         signed = self._c.create_order(args)
         return self._c.post_order(signed, OrderType.GTC)
 
