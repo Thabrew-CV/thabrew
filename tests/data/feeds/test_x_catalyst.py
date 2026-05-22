@@ -184,11 +184,14 @@ class TestFactory:
         assert build_x_catalyst_feed(s) is None
 
     def test_grok_key_activates_feed(self):
-        # With a Grok key + terms, the live fetcher is wired → real feed.
-        feed = build_x_catalyst_feed(_settings())
+        # With a Grok key + terms (no bearer), the Grok backend is wired.
+        s = _settings(grok_api_key="k", x_api_bearer_token=None)
+        feed = build_x_catalyst_feed(s)
         assert feed is not None and feed.source == "x"
 
-    def test_bearer_only_stays_dormant(self):
-        # Grok is the chosen path; an X bearer token alone won't activate it.
+    def test_bearer_token_activates_feed(self):
+        # An X-API bearer token activates the feed via the X-API backend
+        # (the operator's existing X-API credit path).
         s = _settings(grok_api_key=None, x_api_bearer_token="bearer")
-        assert build_x_catalyst_feed(s) is None
+        feed = build_x_catalyst_feed(s)
+        assert feed is not None and feed.source == "x"

@@ -69,9 +69,13 @@ class Settings(BaseSettings):
     # firehose). e.g. "DeItaone,FirstSquawk" / "cpi,rate cut,etf".
     x_watchlist: str = ""
     x_keywords: str = ""
-    # Cost throttle: only hit Grok's paid x_search this often (the scanner
-    # polls far faster). 300s keeps the bill well under the free credit.
+    # Cost throttle: only hit the paid X/Grok search this often (the scanner
+    # polls far faster). 300s default; raise to ~900s to stretch a small
+    # X-API balance across a multi-week pilot.
     x_poll_interval_seconds: float = 300.0
+    # Posts pulled per call. On X-API pay-per-use each post is a billed read
+    # (~$0.005), so keep this low for cost control.
+    x_max_results: int = 10
 
     # ── Polygon RPC ─────────────────────────────────────────────────────────
     polygon_rpc_url: str | None = None

@@ -209,19 +209,21 @@ def _build_live_fetcher(
 ) -> XSearchFetcher | None:
     """Construct the live X-backed fetcher from settings, or None.
 
-    Path = Grok (xAI) x_search — verified §8, ~$0 net via the free credit.
-    The X-API-v2-direct path is intentionally not built (pricing is worse for
-    us); a bearer token alone won't activate the feed.
+    Two interchangeable backends (we use whichever credential is present):
+      1. **X API v2** recent-search — preferred when `X_API_BEARER_TOKEN` is
+         set (uses X-API pay-per-use credit; returns structured tweets).
+      2. **Grok (xAI) x_search** — when `GROK_API_KEY` is set instead.
+    Both return XPosts behind the same interface; cost is bounded by the feed's
+    throttle + max_results.
     """
+    bearer = _secret_value(getattr(settings, "x_api_bearer_token", None))
+    if bearer:
+        from thabrew.data.feeds.x_api_fetcher import XApiV2Fetcher
+        return XApiV2Fetcher(bearer_token=bearer)
     grok_key = _secret_value(getattr(settings, "grok_api_key", None))
     if grok_key:
         from thabrew.data.feeds.grok_x_fetcher import GrokXFetcher
         return GrokXFetcher(api_key=grok_key, allowed_x_handles=watchlist)
-    if _secret_value(getattr(settings, "x_api_bearer_token", None)):
-        _log.warning(
-            "x_api_bearer_token set but the X-API-v2-direct fetcher is not "
-            "built (Grok is the chosen path — §3). Set GROK_API_KEY instead."
-        )
     return None
 
 
@@ -270,8 +272,10 @@ def build_x_catalyst_feed(
         )
         return None
     interval = float(getattr(settings, "x_poll_interval_seconds", 300.0) or 300.0)
+    max_results = int(getattr(settings, "x_max_results", 10) or 10)
     return XCatalystFeed(
         fetcher=fetcher, watchlist=watchlist, keywords=keywords,
+        max_results=max_results,
         min_poll_interval=timedelta(seconds=max(60.0, interval)),
         time_provider=time_provider,
     )
