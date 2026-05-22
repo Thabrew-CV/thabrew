@@ -445,7 +445,7 @@ class TestLiquidity:
     def test_24h_volume_too_low(self) -> None:
         result = evaluate_perp_order(
             _proposed(),
-            _state(market_24h_volume_usd=5_000_000.0),  # < $10M
+            _state(market_24h_volume_usd=1_000_000.0),  # < $2M floor
         )
         _rejected_with(result, "INSUFFICIENT_LIQUIDITY")
 

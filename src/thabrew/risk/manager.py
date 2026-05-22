@@ -269,9 +269,16 @@ class RiskConfig:
     max_stop_pct: float = 0.10                # 10%
     min_rr_ratio: float = 1.2
 
-    # Liquidity.
-    min_perp_24h_volume_usd: float = 10_000_000.0
-    max_size_pct_of_last_hour_volume: float = 0.005  # 0.5%
+    # Liquidity. The ABSOLUTE 24h floor is a coarse "is this market alive at
+    # all" gate; the PRECISE, size-aware guard is
+    # `max_size_pct_of_last_hour_volume` below (our order must be a tiny slice
+    # of recent flow). Lowered $10M -> $2M (operator 2026-05-22): on Hyperliquid
+    # even active mid-alts (e.g. BNB ~$7M/24h) sit under $10M, and at our small
+    # position sizes the size-relative cap — not a big absolute floor — is what
+    # actually protects entry/exit. This unlocks high-conviction mid-alt setups
+    # the $10M floor was needlessly excluding.
+    min_perp_24h_volume_usd: float = 2_000_000.0
+    max_size_pct_of_last_hour_volume: float = 0.005  # 0.5% of last-hour volume
 
     # ── Polymarket (docs/03-risk-rules.md Part B) ───────────────────────
     polymarket_max_per_position_usd: float = 100.0

@@ -156,7 +156,7 @@ Apply the confidence-graded sizing math above. Caps fire in order: leverage cap 
 ### 5. Sizing-dependent checks
 
 10. **Directional exposure.** Would push same-direction notional above `max_directional_exposure × equity` → reject. Reason: `DIRECTIONAL_EXPOSURE_LIMIT`.
-11. **Liquidity check.** Symbol's 24h volume ≥ $10M and our size ≤ 0.5% of last-hour volume. Reason: `INSUFFICIENT_LIQUIDITY`.
+11. **Liquidity check.** Symbol's 24h volume ≥ **$2M** (lowered from $10M, operator 2026-05-22) **and** our size ≤ 0.5% of last-hour volume. Reason: `INSUFFICIENT_LIQUIDITY`. The absolute 24h floor is a coarse "is this market alive" gate; the **size-relative 0.5%-of-last-hour cap is the precise guard** that actually protects entry/exit at our small position sizes. On Hyperliquid even active mid-alts (BNB ~$7M/24h) sit under $10M, so the old floor needlessly excluded tradeable-for-us markets while the size cap already bounds slippage. Not a hard cap — tunable in `RiskConfig.min_perp_24h_volume_usd`.
 12. **Minimum notional.** `notional ≥ exchange.min_notional`. Reason: `BELOW_MIN_NOTIONAL`.
 
 Return `ApprovedOrder(proposed, quantity, leverage, stop_price, tp_price, notional_usd, risk_dollars)`.

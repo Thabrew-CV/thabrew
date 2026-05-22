@@ -70,10 +70,14 @@ exchange-native stops attached at entry, isolated margin, and
      DOWN before `market_open`; a size that rounds to 0 rejects as
      `entry_rejected`. (`src/thabrew/execution/hyperliquid_client.py`,
      commit `efe0993`.)
-- **Risk rails unchanged:** 60% drawdown halt, 25% daily-loss halt, 40%
-  margin/position, max 5 concurrent perps, ≥$10M 24h volume,
-  stop-attached-at-entry, isolated margin, NO_AVERAGING. All verified
-  firing in live logs (BNB correctly rejected at $8.8M < $10M).
+- **Risk rails (hard floors unchanged):** 60% drawdown halt, 25% daily-loss
+  halt, 40% margin/position, max 5 concurrent perps, stop-attached-at-entry,
+  isolated margin, NO_AVERAGING. **Liquidity 24h floor lowered $10M → $2M
+  (operator 2026-05-22)** — the size-relative 0.5%-of-last-hour cap is the
+  precise guard at our small size; on HL active mid-alts (BNB ~$7M) sit under
+  $10M so the old floor over-excluded. The vol=0 cold-start false-reject bug
+  was also fixed (universe-cache pre-warm + defer-on-unverifiable). See
+  `docs/03-risk-rules.md` rule 11.
 
 ---
 

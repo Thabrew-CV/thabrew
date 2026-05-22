@@ -112,7 +112,7 @@ async def test_process_signal_happy_path_opens_paper_position(session_factory):
 
 
 async def test_process_signal_rejected_when_below_min_volume(session_factory):
-    # Volume below 10M → INSUFFICIENT_LIQUIDITY.
+    # Volume below the $2M floor → INSUFFICIENT_LIQUIDITY.
     await _seed(session_factory, universe_volume=1_000.0)
     loop = await _build_loop(session_factory)
     signal = make_trend_signal(

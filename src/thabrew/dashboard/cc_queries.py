@@ -110,10 +110,16 @@ def build_safety_rails(
         limit_label="enforced", fill=1.0, tone="on", kind="badge",
         protects="one bad trade can never drain the whole account.",
     ))
+    _liq_floor = c.min_perp_24h_volume_usd
+    _liq_label = (
+        f"${_liq_floor/1e6:.0f}M+" if _liq_floor >= 1e6
+        else f"${_liq_floor/1e3:.0f}k+"
+    )
     rails.append(SafetyRail(
-        label="Liquidity floor", current_label="$10M+",
+        label="Liquidity floor", current_label=_liq_label,
         limit_label="24h volume", fill=1.0, tone="on", kind="badge",
-        protects="refuses thin markets you couldn't exit cleanly.",
+        protects="refuses thin markets; your small size is also guarded by the "
+                 "0.5%-of-last-hour-volume cap.",
     ))
     rails.append(SafetyRail(
         label="Leverage cap", current_label=f"{c.max_leverage:.0f}x",
