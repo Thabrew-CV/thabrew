@@ -166,6 +166,33 @@ def _make_proposal(
 # ────────────────────────────────────────────────────────────────────────────
 
 
+def test_props_to_block_tolerates_none_stop_tp():
+    """Regression: a bull/bear proposal with a null stop/tp (or thesis) must
+    NOT crash the synthesis formatter — that took down whole scan batches live
+    (`unsupported format string passed to NoneType.__format__`)."""
+    analyzer = MultiAngleAnalyzer(client=object(), enable=True)
+    # A Polymarket proposal legitimately has null stop/tp — that's the case
+    # that crashed `_props_to_block` live.
+    prop = LLMProposal(
+        item_ids=["i-0"],
+        venue="polymarket",
+        symbol_or_market="will-x-happen-by-friday",
+        side="yes",
+        thesis="a thesis long enough to pass the floor",
+        catalyst="a catalyst string",
+        confidence=0.72,
+        time_horizon_hours=24,
+        suggested_stop_pct=None,
+        suggested_tp_pct=None,
+        polymarket_entry_price_max=0.15,
+        polymarket_target_price=0.40,
+    )
+    block = analyzer._props_to_block("BULL", [prop])
+    assert "stop=n/a" in block
+    assert "tp=n/a" in block
+    assert "conf=0.72" in block
+
+
 @pytest.mark.asyncio
 async def test_multi_angle_runs_three_calls_when_enabled(session_factory):
     """Bull + bear + synth = 3 LLM calls per scan when enabled."""

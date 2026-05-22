@@ -251,12 +251,20 @@ class MultiAngleAnalyzer:
     def _props_to_block(self, label: str, props: list[LLMProposal]) -> str:
         if not props:
             return f"({label} emitted NO proposals — no trade.)"
+
+        def _f(v: float | None, spec: str) -> str:
+            # A bull/bear proposal can omit stop/tp (e.g. a Polymarket idea, or
+            # a malformed emit). Never let a None crash the whole batch's
+            # synthesis — render it as "n/a" instead.
+            return format(v, spec) if isinstance(v, (int, float)) else "n/a"
+
         lines = []
         for p in props:
             lines.append(
                 f"- {p.venue} {p.symbol_or_market} {p.side} "
-                f"conf={p.confidence:.2f} stop={p.suggested_stop_pct:.3f} "
-                f"tp={p.suggested_tp_pct:.3f} :: {p.thesis[:120]}"
+                f"conf={_f(p.confidence, '.2f')} "
+                f"stop={_f(p.suggested_stop_pct, '.3f')} "
+                f"tp={_f(p.suggested_tp_pct, '.3f')} :: {(p.thesis or '')[:120]}"
             )
         return "\n".join(lines)
 
