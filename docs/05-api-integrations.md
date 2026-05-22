@@ -25,11 +25,17 @@ All external services this system talks to.
 - TPSL orders for exchange-managed stop and TP.
 - IOC for fast-fill discipline on event plays.
 
+**Order sizing safeguards (`HyperliquidTradingClient`):**
+
+- Size is rounded DOWN to the asset's `szDecimals` (from `meta()`); if it rounds to 0 the order is rejected (`entry_rejected`) rather than sent as a zero.
+- **Dust-fill guard** (`HYPERLIQUID_MIN_ORDER_NOTIONAL_USD`, default $5): a near-empty margin account can *partially* fill a market order far below the intended size. Any fill whose notional is below the floor is **closed and rejected** (`entry_rejected`) so the book never carries a pointless dust position. 0 disables.
+- Isolated margin is asserted post-entry; a cross-margined position is closed immediately (CLAUDE.md rule 11).
+
 **Rate limits:** 1200/min Info, 1200/min Exchange. Plenty.
 
 **Endpoint policy — market data always uses mainnet.** `HYPERLIQUID_TESTNET=true` only affects *order placement* and *authenticated account endpoints* (`HyperliquidTradingClient`). Market data reads (info endpoint candles, all_mids, volume, funding, universe — `HyperliquidReadClient`) always hit the mainnet info endpoint, regardless of the flag. Rationale:
 
-  1. **Paper mode simulates against real market conditions.** Testnet has ~1/10,000th the liquidity of mainnet — a Phase 5 inject_test_signal run on BTC under testnet data showed 24h volume around $2.9M, which the risk manager correctly rejected as `INSUFFICIENT_LIQUIDITY` (rule 10 of `docs/03-risk-rules.md` requires $10M min). Routing reads to mainnet means paper-mode and backtest signals see the same liquidity profile live trading would.
+  1. **Paper mode simulates against real market conditions.** Testnet has ~1/10,000th the liquidity of mainnet, so testnet volumes are not representative for any risk decision (the 24h floor is now $2M — see `docs/03-risk-rules.md` rule 11 — and the size-relative 0.5%-of-last-hour cap is the precise guard). Routing reads to mainnet means paper-mode and backtest signals see the same liquidity profile live trading would.
   2. **Backtests + live signal evaluation need representative liquidity.** Testnet candle volumes aren't meaningful for any strategy decision.
   3. **No credential leak risk.** The mainnet info endpoint is public and unauthenticated.
 

@@ -34,17 +34,43 @@
 >    universally and crushed every score into a 0.60-0.64 cluster. Replaced
 >    with merit-based judgment over the full 0.60-0.95 range. Watch the
 >    Playbook calibration scoreboard as new trades close.
+> 4. **Haiku triage gate LIVE** (`LLM_TRIAGE_ENABLED=true`, `src/thabrew/llm/triage.py`).
+>    A cheap Haiku call screens each scan's fresh news BEFORE the expensive
+>    Sonnet multi-angle pass, keeping only genuinely-tradeable catalysts
+>    (`LLM_TRIAGE_MAX_KEEP=8`). Stops the bot going blind mid-day on the $5
+>    budget and loosens the keyword pre-filter so Haiku (not a regex) judges
+>    relevance — wider, smarter intake. Diagnosis that motivated it: only 15
+>    signals in 31h, budget hit "over" 176x (blind half of each day).
+> 5. **Dust-fill guard + honest "trade placed" alert.** A near-empty margin
+>    account partially filled AVAX at 0.01 ($0.09) instead of rejecting; the
+>    alert also showed the *intended* $68 notional, not the real fill. Now
+>    the HL client rejects fills below `HYPERLIQUID_MIN_ORDER_NOTIONAL_USD`
+>    ($5; closes the dust, raises entry_rejected — same outcome as a margin
+>    rejection), and the alert reports the ACTUAL notional (qty x entry).
+> 6. **`/close` + `/close_all` wiring fix.** The Telegram bot was built
+>    before the OrderManagers existed, so `self._order_managers` defaulted to
+>    `{}` and the whole /close family was dead ("no order manager registered
+>    for venue 'hyperliquid'"). Added `TelegramBot.register_order_managers`,
+>    called from the runtime composer. Verified live: `/close AVAX` closed
+>    the dust, book back to a clean 3=3.
+> 7. **Verifier `title` crash fix** (exposed by the wider triage intake):
+>    `verifier._build_user` read `it.title` but `FeedItem` has no such field.
+>
+> Test/lint baseline after the above: `pytest -q` -> **1007 passing**,
+> `ruff check src tests` clean.
 
 ---
 
 ## 1. Where we are
 
-**🟢 LIVE on Hyperliquid mainnet with real capital (~$71 tranche).**
-The full inference → risk → execution → reconciliation loop runs 24/7
-on the VPS, independent of the operator's PC. First two real-money
-positions executed 2026-05-21 (HYPE long, SOL long), both with
-exchange-native stops attached at entry, isolated margin, and
-`reconciliation_tick db=2 exchange=2 matched=2 discrepancies=0`.
+**🟢 LIVE on Hyperliquid mainnet with real capital (~$68 account value,
+2026-05-22).** The full inference → risk → execution → reconciliation loop
+runs 24/7 on the VPS, independent of the operator's PC. Currently holds 3
+reconciled positions (BTC short, HYPE long, SUI long); the book is fully
+deployed (margin-bound — the bot finds more trades than $68 can fund). All
+positions carry exchange-native stops attached at entry, isolated margin,
+and reconcile clean: `reconciliation_tick db=3 exchange=3 matched=3
+discrepancies=0`.
 
 **Live runtime summary:**
 
@@ -73,7 +99,7 @@ exchange-native stops attached at entry, isolated margin, and
   chart, leads→trade cost funnel, calibration scoreboard, rejection
   reasons. Desktop in v2's look (v2.html untouched); mobile bottom-tab app.
   Note: 0.60 is the auto-execute floor, NOT a guarantee of execution —
-  the risk rails (directional-exposure 8× equity, ≥$10M liquidity, max
+  the risk rails (directional-exposure 8× equity, ≥$2M liquidity, max
   5 concurrent, no-averaging) still filter qualifying proposals; a
   blocked proposal logs `approval_recheck_failed` / `risk_rejected`,
   which is the rail working, not an execution error.

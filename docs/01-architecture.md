@@ -103,12 +103,12 @@ See `docs/03-risk-rules.md`. Pure function: takes a proposed order, returns appr
 ### Execution layer (`src/execution/`)
 
 - Exchange clients: one per venue (`hyperliquid_client.py`, `bybit_client.py`). Both implement the same `ExchangeClient` protocol so strategies are venue-agnostic.
-- Order manager: takes risk-approved orders, places them with stops attached, tracks lifecycle.
-- Reconciliation loop: every 60 seconds, fetches exchange positions and compares to local DB. Discrepancies are logged at ERROR level and pushed to Telegram.
+- Order manager: takes risk-approved orders, places them with stops attached, tracks lifecycle. The HL client rejects margin-starved partial fills below `HYPERLIQUID_MIN_ORDER_NOTIONAL_USD` (closes the dust, raises `entry_rejected`) so a near-empty wallet never leaves a pointless dust position.
+- Reconciliation loop (`src/thabrew/execution/reconciliation.py`): every cycle it fetches exchange positions and compares to local DB. **Self-healing (2026-05-22):** beyond logging + Telegram, when `auto_close_stale=True` (live runtime) it CLOSES stale local rows after the row is seen stale for `close_after_misses` (=2) consecutive passes — a debounce so a single transient exchange read can never delete a real position. Two stale cases: **phantoms** (exchange flat on a symbol the DB still holds) and **duplicate fragments** (exchange holds one net position but the DB has several rows for the symbol — it keeps the row best matching exchange truth and retires the rest). Closing is **DB-only** (never touches the exchange; the venue-side stop/TP still protects the real position; a wrong close is re-detected next pass as `missing_in_db`). It writes a `reconciliation_close` audit event + alert and deliberately does NOT write a fabricated-PnL `Trade` row (that would pollute calibration).
 
 ### Monitoring (`src/monitoring/`)
 
-- Telegram bot: handles `/status`, `/positions`, `/pnl`, `/halt`, `/resume` commands. Also receives event-play approval taps.
+- Telegram bot: handles `/status`, `/positions`, `/pnl`, `/trades`, `/halt`, `/resume`, `/close <symbol>`, `/close_all`, `/budget`, `/redemptions`. Also receives event-play approval taps. The `/close` family flattens via `OrderManager.force_close`; the bot is given the per-venue OrderManagers at composition time through `register_order_managers` (without that wiring the commands fail with "no order manager registered").
 - Structured logs to `logs/<component>.jsonl`, rotated daily.
 - Simple text-based dashboard via `python -m src.monitoring.dashboard` (uses `rich` library).
 

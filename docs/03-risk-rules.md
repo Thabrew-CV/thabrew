@@ -161,6 +161,16 @@ Apply the confidence-graded sizing math above. Caps fire in order: leverage cap 
 
 Return `ApprovedOrder(proposed, quantity, leverage, stop_price, tp_price, notional_usd, risk_dollars)`.
 
+> **Execution-layer dust guard (2026-05-22, separate from the risk manager).**
+> The risk manager sizes against *equity*, but on a near-empty margin account
+> the exchange can *partially* fill far below the sized notional (live example:
+> risk sized ~$68 but only $0.09 filled). The HL client therefore rejects any
+> fill below `HYPERLIQUID_MIN_ORDER_NOTIONAL_USD` (default $5) — it closes the
+> scrap and raises `entry_rejected`, the same operator outcome as a margin
+> rejection — instead of keeping a pointless dust position. This lives in
+> `src/thabrew/execution/hyperliquid_client.py`, not the risk manager, because
+> the dust only appears *after* the fill. See `docs/01-architecture.md`.
+
 ---
 
 ## Pre-trade checks — Polymarket (run in order)

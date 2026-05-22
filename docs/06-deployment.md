@@ -218,6 +218,26 @@ Important events also push to Telegram regardless of log level: drawdown halts, 
 - Heartbeat: Thabrew pings Telegram once an hour with a one-line status. If no ping for 90 minutes, **operator should investigate**.
 - Equity curve: dumped daily to `backups/thabrew-equity-YYYYMMDD.csv` for off-system analysis.
 
+### Operator Telegram commands
+
+The bot answers these from the authorised chat:
+
+- `/status`, `/positions`, `/pnl`, `/trades` — read-only state.
+- `/budget`, `/redemptions` — AI spend bands; Polymarket redemption status.
+- `/halt`, `/resume` — manual kill-switch / clear.
+- **`/close <symbol>`** — flatten one position (e.g. `/close AVAX`). **`/close_all`** — flatten everything. Both route through `OrderManager.force_close` (real exchange close) and reply with realised P&L.
+
+> The `/close` family needs the OrderManagers wired into the bot via
+> `register_order_managers` at composition (done in `run_main_loop`).
+> Without it the commands reply "no order manager registered for venue …".
+> This is the operator's manual flatten path — closing a live position is a
+> trade the **operator** triggers; the assistant never sends it directly.
+
+### New runtime knobs (2026-05)
+
+- `HYPERLIQUID_MIN_ORDER_NOTIONAL_USD` (default 5.0) — dust-fill guard; rejects margin-starved partial fills below this notional. 0 disables.
+- `LLM_TRIAGE_ENABLED` (recommended `true`), `LLM_TRIAGE_MODEL`, `LLM_TRIAGE_MAX_KEEP` — the Haiku triage gate (see `docs/02-strategies.md → Live inference pipeline`).
+
 ---
 
 ## Rollback procedure

@@ -263,8 +263,8 @@ A parameter set is acceptable for live deployment only if all of these hold on o
 ## Strategy 2 — LLM Event Router (PRIMARY)
 
 **Venues:** Hyperliquid (perps) or Polymarket. (Bybit code is dormant per `docs/05-api-integrations.md → Bybit`.)
-**Automation:** Semi-automated. Bot proposes, operator approves on Telegram (15-min timeout), bot executes on selected venue.
-**Frequency:** Scanner runs every 5 minutes.
+**Automation:** **Fully automatic on Hyperliquid** (Phase A, live 2026-05). Proposals at or above the auto-execute confidence floor (`LIVE_AUTO_EXECUTE_CONFIDENCE_FLOOR`, currently **0.60**) are placed automatically after a final risk re-check; the risk rails still filter every one. The Telegram approval-card path remains for floors set above the band. Polymarket stays operator-approved until funded.
+**Frequency:** EventScanner tick is configurable (`SCANNER_INTERVAL_SECONDS`, default 120s). A parallel hourly proactive market sweep (`MARKET_SWEEP_*`) evaluates the top-liquidity universe directly.
 **Capital allocation:** Up to 60% of active capital (the binding constraint is per-position margin cap from `docs/03-risk-rules.md`, not this percentage).
 
 ### What this strategy does
@@ -319,14 +319,22 @@ Defined in `docs/05-api-integrations.md`:
 Cheap rules first to avoid burning tokens:
 
 - Item must be < 60 minutes old.
-- Must mention or relate to a symbol in our crypto universe OR an active Polymarket market.
 - Must not be a duplicate (hash + 24h dedup window).
+- **Relevance pre-filter** (`EVENT_RELEVANCE_ENABLED`, default on): a free, rules-based gate — only items naming a coin in `MARKET_SWEEP_SYMBOLS` (ticker or alias) pass. **When the Haiku triage gate is on this regex is loosened**, because Haiku (not a regex) then judges relevance — wider, smarter intake.
 
-Filtered items batch up to 20 per LLM call.
+### Live inference pipeline (Phase A, 2026-05)
+
+The single-call path below is the legacy skeleton; the live pipeline runs these stages in order, each cheaper-screens for the next so the daily $5 budget lasts the whole day:
+
+1. **Relevance pre-filter** (free, rules-based) — see above.
+2. **Haiku triage gate** (`LLM_TRIAGE_ENABLED`, live; `src/thabrew/llm/triage.py`). One cheap `claude-haiku-4-5-20251001` call screens the surviving fresh news and keeps only genuinely-tradeable catalysts (max `LLM_TRIAGE_MAX_KEEP`, default 8). This is the stage that stops the bot going blind mid-day on budget — without it, the budget hit "over" 176× in 31h and produced only ~15 signals. Logged as `triage_selected in=N kept=M`.
+3. **Sonnet multi-angle** (`src/thabrew/llm/multi_angle.py`) — for each kept item, three parallel `claude-sonnet-4-6` calls: a **BULL** (strongest case for), a **BEAR** (strongest case against, ordered to take the opposite side), and a **SYNTHESIZER** (the only output that gets executed). **Confidence is merit-based (2026-05-22):** because bull and bear are adversarial *by assignment* they disagree on almost every item, so the synthesizer applies **no** flat mechanical penalty for disagreement (the old `avg / −0.10 / −0.15` rule crushed every score into a 0.60–0.64 cluster). Instead it judges whether the bull thesis survives the bear's *specific* objections and scores across the full **0.60–0.95** range; below genuine 0.60 conviction it emits nothing.
+4. **Opus verifier** (`src/thabrew/llm/verifier.py`) — fires only on proposals with confidence ≥ `LLM_VERIFICATION_THRESHOLD`. A `claude-opus-*` second opinion; strong opposite-side disagreement vetoes the trade, agreement averages in.
+5. **Risk manager → auto-execute** — survivors hit the risk rails (`docs/03-risk-rules.md`); those ≥ the auto-execute floor are placed automatically.
 
 ### LLM prompt structure
 
-Model: `claude-sonnet-4-6` (default). Fallback to `claude-haiku-4-5-20251001` if cost budget exceeded.
+Model: `claude-sonnet-4-6` (default). Fallback to `claude-haiku-4-5-20251001` if cost budget exceeded. (The legacy single-call template below is still the per-angle base prompt the multi-angle overlays wrap.)
 
 Prompt template lives in `src/llm/prompts/event_analysis.py`. Skeleton:
 
