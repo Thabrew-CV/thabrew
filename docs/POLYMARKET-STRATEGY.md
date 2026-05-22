@@ -175,11 +175,25 @@ Re-price faster than the crowd on breaking news. Polymarket markets are about
 **real-world events**, so the primary information source is **X / news**, *not*
 price charts. This is the strongest fit for what we've already built — see §3.
 
-### I. Niche concentration  ✅/⚠️
-Pick arenas where you have data others lack: **crypto-event markets** (overlaps
-our HL expertise), specific **sports**, **macro/CPI/Fed**, culture. Where the
-edge is real → ✅. Beware **illiquid niches**: more mispricing but you can't
-exit — our Part-B `min volume $50k` rail exists exactly to avoid this.
+### I. Niche concentration — broad intake, edge-gated, record-proven  ✅
+**Operating rule (operator-locked 2026-05-22): broad universe, disciplined bet,
+niches earned by our own record.** "Go broad" widens *what we look at*, never
+*when we bet*.
+- **Look wide.** Don't pre-fence the bot to crypto. Consider politics, sports,
+  macro/CPI/Fed, culture — anywhere a catalyst creates a mispricing.
+- **Bet narrow.** A market only gets money when the AI forms a genuine
+  true-probability view, the **edge gate** clears (target beats entry by a
+  margin), confidence clears the floor, and the Part-B liquidity/resolution
+  rails hold. **No edge → no bet**, however interesting the market — breadth must
+  never decay into "buying lottery tickets" (§B).
+- **Let the record pick the niches.** Per the charter's *capital-follows-proven-
+  edge* doctrine we do **not** pre-declare niches. We **tag every bet with a
+  category** and let the calibration scoreboard show *where our confidence is
+  actually honest* (e.g. "sharp on macro, mediocre on sports"). Capital tilts
+  toward the categories that prove out and eases off the ones that don't — a
+  self-correcting loop that *discovers* our edge instead of assuming it.
+- **Illiquid-niche caveat unchanged:** the `min volume $50k` rail keeps us out of
+  markets we can't exit, however juicy the mispricing.
 
 ---
 
@@ -342,9 +356,13 @@ X first* (politics, sports, crypto announcements, officials' statements).
 4. **Don't** build a sentiment-aggregation product — catalyst *detection* > crowd
    *sentiment* for our size.
 
-**Verdict:** ✅ pilot X as a catalyst feed into the existing router, capital-light,
-measure the lift on the leads→proposal funnel. Upgrade to a paid tier *only* if it
-demonstrably improves conversion **and** the fund has grown.
+**Verdict:** ✅ **GREENLIT (operator, 2026-05-22).** Pilot X as a catalyst feed
+into the existing router, capital-light, measure the lift on the leads→proposal
+funnel. Upgrade to a paid tier *only* if it demonstrably improves conversion
+**and** the fund has grown. Build note: ship it as a credential-gated catalyst
+source that conforms to the existing feed interface (dormant until X/Grok creds
+are set), so it plugs into the scanner exactly like the RSS feeds — and verify
+the live X/Grok API surface + pricing (§8) before any spend.
 
 ---
 
@@ -432,9 +450,20 @@ demonstrably improves conversion **and** the fund has grown.
 ---
 
 ## 9. Open questions for the operator
-1. **Niche preference** — lean into **crypto-event** markets (overlaps our HL
-   edge) or go broader (politics/sports)?
-2. **X pilot** — green-light a lean, credit/Grok-based catalyst feed test?
+
+> **Operator decisions — 2026-05-22:**
+> 1. **Niche → BROAD INTAKE, EDGE-GATED, RECORD-PROVEN (refined 2026-05-22).**
+>    *Not* "infinitely broad." Widen the *universe* beyond crypto (politics /
+>    sports / macro / culture), but **every bet still clears the edge gate +
+>    confidence floor + liquidity/resolution rails — no edge, no bet.** Niches
+>    are not pre-declared: we **tag each bet by category** and let the
+>    calibration scoreboard promote the arenas our own record proves we're sharp
+>    in (capital-follows-proven-edge). Full operating rule in **§2I**.
+> 2. **X pilot → GREENLIT (lean).** Build the lean, credit/Grok-based X
+>    catalyst feed into the existing router (§3). Capital-light; measure
+>    leads→proposal lift before any paid tier.
+
+Still open:
 3. **Approval vs auto** — should Polymarket bets auto-execute (like HL at 0.60) or
    surface for your approval at first while we build trust?
 4. Confirm the **fund size** when ready (you said not yet) — it sets how many
