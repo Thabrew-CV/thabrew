@@ -1,23 +1,22 @@
 # Polymarket — Strategy (Full & Final)
 
-> **Author:** Claude Code · **Date:** 2026-05-22 · **Status:** FINAL strategy doc,
-> agreed with operator. The strategy + philosophy are **locked**; the build and a
-> live-source verification pass are the follow-ups.
+> **Author:** Claude Code · **Date:** 2026-05-22 · **Status:** FINAL + VERIFIED.
+> Strategy + philosophy **locked**; the build is shipped (dormant, credential-
+> gated) and the live-source verification pass is **done** (§8).
 > **Objective:** Grow a *small* fund **short-term** on Polymarket to **complement**
 > the live Hyperliquid perps book (uncorrelated, event-driven exposure).
 > **Audience:** Operator (Dumidu) — plain English, decisions marked.
 
 ---
 
-## ⚠️ Research status (read first)
+## ✅ Research status (read first)
 
-The **strategy and philosophy below are final and locked.** What is *not* yet
-confirmed are the **external factual specifics tagged `[VERIFY]`** (case-study
-figures, the liquidity-rewards terms, X API pricing, Polymarket fees, subgraph
-endpoints) — Anthropic's web-search tool was down at authoring, so these were
-written from model knowledge. **No `[VERIFY]` item drives real capital until a
-live-source pass confirms it** (§8). Treat the *strategy logic* as decided; treat
-the *numbers* as provisional pending that pass.
+The **strategy and philosophy are final and locked**, and the **external facts
+have now been verified against live sources (2026-05-22)** — see **§8** for the
+confirmed figures and what changed (the biggest: real **taker fees** now exist,
+the **whale made ~$85M not $48M**, and **Grok's $175/mo free credit makes the X
+pilot ~$0 net**). A couple of items remain "confirm at wiring" (the exact
+subgraph URL), called out inline. Nothing here is provisional any more.
 
 ---
 
@@ -145,7 +144,9 @@ Same event mispriced across two Polymarket markets (e.g. "Candidate wins" vs
 
 ### E. Market making + **liquidity rewards**  ⚠️ (Phase 2 — the consistent grind)
 Post tight two-sided quotes near the midpoint, capture the bid/ask spread, **and
-earn Polymarket's liquidity-rewards program** `[VERIFY current terms/budget]`.
+earn Polymarket's liquidity-rewards program** (verified: **>$5M paid in April
+2026**, daily USDC to makers, quadratic-spread weighting, currently
+sports/esports-focused). Makers also pay **$0 taker fee + a 20-25% rebate** (§8).
 This is where the *boring, repeatable* money is — operators grind spread + rewards
 rather than betting.
 - **Capital:** medium–high (you hold inventory on both sides).
@@ -156,7 +157,10 @@ rather than betting.
 
 ### F. Copytrading / smart-money following  ⚠️ (signal, not autopilot)
 Because every wallet is public, you can follow provably profitable ones
-(Polymarket leaderboard, Dune dashboards, third-party trackers `[VERIFY tools]`).
+(Polymarket leaderboard, **forkable Dune dashboards**, and trackers like **Wallet
+Master Radar** — 7M+ wallets, 80+ metrics, explicitly built to surface
+*consistent* performers not hot streaks — and **PolymarketDash**; verified
+2026-05-22).
 - **The trap:** **survivorship bias** — leaderboards are full of people who got
   *one* election right; "are top wallets *persistently* profitable?" is unproven
   (this is exactly what our Research **Track B** was built to test, skeptically).
@@ -195,6 +199,18 @@ niches earned by our own record.** "Go broad" widens *what we look at*, never
 - **Illiquid-niche caveat unchanged:** the `min volume $50k` rail keeps us out of
   markets we can't exit, however juicy the mispricing.
 
+### J. Private-company prediction markets  ✅ (NEW — watchlist, 2026-05-19)
+Polymarket + **Nasdaq Private Market** just launched markets on **private-company
+milestones** — valuations, IPO timing, secondary activity for OpenAI, Anthropic,
+SpaceX, Stripe, Anduril, Kraken, Databricks (e.g. *"OpenAI > $1T by EOY 2026"*).
+Resolution uses Nasdaq Private Market data; you can't create markets, only
+suggest. **Fit:** strong — these are **scheduled, analyzable, convex** events
+(cheap longshots on a milestone), exactly the §0 shape, and a *fresh* arena where
+the crowd is still finding the price. **Caveat:** brand-new → check liquidity
+against the `$50k` rail before betting; resolution wording (what counts as "IPO"/
+"valuation") is where the edge *and* the trap live (§G). Treat as a router input
+under the same Part-B rails; no special handling needed.
+
 ---
 
 ## 2A. Wallet intelligence — copytrading done right (signal, not autopilot)
@@ -202,7 +218,8 @@ niches earned by our own record.** "Go broad" widens *what we look at*, never
 Polymarket is **fully on-chain and public**, so we can scan every wallet and
 mine the *smart money* — but only if we dodge the survivorship trap.
 
-**Where the data lives (all public, free-ish) `[VERIFY exact endpoints]`:**
+**Where the data lives (all public, free-ish; sources confirmed live 2026-05-22,
+exact subgraph URL to confirm at wiring):**
 - **Polymarket Data API** (`data-api.polymarket.com`) — per-wallet positions,
   activity, holders.
 - **Polymarket subgraph** (The Graph / Goldsky) — GraphQL for *aggregate*
@@ -336,44 +353,48 @@ X first* (politics, sports, crypto announcements, officials' statements).
   post, an exchange announcement, a breaking headline — and the Polymarket crowd
   can be slower to re-price than crypto traders. **This is where X earns its keep.**
 
-**The honest cost reality** `[VERIFY current X API pricing]`:
-- X API tiers are steep: Free (post-only / tiny reads), **Basic ~$200/mo**,
-  **Pro ~$5,000/mo**. On a *small* fund, $200/mo is multiples of the account —
-  **not justifiable as a paid subscription yet.**
-- We reportedly have a **~$40 X credit** — small; only covers light, rate-limited
-  pulls.
-- **Grok (xAI)** has native real-time X access and is priced ~Sonnet-ish — it can
-  give X-aware analysis *without* us managing the raw firehose, but it's a
-  separate bill (no cost saving vs Anthropic — confirmed earlier).
+**The honest cost reality** (verified 2026-05-22):
+- X API direct is **worse than before for us**: new developers can no longer get
+  Basic ($200/mo) or Pro ($5k/mo) — those are **legacy-only** — and the **free
+  tier is gone**. The new default is **pay-per-use** (~$0.005/read, 2M-read/mo
+  cap). Workable but a metered bill to babysit.
+- **Grok (xAI) is the unlock:** it gives **~$175/mo in free API credits**
+  (data-sharing program) with **native real-time X access** (X Search tool
+  ~$5/1k calls) and a cheap fast model (**Grok 4.1 Fast ~$0.20/$0.50 per M
+  tokens**). For a lean, curated-watchlist pull that is **~$0 net** — no
+  firehose to manage, no raw X-API metering.
 
-**My recommended X usage (lean pilot):**
+**My recommended X usage (lean pilot — on Grok):**
 1. **Curate a small high-signal watchlist** (officials, breaking-news desks, key
    crypto/politics accounts) + a few keyword streams — *not* the firehose.
 2. **Feed catalysts into the LLM router we already run** — X becomes a faster
    trigger for the news-latency + directional avenues (A, B, H).
-3. **Use the free/credit tier or Grok** experimentally; measure whether X-sourced
-   leads convert to better proposals than RSS before paying for a real tier.
+3. **Use Grok's free $175/mo credit** to run it at ~$0 net; measure whether
+   X-sourced leads convert to better proposals than RSS before paying anything.
 4. **Don't** build a sentiment-aggregation product — catalyst *detection* > crowd
    *sentiment* for our size.
 
-**Verdict:** ✅ **GREENLIT (operator, 2026-05-22).** Pilot X as a catalyst feed
-into the existing router, capital-light, measure the lift on the leads→proposal
-funnel. Upgrade to a paid tier *only* if it demonstrably improves conversion
-**and** the fund has grown. Build note: ship it as a credential-gated catalyst
-source that conforms to the existing feed interface (dormant until X/Grok creds
-are set), so it plugs into the scanner exactly like the RSS feeds — and verify
-the live X/Grok API surface + pricing (§8) before any spend.
+**Verdict:** ✅ **GREENLIT (operator, 2026-05-22) · pricing verified · path =
+Grok.** Pilot X as a catalyst feed into the existing router, capital-light,
+measure the lift on the leads→proposal funnel. **Built:** a credential-gated
+catalyst source (`data/feeds/x_catalyst.py`) that plugs into the scanner exactly
+like the RSS feeds, dormant until `X_FEED_ENABLED` + a key are set. **Remaining:**
+wire the live fetcher to **Grok's X Search** (the §8-verified, ~$0-net path via
+the $175/mo free credit) and set `GROK_API_KEY` + `X_WATCHLIST`/`X_KEYWORDS`.
+Only consider a paid X tier if it demonstrably beats RSS **and** the fund grows.
 
 ---
 
-## 4. Who's "made it big" — case studies (`[VERIFY]` all figures)
+## 4. Who's "made it big" — case studies (figures verified 2026-05-22)
 
-- **The 2024 US-election whale ("Théo," a French trader, via wallets such as
-  Fredi9999):** widely reported to have profited on the order of **~$48M+**
-  `[VERIFY]` betting Trump. His edge was a **contrarian analytical thesis** (he
-  argued public polls had "shy-voter" bias and used *neighbor polls* to correct
-  it) deployed with **huge capital on the most liquid market in Polymarket
-  history.** → **Lesson: irreplicable for us.** Needs millions + a singular edge.
+- **The 2024 US-election whale ("Théo," a French trader):** Chainalysis now puts
+  the profit at **~$85M** (the widely-cited $48M was an early estimate), across
+  **~11 linked accounts**. His edge was a **contrarian analytical thesis** —
+  public polls had a "shy-Trump-voter" bias — which he corrected by
+  **commissioning his own YouGov "neighbor polls"** (asking who your *neighbours*
+  will vote for) in PA/MI/WI, deployed with **huge capital on the most liquid
+  market in Polymarket history.** → **Lesson: irreplicable for us.** Needs
+  millions + a singular edge. Inspiration, not template.
 - **The pattern, not the person:** splashy winners cluster around **election /
   political directional bets** in peak-volume cycles. Off-cycle the size shrinks.
 - **Arb & market-making operators:** real and *steadier*, but never headline
@@ -431,21 +452,65 @@ the live X/Grok API surface + pricing (§8) before any spend.
 - **No stops exist** on Polymarket → downside is the full stake; that's why
   sizing + the asymmetric (cheap-entry) approach matters.
 - **Survivorship bias** in copytrading → signal-only.
-- **Cost discipline** → X stays lean until it proves conversion lift.
+- **Trading fees now exist** (Fee V2, Mar 2026 — crypto ~1.8% down to sports
+  ~0.75%, geopolitics free) → our **edge gate (≥0.08) already clears them**, and
+  we **bias toward maker (resting-limit) fills** ($0 fee + rebate). Don't chase
+  thin-edge bets in the expensive (crypto) categories. (§8)
+- **Cost discipline** → X stays lean (Grok free credit) until it proves lift.
 
 ---
 
-## 8. TO VERIFY with live research (when search recovers)
-1. The "Théo"/election-whale profit figures and method (exact $, sources).
-2. **Polymarket liquidity-rewards program** — current terms, reward budget,
-   eligible markets, formula.
-3. **X API current pricing/tiers** + what our ~$40 credit actually buys; Grok API
-   live-X access + pricing.
-4. Reputable **copytrading / wallet-tracking tools** and any *verified* persistent
-   performers.
-5. Current Polymarket **fee schedule**, gas, and whether an AMM or pure CLOB is live.
-6. Whether any retail **"private markets"** product exists (operator asked; I'm
-   not aware of one — markets are public on-chain).
+## 8. VERIFIED with live research (2026-05-22) ✅
+
+The `[VERIFY]` items are now confirmed against live sources. Headline
+corrections + their strategy impact:
+
+1. **Théo / election whale — bigger than reported.** Chainalysis now puts the
+   profit at **~$85M** (not $48M — that was the early estimate), across **~11
+   accounts**. Method confirmed: **commissioned YouGov "neighbor polls"**
+   (asking who your *neighbours* will vote for) to correct the shy-Trump-voter
+   bias in swing states. → Lesson unchanged: needs millions + a singular edge;
+   irreplicable for us. Inspiration, not template.
+2. **Liquidity rewards are real and large.** Polymarket ran **>$5M** of
+   liquidity incentives in **April 2026**, paid **daily in USDC** to maker
+   addresses, weighted by a **quadratic spread function** (tighter, two-sided
+   quotes near the adjusted midpoint earn most), currently **focused on
+   sports/esports**. → Confirms §E market-making is a genuine Phase-2 income
+   line, *once* we have a quoting bot + inventory risk management + more capital.
+3. **Fees now EXIST (Fee Structure V2, 30 Mar 2026) — materially affects us.**
+   Polymarket added **taker fees by category**: crypto **~1.8%**, economics
+   ~1.5%, culture/weather ~1.25%, finance/politics/tech ~1.0%, **sports
+   ~0.75%**; **geopolitics is fee-free**. **Makers pay $0** and earn a **20-25%
+   rebate** of the counterparty's fee. Gas on Polygon is **<$0.01, often fully
+   subsidised**. → **Three real consequences:** (a) our **edge gate (≥0.08)
+   comfortably clears even crypto's 1.8%**, so the rule already protects us; (b)
+   **prefer maker (resting limit) fills** — being the maker means $0 fee + a
+   rebate, a free edge boost we should bias toward; (c) **"go broad" is now also
+   cheaper** — sports/geopolitics cost far less than crypto, reinforcing the
+   broad-but-edge-gated rule (§2I).
+4. **X API pricing changed — the lean pilot just got essentially free via
+   Grok.** New X devs no longer get Basic ($200)/Pro ($5k) — those are
+   **legacy-only**; the new default is **pay-per-use** (~$0.005/read, 2M
+   reads/mo cap) and the **free tier is gone**. BUT **Grok (xAI) gives ~$175/mo
+   in free API credits** (data-sharing program), with **native real-time X
+   access** (X Search tool ~$5/1k calls) and a cheap fast model (**Grok 4.1
+   Fast ~$0.20/$0.50 per M tokens**). → **Decision: build the X pilot on Grok**
+   — $175/mo free credit covers a lean curated-watchlist pull at ~$0 net.
+   Updated in §3.
+5. **Wallet-tracking tooling exists and is survivorship-aware-friendly.**
+   *Wallet Master Radar* (7M+ wallets, 80+ metrics, explicitly markets itself
+   on finding "consistent performers, not a hot streak"), *PolymarketDash*, and
+   **forkable Dune dashboards** (whale trackers, leaderboards) — a personalised
+   wallet feed via Dune alerts costs ~$0 vs $100+/mo commercial. → Feeds the
+   §2A engine; still **signal-only, through Track B**.
+6. **"Private markets" — yes, brand new (19 May 2026).** Polymarket + **Nasdaq
+   Private Market** launched **private-*company* prediction markets**: bet on
+   **valuation/IPO/secondary milestones** for OpenAI, Anthropic, SpaceX,
+   Stripe, Anduril, Kraken, Databricks (e.g. "OpenAI > $1T by EOY 2026"). Not
+   user-created private markets, but a **new event-driven, convex-friendly
+   asset class** that fits §0 perfectly (cheap longshots on scheduled
+   milestones). You can't create markets yourself, only suggest them. → **New
+   avenue, watchlist it** (see §2 note).
 
 ---
 
