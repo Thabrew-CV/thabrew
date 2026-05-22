@@ -77,7 +77,7 @@ the intelligence layer and sizing discipline keep us alive to take the next shot
 | Asymmetric / news-driven **directional** in niches we have an edge | ✅ **DO FIRST** | Small-capital friendly, convex, reuses our LLM router + Part-B risk |
 | **Opportunistic structural arb** (scanner already built) | ✅ **RUN, low expectations** | "Free money when it appears" — but our Track A found it's *rare* |
 | **X (Twitter) as a catalyst/sentiment feed** into the router | ✅ **PILOT LEAN** | X is *more* valuable for event markets than for crypto; use credits/Grok, not a paid firehose |
-| **Copytrading / smart-money** | ⚠️ **SIGNAL ONLY** | All wallets are public; use as an input, never blind-mirror (survivorship bias) |
+| **Copytrading / smart-money** | ⏸️ **SHELVED (operator, 2026-05-22)** | Secondary avenue, not our edge; ranking engine kept built for later. Was gated on Track B (disproportionate rigor for a small fund) — dependency dropped |
 | **Market-making for liquidity rewards** | ⚠️ **PHASE 2** | The most *consistent* income, but a separate bot build + inventory risk + capital |
 | **Resolution / oracle-edge sniping** | ⚠️ **WATCH** | Small edges, capital-heavy, tail risk |
 | **Replicate the "election whale"** | ❌ **NO** | Needs millions + a singular mega-market edge — not a small-fund template |
@@ -155,7 +155,14 @@ rather than betting.
 - **Small-fund fit:** ⚠️ real income but a genuine engineering build; do it once
   the directional engine is proven and capital is larger.
 
-### F. Copytrading / smart-money following  ⚠️ (signal, not autopilot)
+### F. Copytrading / smart-money following  ⏸️ SHELVED (signal, not autopilot)
+> **Shelved 2026-05-22 (operator).** A *secondary* avenue, not our edge, and the
+> one most prone to fooling us (survivorship bias). The survivorship-aware
+> **ranking engine is built + tested** (`strategies/wallet_intelligence.py`) and
+> kept on the shelf; the live wiring + the Track B research gate are **dropped
+> for now** as disproportionate effort for a small fund focused on convex
+> directional bets. Revisit if/when the core proves out. The rest of this
+> section is retained as the design of record for that future.
 Because every wallet is public, you can follow provably profitable ones
 (Polymarket leaderboard, **forkable Dune dashboards**, and trackers like **Wallet
 Master Radar** — 7M+ wallets, 80+ metrics, explicitly built to surface
@@ -214,6 +221,11 @@ under the same Part-B rails; no special handling needed.
 ---
 
 ## 2A. Wallet intelligence — copytrading done right (signal, not autopilot)
+
+> **⏸️ SHELVED 2026-05-22 (operator).** Kept as the design of record. The
+> ranking engine below is built + tested but **not wired live**; the Track B
+> dependency is dropped (see §F). Don't spend on this until the convex core
+> proves out.
 
 Polymarket is **fully on-chain and public**, so we can scan every wallet and
 mine the *smart money* — but only if we dodge the survivorship trap.

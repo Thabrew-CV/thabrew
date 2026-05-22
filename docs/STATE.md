@@ -171,13 +171,16 @@ exchange-native stops attached at entry, isolated margin, and
     review); service user has **no sudo** (least-privilege; admin via
     root key-only) — *more* secure for a secret-free box; no
     `/etc/thabrew.env` (collectors need no secrets).
-  - **Track B data-depth caveat (known):** `data-api.polymarket.com`
-    rejects offset>3500 (400) → public API yields only ~3500
-    most-recent trades/run, insufficient for the pre-registered P1/P2
-    depth. Daily timer still accumulates rolling recent data. Deep
-    history needs a better source (free Goldsky/Dune tier or time-
-    windowed paging) — **acquisition-only matter, NOT a Track B prereg
-    amendment**; the frozen plan is untouched. Track A unaffected.
+  - **⏸️ Track B SHELVED (operator, 2026-05-22).** Copytrading is a
+    secondary avenue, not our edge, and Track B's full research rigor was
+    disproportionate for a small fund. **`thabrew-track-b.timer` stopped +
+    disabled on the VPS** (Track A and the live bot left running and
+    verified active). The survivorship-aware **ranking engine is kept built
+    + tested** (`strategies/wallet_intelligence.py`) for a future revisit;
+    the live wiring + the deep-history data source are dropped. The frozen
+    prereg doc remains as the design of record. (Prior known caveat, now
+    moot: the public Data API capped offset>3500 → only ~3500 recent
+    trades/run, insufficient for the P1/P2 depth.)
 
 **Next gate:** monitor the live book — watch the first positions close
 (stop/TP fire, reconciliation stays matched, CalibrationAuditor logs
