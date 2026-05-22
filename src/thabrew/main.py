@@ -412,10 +412,28 @@ class _RuntimeHandle:
             session_factory=session_scope,
             venues=venues,
         )
+        # Live-only self-healing: when the exchange is the truth and the
+        # local book has drifted (phantom rows after a missed close, or
+        # duplicate fragments), the reconciler retires the stale local rows
+        # after a debounce. DB-only — it never touches the exchange. Paper
+        # mode keeps the old log-only behaviour. See reconciliation.py.
+        async def _reconcile_close_alert(message: str) -> None:
+            from thabrew.monitoring.alerts import AlertLevel
+
+            bot = self._bot
+            if bot is not None and getattr(bot, "alerts", None) is not None:
+                with contextlib.suppress(Exception):
+                    await bot.alerts.notify(
+                        message, level=AlertLevel.WARNING, key=None,
+                    )
+
         reconcile = ReconciliationLoop(
             clients=self._clients,
             session_factory=session_scope,
             paper=dispatcher.paper,
+            auto_close_stale=(dispatcher.paper is False),
+            close_after_misses=2,
+            alert=_reconcile_close_alert,
         )
         watchers: list[PaperBracketWatcher] = []
         if dispatcher.paper:

@@ -11,6 +11,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
+import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -394,3 +395,186 @@ class TestSystemEventPersistence:
         assert d
         assert d[0]["kind"] == "missing_in_db"
         assert d[0]["symbol"] == "AVAX"
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Phase 7.6e: self-healing — debounced auto-close of stale local rows
+# (the "6-of-5 positions" fix). Closing is DB-only; the exchange is never
+# touched.
+# ────────────────────────────────────────────────────────────────────────────
+
+
+async def _count_positions(session_factory) -> int:
+    from sqlalchemy import select as _select
+
+    async with session_factory() as s:
+        rows = (await s.execute(_select(Position))).scalars().all()
+        return len(rows)
+
+
+async def _position_ids(session_factory) -> set[str]:
+    from sqlalchemy import select as _select
+
+    async with session_factory() as s:
+        rows = (await s.execute(_select(Position))).scalars().all()
+        return {r.id for r in rows}
+
+
+class TestSelfHealing:
+    async def test_phantom_not_closed_when_auto_close_off(self, session_factory):
+        """Default behaviour (auto_close_stale=False) only reports — the
+        stale row survives no matter how many passes run."""
+        await _seed_db_position(session_factory, symbol="SOL", pos_id="sol-1")
+        client = FakeExchangeClient()
+        client.positions = []  # exchange flat — SOL is a phantom
+
+        loop = ReconciliationLoop(
+            clients={"hyperliquid": client},
+            session_factory=session_factory,
+        )
+        await loop.reconcile_once()
+        await loop.reconcile_once()
+        await loop.reconcile_once()
+        assert await _count_positions(session_factory) == 1  # untouched
+
+    async def test_phantom_closed_after_debounce(self, session_factory):
+        """A phantom is retired only after `close_after_misses` consecutive
+        stale passes — never on the first sighting."""
+        await _seed_db_position(session_factory, symbol="SOL", pos_id="sol-1")
+        client = FakeExchangeClient()
+        client.positions = []  # exchange flat — SOL is a phantom
+
+        loop = ReconciliationLoop(
+            clients={"hyperliquid": client},
+            session_factory=session_factory,
+            auto_close_stale=True,
+            close_after_misses=2,
+        )
+        # Pass 1: reported, NOT closed (debounce not satisfied).
+        r1 = await loop.reconcile_once()
+        assert r1.closed == []
+        assert await _count_positions(session_factory) == 1
+        # Pass 2: streak hits threshold → row deleted.
+        r2 = await loop.reconcile_once()
+        assert len(r2.closed) == 1
+        assert r2.closed[0].kind == "closed_stale"
+        assert r2.closed[0].symbol == "SOL"
+        assert await _count_positions(session_factory) == 0
+
+    async def test_transient_miss_does_not_close(self, session_factory):
+        """A one-pass blip (exchange momentarily empty, then recovers) must
+        NOT delete a real position — the streak resets when the row matches
+        again."""
+        await _seed_db_position(session_factory, symbol="SOL", pos_id="sol-1")
+        client = FakeExchangeClient()
+
+        loop = ReconciliationLoop(
+            clients={"hyperliquid": client},
+            session_factory=session_factory,
+            auto_close_stale=True,
+            close_after_misses=2,
+        )
+        # Pass 1: exchange transiently empty → counts as stale once.
+        client.positions = []
+        await loop.reconcile_once()
+        # Pass 2: exchange recovers → match, streak resets.
+        client.positions = [_ex_pos(symbol="SOL")]
+        r2 = await loop.reconcile_once()
+        assert r2.closed == []
+        # Pass 3: empty again → streak back at 1, still below threshold.
+        client.positions = []
+        r3 = await loop.reconcile_once()
+        assert r3.closed == []
+        assert await _count_positions(session_factory) == 1
+
+    async def test_fragmentation_keeps_best_match(self, session_factory):
+        """Exchange holds one net short; DB has three rows for the symbol
+        (a wrong-side long + two shorts). The reconciler keeps the single
+        short closest to exchange quantity and retires the other two."""
+        await _seed_db_position(
+            session_factory, symbol="BTC", side="long",
+            qty=0.00051, entry=77508.0, pos_id="btc-long",
+        )
+        await _seed_db_position(
+            session_factory, symbol="BTC", side="short",
+            qty=0.00017, entry=77637.0, pos_id="btc-short-near",
+        )
+        await _seed_db_position(
+            session_factory, symbol="BTC", side="short",
+            qty=0.00068, entry=77497.0, pos_id="btc-short-far",
+        )
+        client = FakeExchangeClient()
+        # Exchange truth: one net short, qty 0.00034.
+        client.positions = [_ex_pos(symbol="BTC", side="short", qty=0.00034)]
+
+        loop = ReconciliationLoop(
+            clients={"hyperliquid": client},
+            session_factory=session_factory,
+            auto_close_stale=True,
+            close_after_misses=2,
+        )
+        await loop.reconcile_once()   # pass 1 — report only
+        await loop.reconcile_once()   # pass 2 — retire duplicates
+        remaining = await _position_ids(session_factory)
+        # Keeper is the short whose qty is nearest 0.00034 → btc-short-near
+        # (|0.00017-0.00034|=0.00017 < |0.00068-0.00034|=0.00034).
+        assert remaining == {"btc-short-near"}
+
+    async def test_alert_fires_on_close(self, session_factory):
+        """A close pushes a one-line operator alert."""
+        await _seed_db_position(session_factory, symbol="SOL", pos_id="sol-1")
+        client = FakeExchangeClient()
+        client.positions = []
+        sent: list[str] = []
+
+        async def _alert(msg: str) -> None:
+            sent.append(msg)
+
+        loop = ReconciliationLoop(
+            clients={"hyperliquid": client},
+            session_factory=session_factory,
+            auto_close_stale=True,
+            close_after_misses=2,
+            alert=_alert,
+        )
+        await loop.reconcile_once()
+        await loop.reconcile_once()
+        assert len(sent) == 1
+        assert "SOL" in sent[0]
+
+    async def test_close_writes_audit_event(self, session_factory):
+        from sqlalchemy import select as _select
+
+        from thabrew.storage.models import SystemEvent
+
+        await _seed_db_position(session_factory, symbol="SOL", pos_id="sol-1")
+        client = FakeExchangeClient()
+        client.positions = []
+
+        loop = ReconciliationLoop(
+            clients={"hyperliquid": client},
+            session_factory=session_factory,
+            auto_close_stale=True,
+            close_after_misses=2,
+        )
+        await loop.reconcile_once()
+        await loop.reconcile_once()
+
+        async with session_factory() as s:
+            rows = (await s.execute(
+                _select(SystemEvent).where(
+                    SystemEvent.kind == "reconciliation_close"
+                )
+            )).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].payload["symbol"] == "SOL"
+        assert rows[0].payload["reason"] == "phantom"
+
+    async def test_invalid_debounce_rejected(self, session_factory):
+        client = FakeExchangeClient()
+        with pytest.raises(ValueError, match="close_after_misses"):
+            ReconciliationLoop(
+                clients={"hyperliquid": client},
+                session_factory=session_factory,
+                close_after_misses=0,
+            )
