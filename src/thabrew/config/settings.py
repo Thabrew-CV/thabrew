@@ -147,6 +147,26 @@ class Settings(BaseSettings):
         "confidence >= this threshold. Below the threshold, verifier is "
         "skipped (cost saving — low-conf trades aren't worth Opus money).",
     )
+    # ── Phase 7.6e · Haiku triage gate ──────────────────────────────────────
+    llm_triage_enabled: bool = Field(
+        default=False,
+        description="When True, a cheap Haiku call screens each scan's fresh "
+        "news BEFORE the expensive Sonnet multi-angle pass, keeping only "
+        "genuinely-tradeable catalysts. Stops the bot going blind mid-day on "
+        "budget. When on, the keyword relevance pre-filter is loosened so "
+        "Haiku (not a regex) judges relevance — wider, smarter intake.",
+    )
+    llm_triage_model: str = Field(
+        default="claude-haiku-4-5-20251001",
+        description="Model for the triage gate. Must be cheap (Haiku) — this "
+        "call runs on every scan that has fresh news.",
+    )
+    llm_triage_max_keep: int = Field(
+        default=8,
+        ge=1,
+        description="Max items the triage gate forwards to deep analysis per "
+        "scan. Caps a news flood from triggering a Sonnet storm.",
+    )
     llm_daily_prompt_improver_enabled: bool = Field(
         default=True,
         description="At UTC midnight each day, Opus reviews the last 24h of "

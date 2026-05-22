@@ -280,6 +280,7 @@ class LLMClient:
         tool: dict[str, Any],
         purpose: str = "event_analysis",
         max_tokens: int = 2000,
+        model_override: str | None = None,
     ) -> LLMResult:
         """Issue a forced-tool call to Claude.
 
@@ -290,6 +291,13 @@ class LLMClient:
                 at minimum `name`, `description`, and `input_schema`.
             purpose: short tag written to the llm_calls audit row.
             max_tokens: per-call token cap.
+            model_override: when set, pin this call to a specific model
+                instead of the budget-state-derived model. Used by the
+                Haiku triage gate to force the cheap model regardless of
+                budget state. The model must have a pricing entry. The
+                budget *halt* still applies — when fully halted no call is
+                made, even with an override (we never spend past the hard
+                halt). Cost is still metered against the shared daily cap.
 
         Returns:
             LLMResult containing the parsed tool args + token usage +
@@ -300,6 +308,7 @@ class LLMClient:
                 the scanner; existing positions/reconciliation continue.
             ValueError: tool missing required fields, or the model
                 returned no tool_use block (defensive guard).
+            KeyError: model_override has no pricing entry.
         """
         if "name" not in tool:
             raise ValueError("tool dict missing required 'name' field")
@@ -316,7 +325,13 @@ class LLMClient:
                 budget_usd=self._daily_budget,
                 multiplier=self._halt_multiplier,
             )
-        model = self._model_for_state(state)
+        if model_override is not None:
+            # Validate up front so a typo fails loudly instead of at the
+            # cost-computation step after we've already paid for the call.
+            pricing_for_model(model_override)
+            model = model_override
+        else:
+            model = self._model_for_state(state)
 
         # 2. Make the call.
         if self._client is None:

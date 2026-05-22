@@ -1165,8 +1165,36 @@ class _RuntimeHandle:
         # symbols; aliases catch common names (Bitcoin->BTC). Without this
         # every headline got the full 3-angle deep-dive (~2% converted to a
         # proposal — the rest was burned analysing untradeable news).
+        # Phase 7.6e — Haiku triage gate. When enabled it becomes the
+        # relevance brain, so we deliberately LOOSEN the cheap keyword
+        # pre-filter (leave it permissive) and let Haiku judge meaning. This
+        # widens intake (macro/indirect catalysts that never name a ticker
+        # get a chance) while Haiku keeps the Sonnet budget under control.
+        triage = None
+        if settings.llm_triage_enabled:
+            from thabrew.llm.triage import TriageGate
+
+            triage = TriageGate(
+                client=llm_client,
+                model=settings.llm_triage_model,
+                enable=True,
+                max_keep=settings.llm_triage_max_keep,
+            )
+            self._log.info(
+                "llm_triage_gate_wired model=%s max_keep=%d (keyword "
+                "relevance loosened to permissive)",
+                settings.llm_triage_model, settings.llm_triage_max_keep,
+            )
+
+        # Leads->proposals cost fix: turn on the (free, rules-based)
+        # relevance pre-filter so only news that names a coin we actually
+        # trade reaches the expensive multi-angle LLM. Universe = the swept
+        # symbols; aliases catch common names (Bitcoin->BTC). Without this
+        # every headline got the full 3-angle deep-dive (~2% converted to a
+        # proposal — the rest was burned analysing untradeable news).
+        # Skipped when the triage gate is on (Haiku does relevance instead).
         relevance_cfg: RelevanceConfig | None = None
-        if settings.event_relevance_enabled:
+        if settings.event_relevance_enabled and triage is None:
             _universe = frozenset(
                 s.strip().upper()
                 for s in settings.market_sweep_symbols.split(",")
@@ -1200,7 +1228,10 @@ class _RuntimeHandle:
             # path; verifier filters high-conf proposals through Opus.
             multi_angle=multi_angle,
             verifier=verifier,
+            # Phase 7.6e — cheap Haiku triage before the Sonnet debate.
+            triage=triage,
             # Relevance pre-filter (above): only coins we trade reach the LLM.
+            # Loosened to permissive when the triage gate is active.
             relevance_config=relevance_cfg,
             # Phase A — configurable scan cadence (default 2min vs the
             # legacy 5min). Lifts the daily-trade ceiling.

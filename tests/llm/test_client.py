@@ -379,6 +379,57 @@ class TestBudgetRouting:
         assert len(rows) == 1
         assert rows[0].purpose == "seed"
 
+    async def test_model_override_forces_haiku_when_healthy(
+        self, session_factory
+    ) -> None:
+        # HEALTHY would pick Sonnet, but the triage gate forces Haiku.
+        msgs = _FakeMessages([_make_fake_response(tool_name="select_tradeable")])
+        client = _make_client(
+            session_factory=session_factory, fake_messages=msgs,
+            daily_budget_usd=5.0,
+        )
+        result = await client.call(
+            system_prompt="s", user_content="u",
+            tool=_make_tool("select_tradeable"),
+            purpose="triage",
+            model_override="claude-haiku-4-5",
+        )
+        assert result.model_used == "claude-haiku-4-5"
+        # Budget *state* is still reported truthfully (HEALTHY) even though
+        # the model was overridden.
+        assert result.budget_state_at_call == BudgetState.HEALTHY
+        assert msgs.calls[0]["model"] == "claude-haiku-4-5"
+
+    async def test_model_override_still_halts_at_2x(self, session_factory) -> None:
+        # Even with an override, the hard halt wins — no call is made.
+        await _seed_llm_call(session_factory, cost_usd=10.0, when=datetime.now(UTC))
+        msgs = _FakeMessages()  # must not be called
+        client = _make_client(
+            session_factory=session_factory, fake_messages=msgs,
+            daily_budget_usd=5.0,
+        )
+        with pytest.raises(LLMScannerHalted):
+            await client.call(
+                system_prompt="s", user_content="u", tool=_make_tool(),
+                model_override="claude-haiku-4-5",
+            )
+        assert msgs.calls == []
+
+    async def test_model_override_unknown_model_raises(
+        self, session_factory
+    ) -> None:
+        msgs = _FakeMessages()  # must not be called — validation precedes it
+        client = _make_client(
+            session_factory=session_factory, fake_messages=msgs,
+            daily_budget_usd=5.0,
+        )
+        with pytest.raises(KeyError, match="no pricing entry"):
+            await client.call(
+                system_prompt="s", user_content="u", tool=_make_tool(),
+                model_override="claude-not-real-9",
+            )
+        assert msgs.calls == []
+
 
 # ────────────────────────────────────────────────────────────────────────────
 # Daily-spend window

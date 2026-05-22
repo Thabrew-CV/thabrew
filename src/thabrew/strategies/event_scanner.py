@@ -106,6 +106,9 @@ class ScanResult:
     llm_batches: int
     proposals_emitted: int
     outcomes: list[ScanProposalOutcome]
+    # Phase 7.6e: items surviving the Haiku triage gate (== prefilter count
+    # when triage is disabled). Defaults to 0 for legacy positional callers.
+    items_after_triage: int = 0
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -169,6 +172,10 @@ class EventScanner:
         # augments the LLM call surface.
         multi_angle: Any | None = None,
         verifier: Any | None = None,
+        # Phase 7.6e — cheap Haiku triage gate. When provided, runs ONE
+        # cheap call after the pre-filter to drop untradeable news before
+        # the expensive multi-angle pass. None -> no triage (legacy).
+        triage: Any | None = None,
     ) -> None:
         if not feeds:
             raise ValueError("EventScanner requires at least one feed")
@@ -202,6 +209,7 @@ class EventScanner:
         # Phase A injection points.
         self._multi_angle = multi_angle
         self._verifier = verifier
+        self._triage = triage
 
     @property
     def is_running(self) -> bool:
@@ -238,14 +246,22 @@ class EventScanner:
         # 1. Poll all feeds concurrently.
         items = await self._poll_feeds()
 
-        # 2. Pre-LLM filter.
+        # 2. Pre-LLM filter (dedup + age + optional keyword relevance).
         filtered = pre_filter_items(
             items, seen_ids=seen_ids, now=now, config=self._relevance_cfg,
         )
 
+        # 2.5. Haiku triage gate (Phase 7.6e). One cheap call narrows the
+        # batch to genuinely-tradeable catalysts before the expensive
+        # multi-angle pass — so junk no longer burns the Sonnet budget and
+        # the bot stays awake longer. Disabled -> passthrough.
+        triaged = filtered
+        if self._triage is not None and filtered:
+            triaged = await self._triage.select(filtered)
+
         # 3. Batch + 4. Call LLM per batch.
         proposals: list[LLMProposal] = []
-        batches = list(_chunked(filtered, self._max_batch_size))
+        batches = list(_chunked(triaged, self._max_batch_size))
         for batch in batches:
             batch_proposals = await self._llm_call_for_batch(
                 items=batch,
@@ -278,6 +294,7 @@ class EventScanner:
             llm_batches=len(batches),
             proposals_emitted=len(outcomes),
             outcomes=outcomes,
+            items_after_triage=len(triaged),
         )
 
         # Phase 7.6d: persist a row per scan tick for the dashboard's
@@ -292,6 +309,7 @@ class EventScanner:
                 payload={
                     "items_polled": result.items_polled,
                     "items_after_prefilter": result.items_after_prefilter,
+                    "items_after_triage": result.items_after_triage,
                     "llm_batches": result.llm_batches,
                     "proposals_emitted": result.proposals_emitted,
                 },
