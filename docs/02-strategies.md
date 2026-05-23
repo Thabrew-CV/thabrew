@@ -260,7 +260,26 @@ A parameter set is acceptable for live deployment only if all of these hold on o
 
 ---
 
-## Strategy 2 — LLM Event Router (PRIMARY)
+## Strategy 2 — LLM Event Router (⛔ FALSIFIED on HL perps, 2026-05-23)
+
+> **FALSIFIED on Hyperliquid perps — paused 2026-05-23.** Live result: **7
+> closed trades, 0 real wins, −$8.32**; *not one reached its take-profit.*
+> Root cause (from the actual theses, not a code bug): the router **chases
+> already-priced public news**, **enters after the move** (long after a 27%
+> pop, short after a breakdown), trades **headlines in isolation, long into a
+> falling market (no regime filter)**, and treats a **plausible LLM narrative
+> as a calibrated prediction.** An LLM reacting to public RSS slower than the
+> market has **no informational edge**. This is the same negative result as
+> Strategy 1, generalised: **PREDICTIVE strategies have no edge here;
+> STRUCTURAL ones (Polymarket arb) do.** The **asymmetric Polymarket** sub-
+> strategy below rests on the *same* predictive premise → it must be
+> **paper-proven on the calibration scoreboard before any real money**, not
+> auto-funded. If this strategy is ever revived for perps, it needs at
+> minimum: an **anti-chasing gate** (reject coins that already moved in-thesis),
+> a **regime/trend filter**, **horizon-matched stops**, and a **hard-catalyst-
+> only** gate — and even then the public-news edge is thin. See `CLAUDE.md`
+> Status "PIVOT" box + `docs/STATE.md`. The spec below is preserved as the
+> historical design.
 
 **Venues:** Hyperliquid (perps) or Polymarket. (Bybit code is dormant per `docs/05-api-integrations.md → Bybit`.)
 **Automation:** **Fully automatic on Hyperliquid** (Phase A, live 2026-05). Proposals at or above the auto-execute confidence floor (`LIVE_AUTO_EXECUTE_CONFIDENCE_FLOOR`, currently **0.60**) are placed automatically after a final risk re-check; the risk rails still filter every one. The Telegram approval-card path remains for floors set above the band. Polymarket stays operator-approved until funded.

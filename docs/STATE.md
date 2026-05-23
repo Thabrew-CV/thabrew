@@ -7,13 +7,32 @@
 > canonical specs live in `docs/0X-*.md`; the phase ledger lives in
 > `docs/07-build-phases.md`; project rules live in `CLAUDE.md`.
 >
-> Last synced: 2026-05-22 (**LIVE TRADING on Hyperliquid mainnet**, full
-> LLM stack auto-executing 24/7 on the VPS; auto-execute floor 0.60;
-> control center `/cc` rebuilt (5 tabs + venue toggle + equity chart +
-> calibration scoreboard); cost-optimised — relevance filter on,
-> `ANTHROPIC_DAILY_BUDGET_USD=5`, `SCANNER_INTERVAL_SECONDS=90`, Opus
-> prompt-improver off; sizing ladder raised to 8/20/25/30 + confidence
-> prompt de-anchored).
+> Last synced: 2026-05-23 (**⏸️ HYPERLIQUID PAUSED — event-router FALSIFIED;
+> pivoting to Polymarket**). Earlier 05-22 state was "LIVE auto-executing on
+> HL"; that engine is now paused (see PIVOT below).
+>
+> ## ⛔ PIVOT — 2026-05-23 (read first)
+>
+> **Strategy 2 (LLM event router) is FALSIFIED on Hyperliquid perps.** Live
+> result: **7 closed trades, 0 real wins, −$8.32** (~12% of the tranche);
+> *not one trade reached its take-profit.* Diagnosed from the actual theses:
+> the bot chased **already-priced public news**, **entered after the move**
+> (long after a 27% pop, short after a breakdown), went **long into a falling
+> market with no regime filter**, and mistook a **plausible LLM narrative for
+> a calibrated prediction**. Root lesson — **PREDICTIVE vs STRUCTURAL**:
+> forecasting price/probability from public info has shown **no edge** (Strat
+> 1 + Strat 2 both); capturing a **mathematical mispricing** (Polymarket arb,
+> Track A) is the only validated edge. **Polymarket asymmetric/directional
+> bets share the failed predictive premise → PAPER-PROVE on the calibration
+> scoreboard before any real money.**
+>
+> **Pivot plan:** (1) HL trading OFF (config: `LIVE_AUTO_EXECUTE_CONFIDENCE_FLOOR`
+> ≥1.0, `MARKET_SWEEP_ENABLED=false`, AI budget cut) + operator `/close_all`
+> the open perps. (2) Polymarket = focus: **structural arb live-small** once
+> wallet funded (validated, but rare/slow), **asymmetric/convex bets paper-
+> first**. (3) Preserve capital (~$61); no unproven strategy gets real money
+> before paper validation. Next build: Polymarket **paper/shadow mode** vs
+> live prices feeding the scoreboard.
 >
 > **2026-05-22 forensic fixes (all live on the VPS):**
 > 1. **Liquidity floor $10M -> $2M** (`min_perp_24h_volume_usd`). The $10M
@@ -56,19 +75,23 @@
 > 7. **Verifier `title` crash fix** (exposed by the wider triage intake):
 >    `verifier._build_user` read `it.title` but `FeedItem` has no such field.
 >
-> Test/lint baseline after the above: `pytest -q` -> **1007 passing**,
-> `ruff check src tests` clean.
+> Test/lint baseline: `pytest -q` -> **1017 passing**, `ruff check src tests`
+> clean. (Adds: calibration journaling of venue-side closes + the synthesis
+> null-stop/tp crash fix, both 2026-05-23.)
 
 ---
 
 ## 1. Where we are
 
-**🟢 LIVE on Hyperliquid mainnet with real capital (~$68 account value,
-2026-05-22).** The full inference → risk → execution → reconciliation loop
-runs 24/7 on the VPS, independent of the operator's PC. Currently holds 3
-reconciled positions (BTC short, HYPE long, SUI long); the book is fully
-deployed (margin-bound — the bot finds more trades than $68 can fund). All
-positions carry exchange-native stops attached at entry, isolated margin,
+**⏸️ HYPERLIQUID PAUSED, pivoting to Polymarket (2026-05-23, ~$61 account
+value).** The HL event-router is falsified (see PIVOT box above) and its
+auto-execution is being turned OFF. The runtime + dashboard stay up; the
+operator flattens the open perps via `/close_all`, then funds the Polymarket
+wallet to begin the structural-arb-first pivot. *Historical (pre-pivot)
+state below is kept for context.* The full inference → risk → execution →
+reconciliation loop ran 24/7 on the VPS and the **machinery is proven** —
+the *edge* is what failed. Positions carried exchange-native stops at entry,
+isolated margin,
 and reconcile clean: `reconciliation_tick db=3 exchange=3 matched=3
 discrepancies=0`.
 

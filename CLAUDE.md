@@ -18,12 +18,14 @@ Grow $500–1000 of starting capital systematically. The book is a **venture-sty
 
 > **Read `docs/00-foundation.md` first — it is the charter above this file.** It records the operator profile, the capital-follows-proven-edge doctrine, the falsification bar + paper-tournament/bandit mechanism, the upgraded risk philosophy, and the autonomy-vs-approval-hard-floor reconciliation. The **$500–1000 above is the aspirational design basis; the actual current tranche is $100 one-shot** ("exam, not engine" — see `00-foundation.md §4`). No rule or hard floor was changed by the charter.
 
-Current strategy roster (see `docs/02-strategies.md` for the canonical spec):
+Current strategy roster (see `docs/02-strategies.md` for the canonical spec). **⚠️ Roster reordered by the 2026-05-23 pivot — see the Status "PIVOT" box below before treating any of this as live:**
 
-1. **Strategy 2 — LLM event router (PRIMARY).** Claude monitors news/social/on-chain data, decides the best venue per catalyst, surfaces structured proposals to the operator on Telegram for approval. Covers directional perps (Hyperliquid) **and** asymmetric Polymarket bets (the asymmetric-bets sub-strategy is a first-class router output, not a diversifier).
-2. **Strategy 3 — Polymarket structural arbitrage scanner.** Pure-math negative-spread / cross-market mispricing hunt. No LLM, no approval — risk manager approves and the bot executes deterministically. Lands with Phase 7.5.
+1. **Strategy 3 — Polymarket structural arbitrage scanner (NOW PRIMARY direction).** Pure-math negative-spread / cross-market mispricing hunt. No LLM, no prediction — risk manager approves and the bot executes deterministically. **The only validated edge (Track A).** Realistic: rare/slow. Live-small once the wallet is funded.
+2. **Strategy 2 — LLM event router: FALSIFIED on HL perps (2026-05-23).** Predictive (LLM forecasts price/probability from public news). 0/7 live on Hyperliquid, −$8.32; HL trading paused. The **asymmetric Polymarket** sub-strategy rests on the same predictive premise → **paper-prove on the calibration scoreboard before any real money** (do NOT auto-fund). Full write-up: Status box + `docs/02-strategies.md → Strategy 2`.
 3. **Strategy 4 — memecoin / early-listing sniper (OPTIONAL).** Off by default (`STRATEGIES_MEMECOIN_ENABLED=false`); opt-in no earlier than Phase 9/10.
 4. **Strategy 1 — trend bot: KILLED.** Phase 2 backtests produced no edge over BTC buy-and-hold on a clean 4-year window across every variant tried (EMA20-breakout, Donchian+chandelier, tuned/no-trailing/Variant C/D). Implementation is correct — the signal has no edge. Removed from active rotation 2026-05. Full negative-result write-up in `docs/02-strategies.md → Strategy 1`.
+
+> **The pattern across Strategy 1 + Strategy 2: PREDICTIVE strategies (forecast price from data) have shown no edge here. STRUCTURAL strategies (capture a mathematical mispricing) are the validated direction. Point the intelligence at finding structure, not at forecasting price.**
 
 **Venues:** Hyperliquid is the **sole active crypto-perp venue**. Bybit is built + unit-tested but **DEFERRED** — derivatives geofenced from the operator's jurisdiction (Sri Lanka); dormant until `BYBIT_API_KEY` is populated (`docs/05-api-integrations.md → Bybit`). Polymarket is the third venue, integrated in Phase 7.5. Binance is **backtest-only** historical data (no keys, no funds, never a deployment venue).
 
@@ -171,29 +173,45 @@ If a future change appears to require relaxing one of these, stop and ask the op
 
 ## Status
 
-**🟢 LIVE on Hyperliquid mainnet (real ~$68 tranche) · full LLM stack auto-executing 24/7 on the VPS · control center rebuilt · cost-optimised (2026-05).**
+**⏸️ HYPERLIQUID EVENT-ROUTER FALSIFIED + PAUSED (2026-05-23). Pivoting to Polymarket (structural-arb first, asymmetric bets paper-first).**
 
 > Read `docs/00-foundation.md` (charter) and `docs/STATE.md` (live state) first — they are authoritative; this section is a summary.
 
-Live & accepted:
+### ⛔ THE PIVOT (2026-05-23) — read this before touching strategy code
 
-- **LIVE real-money trading** on Hyperliquid mainnet. The full inference → risk → execution → reconciliation loop runs as `thabrew-live.service` (Restart=always) on the DigitalOcean VPS (`165.22.68.198`), independent of the operator's PC. Open positions carry exchange-native stop **and** take-profit orders attached at entry (closing is venue-side and survives any bot/API outage). Auto-execute floor **0.60** (fully automatic from 0.60 up; risk rails still filter).
-- **Phases 1, 3 (HL PASS / Bybit DEFERRED), 4, 5a, 7 steps 1–6b** — done. **Phase 2** closed as a negative result (Strategy 1 KILLED). **Phase 7.5 Polymarket** code layer built (client, risk Part-B, arb scanner, executor) — **dormant until the operator funds the wallet + populates `POLYMARKET_*` creds.**
+**Strategy 2 (LLM event router) is FALSIFIED on Hyperliquid perps** — same fate as Strategy 1, but for a deeper reason. Live evidence: **7 closed trades, 0 real wins, −$8.32** (~12% of the tranche). *Not one trade ever reached its take-profit.* The losses were not bad luck or "too much volume" — they were systematic:
+
+- Every thesis chased an **already-public, already-priced** catalyst (an RSS headline the market moved on minutes before our scan saw it). **Reacting to public news slower than everyone else is not an edge.**
+- It repeatedly **entered after the move** (long *after* a 27% pop, short *after* a breakdown) → straight into mean reversion.
+- It went **long into a falling market**, headline by headline, with **no regime/trend awareness.**
+- A plausible LLM narrative is **not** a calibrated prediction. The AI is excellent at writing a convincing bull thesis for any coin; that is a different skill from forecasting price.
+
+**The root lesson (load-bearing): the dividing line is PREDICTIVE vs STRUCTURAL, not HL vs Polymarket.** Predictive strategies (LLM forecasts price/probability from public info) have shown **no edge**. Structural strategies (capture a mathematical mispricing — Polymarket arb) are the only validated edge (Track A). **Polymarket *asymmetric/directional* bets rest on the SAME predictive premise that just failed — so they must be PAPER-PROVEN on the calibration scoreboard before any real money, not assumed.**
+
+**The plan:** (1) HL trading paused (config: auto-execute off, market-sweep off, AI budget cut); operator flattens open positions via `/close_all`. (2) Polymarket becomes the focus: **structural arb live-small** once the wallet is funded (validated edge, realistic = rare/slow), **asymmetric/convex bets in paper/shadow mode first** — funded only after the scoreboard proves the AI's probability calls actually hit. (3) Capital preserved (~$61); no new unproven strategy gets real money before paper validation (the charter rule we skipped on HL).
+
+Built & accepted (still valid):
+
+- **Real-money pipeline proven end-to-end** on Hyperliquid mainnet — the full inference → risk → execution → reconciliation → journaling loop ran live as `thabrew-live.service` on the DigitalOcean VPS (`165.22.68.198`). The *machinery* works; the *edge* didn't. Open positions carry exchange-native stop + TP attached at entry (venue-side, survive any outage). **Auto-execute is now OFF (paused for the pivot).**
+- **Phases 1, 3 (HL PASS / Bybit DEFERRED), 4, 5a, 7 steps 1–6b** — done. **Phase 2** closed as a negative result (Strategy 1 KILLED). **Strategy 2 (LLM event router) FALSIFIED on HL perps 2026-05-23** (0/7, −$8.32 — see the pivot box above). **Phase 7.5 Polymarket** code layer built (client, risk Part-B, arb scanner, executor) — **dormant until the operator funds the wallet + populates `POLYMARKET_*` creds; this is now the primary direction.**
 - **Control Center (`/cc`)** — operator-driven rebuild, browser-verified. Five plain-English tabs: **Overview** (money hero + glance KPIs + interactive equity chart), **Trades** (open positions + closed journal), **Guardrails** (risk rails), **Usage** (AI activity + leads→trade funnel + cost breakdown + rejection reasons), **Playbook** (strategy + sizing ladder + "is the AI's confidence honest?" calibration scoreboard). Desktop wears v2's look (v2.html untouched); mobile is a bottom-tab app. A **Hyperliquid ⟷ Polymarket venue toggle** re-skins every tab. Equity chart = TradingView lightweight-charts (range filters, crosshair, trade markers, $X-start baseline, full-screen).
 - **Cost controls (2026-05).** Relevance pre-filter ON (only news naming a traded coin reaches the LLM); `ANTHROPIC_DAILY_BUDGET_USD=5.0`; daily Opus prompt-improver off. **Haiku triage gate LIVE** (`LLM_TRIAGE_ENABLED=true`) — a cheap Haiku call screens fresh news before the expensive Sonnet multi-angle pass, so the bot stops going blind mid-day on budget; it also loosens the keyword pre-filter so Haiku (not a regex) judges relevance = wider, smarter intake. Hardened the live 24h-volume read (retries; a failed read can no longer masquerade as $0 liquidity and falsely reject liquid majors).
 - **Sizing ladder raised (operator 2026-05): 8 / 20 / 25 / 30%** (was 5/10/15/25). Confidence is now **merit-based**: the multi-angle synthesizer no longer applies the flat mechanical disagreement penalty (avg / −0.10 / −0.15) that crushed every call into a 0.60–0.64 cluster — bull/bear are adversarial *by assignment*, so their disagreement is the expected default, not a signal. It judges whether the bull thesis survives the bear's *specific* objections and scores across the full 0.60–0.95 range. Hard caps (40% margin/position, 20x leverage, 5 concurrent, −25% daily / −60% drawdown halts) unchanged and still bind first.
 - **Forensic fixes (2026-05-22, all live).** (1) **Liquidity floor $10M → $2M** (`min_perp_24h_volume_usd`) — the $10M floor falsely rejected liquid majors (BNB ~$7M/24h on HL) on our tiny tranche; the size-relative cap (0.5% of last-hour volume) remains the precise slippage guard. (2) **Reconciliation self-heal** — the loop now CLOSES stale local rows (phantoms when the exchange is flat + duplicate same-symbol fragments), debounced over 2 consecutive passes, DB-only (never touches the exchange), with audit event + Telegram alert; fixed the symbol-collapse bug that hid duplicate rows. (3) **Dust-fill guard + honest alerts** — the HL client rejects margin-starved partial fills below `HYPERLIQUID_MIN_ORDER_NOTIONAL_USD` ($5) instead of keeping a pointless dust position, and the "trade placed" alert now reports the ACTUAL filled notional (qty × entry), not the risk manager's intended size. (4) **`/close` + `/close_all` wiring fix** — the Telegram bot was built before the OrderManagers existed so those commands were dead ("no order manager registered"); now wired via `register_order_managers`.
 - **Foundation charter** ACCEPTED (capital-follows-proven-edge, falsification bar, $100-exam-not-engine). **Research Tracks A/B** harnesses built + Track A live-validated. **VPS** hardened (no-sudo service user, key-only SSH, UFW, swap).
 
-In flight / next:
+In flight / next (post-pivot):
 
-- **Confidence calibration validation** — watch the Playbook scoreboard as trades close: now that confidence spans the full range, do 0.8-confidence bets actually win ~80%? This earns (or vetoes) the bigger sizing tiers.
-- **Capital ceiling** — on the ~$68 tranche the book is fully deployed; the bot now finds more trades than it can fund (margin-bound, not idea-bound). The lever is capital, not code.
-- **Polymarket activation** — operator funds wallet + sets creds → arb scanner + asymmetric bets switch on.
+- **Polymarket paper/shadow mode** (next build) — run the arb scanner + asymmetric LLM bets against LIVE Polymarket prices at **$0 risk**, feeding the calibration scoreboard, so the edge is *proven before funded*. This is the discipline we skipped on HL.
+- **Operator: flatten HL + fund Polymarket** — `/close_all` the open perps; fund the Polygon/Polymarket wallet with USDC + set `POLYMARKET_*` creds (gates real PM).
+- **Polymarket structural arb live-small** — switch on once funded; the only *validated* edge (Track A), but realistically rare/slow — the floor, not the rocket.
+- **Asymmetric/convex bets** — stay on paper until the scoreboard shows the AI's "30%-implied" bets actually hit ≥30%; only then funded with conviction.
+
+Calibration reality (2026-05-23): tier_5 (0.60–0.70 conf) is **0 wins / 3+ recorded**, plus unrecorded HL closes — the predictive edge is empirically negative so far. This is *why* the pivot.
 
 Test / lint baseline:
 
-- `pytest -q` → **1007 passing**, 0 failing.
+- `pytest -q` → **1017 passing**, 0 failing.
 - `ruff check src tests` → clean.
 
 See `docs/STATE.md` for the full resume path and `docs/07-build-phases.md` for per-phase detail.

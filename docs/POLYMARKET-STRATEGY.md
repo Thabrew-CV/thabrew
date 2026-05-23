@@ -72,10 +72,21 @@ the intelligence layer and sizing discipline keep us alive to take the next shot
 
 ## TL;DR — my recommendations (marked)
 
-| Avenue | Verdict | Why |
+> **⚠️ REVISED 2026-05-23 by live evidence.** The original ordering below put
+> asymmetric/directional bets first. Hyperliquid then **falsified the
+> predictive premise** they share (LLM forecasts from public info: 0/7,
+> −$8.32 — see `CLAUDE.md` PIVOT box). So the verdicts are reordered: the
+> **structural arb is now first** (it's the only *validated*, non-predictive
+> edge), and **asymmetric/directional bets are PAPER-FIRST** — they earn real
+> money only after the calibration scoreboard proves the AI's probability
+> calls actually hit. Convexity + capped downside are real advantages, but
+> they only pay if the probability edge is real; that is exactly what's
+> unproven.
+
+| Avenue | Verdict (revised 2026-05-23) | Why |
 |---|---|---|
-| Asymmetric / news-driven **directional** in niches we have an edge | ✅ **DO FIRST** | Small-capital friendly, convex, reuses our LLM router + Part-B risk |
-| **Opportunistic structural arb** (scanner already built) | ✅ **RUN, low expectations** | "Free money when it appears" — but our Track A found it's *rare* |
+| **Structural arb** (scanner already built) | ✅ **DO FIRST, realistic expectations** | The *only validated, non-predictive* edge (Track A). Wins on math, not forecasting. Caveat: it's *rare/slow* — the floor, not the rocket. Run live-small once funded. |
+| Asymmetric / news-driven **directional** in niches | 🧪 **PAPER-PROVE FIRST** (was "DO FIRST") | Convex + capped downside, *but* shares the predictive premise HL just falsified. Run in paper/shadow vs live prices; fund only after the scoreboard validates the hit-rate. |
 | **X (Twitter) as a catalyst/sentiment feed** into the router | ✅ **PILOT LEAN** | X is *more* valuable for event markets than for crypto; use credits/Grok, not a paid firehose |
 | **Copytrading / smart-money** | ⏸️ **SHELVED (operator, 2026-05-22)** | Secondary avenue, not our edge; ranking engine kept built for later. Was gated on Track B (disproportionate rigor for a small fund) — dependency dropped |
 | **Market-making for liquidity rewards** | ⚠️ **PHASE 2** | The most *consistent* income, but a separate bot build + inventory risk + capital |
