@@ -34,6 +34,22 @@
 > before paper validation. Next build: Polymarket **paper/shadow mode** vs
 > live prices feeding the scoreboard.
 >
+> **⚠️ 2026-05-23 PM funding BLOCKER (operator funded ~$58 but bot can't
+> trade it).** Operator moved ~$58 out of HL (HL now $0) into Polymarket;
+> the **shadow arb scanner is live + reading 2000 markets at $0 risk**, and
+> the bot creds are set in `.env.live` (key owns proxy `0x923E…`, sig type
+> **1** = POLY_PROXY, RPC = publicnode, `py-clob-client` installed). BUT the
+> bot reads **$0 spendable**: Polymarket's collateral token is **USDC.e**
+> (`0x2791…`) and the proxy holds **0 USDC.e + 0 allowances**, while the UI
+> shows $58.53 and a manual $1 trade succeeded. Conclusion: **the cash is in
+> Polymarket's MANAGED/relayer balance, not the self-custody proxy the API
+> bot spends from.** The self-custody py-clob-client path has nothing to
+> spend. **Resolution (needs operator + a tiny present-for test): get USDC.e
+> into the self-custody proxy, OR verify whether signed CLOB orders settle
+> against the managed balance via the relayer.** Live PM execution is NOT
+> enabled (service not restarted with creds → live PM path dormant; only the
+> $0-risk shadow runs). HL key/creds untouched.
+>
 > **2026-05-22 forensic fixes (all live on the VPS):**
 > 1. **Liquidity floor $10M -> $2M** (`min_perp_24h_volume_usd`). The $10M
 >    floor was too high for our tiny tranche and falsely rejected liquid
