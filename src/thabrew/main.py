@@ -546,6 +546,34 @@ class _RuntimeHandle:
         scanner_seen_ids: set[str] = set()
         self._reviewer_stop_event = asyncio.Event()
 
+        # 2026-05-23 pivot — Polymarket SHADOW arb scanner. Observe-only:
+        # runs the validated structural-arb scanner against LIVE prices at
+        # $0 risk (read-only Gamma + CLOB, NO credentials, NO orders),
+        # logging each opportunity to system_events. Proves the structural
+        # edge appears (and how often / how big) BEFORE funding the wallet —
+        # the validation step skipped on Hyperliquid. Independent of the
+        # cred-gated live PM execution path above.
+        pm_shadow_scanner = None
+        if settings.polymarket_shadow_enabled:
+            from thabrew.data.polymarket_gamma import PolymarketGammaClient
+            from thabrew.runtime.polymarket_compose import (
+                make_clob_read_client,
+                make_shadow_on_opportunity,
+            )
+            from thabrew.strategies.polymarket_arb_scanner import (
+                PolymarketArbScanner,
+            )
+            pm_shadow_scanner = PolymarketArbScanner(
+                gamma=PolymarketGammaClient(),
+                clob=make_clob_read_client(),
+                on_opportunity=make_shadow_on_opportunity(session_scope),
+                scan_interval_s=settings.polymarket_shadow_interval_seconds,
+            )
+            self._log.info(
+                "pm_shadow_scanner_enabled interval_s=%.0f",
+                settings.polymarket_shadow_interval_seconds,
+            )
+
         async with asyncio.TaskGroup() as tg:
             tg.create_task(trade_loop.run(), name="trade_loop")
             tg.create_task(reconcile.run(), name="reconciliation")
@@ -581,6 +609,12 @@ class _RuntimeHandle:
                 tg.create_task(
                     self._pm_arb_scanner.run(),
                     name="polymarket_arb_scanner",
+                )
+            # 2026-05-23 pivot — observe-only shadow arb scanner ($0 risk).
+            if pm_shadow_scanner is not None:
+                tg.create_task(
+                    pm_shadow_scanner.run(),
+                    name="pm_shadow_scanner",
                 )
             # Phase 7.5 — Polymarket mark-to-market reconciliation loop.
             # Present only with creds wired; bound to the same TaskGroup so

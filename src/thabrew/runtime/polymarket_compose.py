@@ -176,10 +176,53 @@ def make_clob_read_client() -> PolymarketClobReadClient:
     return PolymarketClobReadClient()
 
 
+def make_shadow_on_opportunity(
+    session_factory: async_sessionmaker[AsyncSession] | Callable[[], object],
+) -> Callable[[PolymarketArbOpportunity], Awaitable[None]]:
+    """Build an observe-only arb callback (2026-05-23 pivot).
+
+    Records each detected opportunity to ``system_events`` (kind
+    ``pm_arb_shadow``) and logs it — but places **no order, touches no
+    money, needs no credentials.** This is how we PROVE the structural-arb
+    edge actually appears live (and at what frequency/size) before funding
+    the wallet — the validation step we skipped on Hyperliquid.
+    """
+    from thabrew.storage.system_events import write_system_event
+
+    async def on_opportunity(opp: PolymarketArbOpportunity) -> None:
+        _log.info(
+            "pm_arb_shadow slug=%s net_edge=%.4f ann=%.3f depth_usd=%.1f "
+            "hours=%.1f conf=%.3f",
+            opp.market_slug, opp.net_edge, opp.annualised_edge,
+            opp.fillable_depth_usd, opp.hours_to_resolution, opp.confidence,
+        )
+        await write_system_event(
+            session_factory,
+            kind="pm_arb_shadow",
+            severity="info",
+            source="pm_arb_shadow",
+            payload={
+                "market_slug": opp.market_slug,
+                "question": opp.question,
+                "net_edge": opp.net_edge,
+                "annualised_edge": opp.annualised_edge,
+                "fillable_depth_usd": opp.fillable_depth_usd,
+                "hours_to_resolution": opp.hours_to_resolution,
+                "yes_ask": opp.yes_ask,
+                "no_ask": opp.no_ask,
+                "confidence": opp.confidence,
+            },
+            logger=_log,
+        )
+
+    return on_opportunity
+
+
 __all__ = [
     "GammaResolver",
     "book_depth_usd",
     "load_open_polymarket_positions",
     "make_arb_on_opportunity",
     "make_clob_read_client",
+    "make_shadow_on_opportunity",
 ]

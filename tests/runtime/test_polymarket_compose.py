@@ -21,6 +21,7 @@ from thabrew.runtime.polymarket_compose import (
     book_depth_usd,
     load_open_polymarket_positions,
     make_arb_on_opportunity,
+    make_shadow_on_opportunity,
 )
 from thabrew.storage.models import Base, PolymarketPosition
 from thabrew.strategies.polymarket_arb_scanner import PolymarketArbOpportunity
@@ -182,3 +183,45 @@ def _count(n):
     async def provider():
         return n
     return provider
+
+
+def _arb_opp(slug: str = "will-x-happen") -> PolymarketArbOpportunity:
+    return PolymarketArbOpportunity(
+        market_slug=slug,
+        question="Will X happen by Friday?",
+        yes_token_id="tok-yes",
+        no_token_id="tok-no",
+        yes_ask=0.48,
+        no_ask=0.49,
+        net_edge=0.03,
+        annualised_edge=2.5,
+        fillable_depth_usd=120.0,
+        hours_to_resolution=36.0,
+        confidence=0.78,
+    )
+
+
+class TestShadowOnOpportunity:
+    """Observe-only arb callback: records to system_events, places NO order,
+    needs no credentials. Proves the structural edge before funding."""
+
+    async def test_writes_pm_arb_shadow_event(self, session_factory):
+        from sqlalchemy import select
+
+        from thabrew.storage.models import SystemEvent
+
+        cb = make_shadow_on_opportunity(session_factory)
+        await cb(_arb_opp("market-a"))
+
+        async with session_factory() as s:
+            rows = (await s.execute(
+                select(SystemEvent).where(SystemEvent.kind == "pm_arb_shadow")
+            )).scalars().all()
+        assert len(rows) == 1
+        p = rows[0].payload
+        assert p["market_slug"] == "market-a"
+        assert p["net_edge"] == 0.03
+        assert p["confidence"] == 0.78
+        assert p["fillable_depth_usd"] == 120.0
+        assert rows[0].severity == "info"
+        assert rows[0].source == "pm_arb_shadow"

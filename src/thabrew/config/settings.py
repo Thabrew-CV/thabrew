@@ -65,6 +65,23 @@ class Settings(BaseSettings):
     # the current price (no exchange stream exists; marks are stale until
     # this runs). 120s is plenty for a small, slow-moving event book.
     polymarket_reconcile_interval_seconds: float = 120.0
+    # ── Polymarket SHADOW mode (2026-05-23 pivot) ───────────────────────────
+    # Runs the structural-arb scanner against LIVE Polymarket prices at $0
+    # risk (read-only Gamma + CLOB — no credentials, no orders), logging each
+    # opportunity to system_events so we can PROVE the validated edge appears
+    # (and how often / how big) BEFORE funding the wallet. No LLM, no cost.
+    polymarket_shadow_enabled: bool = Field(
+        default=False,
+        description="Run the Polymarket arb scanner in observe-only shadow "
+        "mode (live prices, $0 risk, no creds). Proves the structural edge "
+        "before any real money — the discipline skipped on Hyperliquid.",
+    )
+    polymarket_shadow_interval_seconds: float = Field(
+        default=300.0,
+        gt=0.0,
+        description="Shadow arb scan interval. 5 min is plenty — arbs are "
+        "rare and the public Gamma/CLOB reads should be gentle.",
+    )
 
     # ── X (Twitter) catalyst feed (POLYMARKET-STRATEGY §3) ──────────────────
     # Lean catalyst source feeding the existing LLM router. Dormant until a
