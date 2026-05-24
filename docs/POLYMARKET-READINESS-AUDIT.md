@@ -1,5 +1,15 @@
 # Polymarket Readiness Audit — 2026-05-23
 
+> **⚠️ UPDATE 2026-05-24 — superseded by the V2 outcome.** This audit drove the
+> V2 rebuild: CR1 (funding) resolved; CR2/H3 (PM-wallet risk basis) fixed; CR3
+> (resolution detection) + CR4 (on-chain redeemer + gas preflight) built; H1
+> (cap rescale → wallet-aware arb sizing) done; M2 (read retries) + H2 (arb
+> naked-leg guard) still queued for the unattended run. **But PM live
+> automation is now SHELVED — blocked by Polymarket's upstream deposit-wallet
+> API bug** (geoblock solved by running local; scraped-creds circumvention
+> abandoned for TOS/safety). Current source of truth: `docs/STATE.md` +
+> `docs/POLYMARKET-V2-MIGRATION.md`.
+
 > **Scope.** End-to-end forensic audit of the Polymarket pipeline (code + live
 > infrastructure) for an **unattended multi-day run**, against the philosophy in
 > `docs/POLYMARKET-STRATEGY.md §0`. Conducted while the live-funding/custody

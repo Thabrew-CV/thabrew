@@ -514,6 +514,15 @@ Confidence-graded per `docs/03-risk-rules.md`. Tiers:
 **Automation:** Fully automated. No human approval required (these are deterministic math trades).
 **Frequency:** Every 60 seconds.
 
+> **Status (2026-05-24):** BUILT + migrated to **CLOB V2** + tested, but LIVE
+> automation is **SHELVED — blocked by Polymarket's upstream deposit-wallet API
+> bug** (`py-clob-client-v2` `/auth/api-key` is ECDSA-only; can't mint creds for
+> the operator's MetaMask deposit wallet). Geoblock solved (run local);
+> scraped-creds circumvention abandoned (TOS/safety). The **$0 shadow scanner**
+> still runs live and finds ~0 opportunities (confirming Track A: arb is rare).
+> A watcher (`scripts/pm_v2_api_watch.py`) pings when the upstream fix lands →
+> resume. Full detail: `docs/POLYMARKET-V2-MIGRATION.md`, `docs/STATE.md`.
+
 > **Status (2026-05-21, Phase 7.5):** BUILT (entry-path) —
 > `src/thabrew/strategies/polymarket_arb_scanner.py` reuses the frozen
 > Track A edge math, emits YES+NO hedge legs through

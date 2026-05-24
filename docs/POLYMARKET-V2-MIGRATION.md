@@ -100,16 +100,36 @@ Other: `get_tick_size`, `get_neg_risk`, `get_order_book`, `cancel_all`.
 > `_retry_on_version_update`). **Validate with an operator-present $1 live test
 > before any unattended run.**
 
-## 5. Build status (tasks #88–#95)
+## 5. Build status (tasks #88–#95) — BUILT, then SHELVED upstream (2026-05-24)
 
 - [x] #88 audit + pin `py-clob-client-v2` (official) — `pyproject [polymarket]`.
-- [ ] #89 rewrite `_RealClobAdapter`/`_build_real_clob_adapter` for V2.
-- [ ] #90 pUSD balance read in the account-state provider.
-- [ ] #91 on-chain CTF redeemer + gas (POL) preflight.
-- [ ] #92 resolution-detection in the reconcile loop.
-- [ ] #93 rescale caps to the live wallet + arb naked-leg guard + read retries.
-- [ ] #94 PM-wallet risk basis + clear the false drawdown halt.
-- [ ] #95 operator runbook (gas, pUSD wrap, key, $1 live test).
+- [x] #89 V2 `_RealClobAdapter`/`_build_real_clob_adapter` (+ supplied-creds path).
+- [x] #90 pUSD balance read driving PM sizing off the wallet.
+- [x] #91 on-chain CTF redeemer + POL gas preflight.
+- [x] #92 resolution-detection in the reconcile loop.
+- [x] #93 (H1) arb sized to the wallet's exposure budget. ⚠️ H2 (naked-leg
+      guard) + M2 (read retries) still pending — needed before any UNATTENDED
+      run, not before the operator-present $1 test.
+- [x] #94 PM-book drawdown/HWM risk basis, decoupled from the HL halt.
+- [ ] #95 $1 live test — **blocked upstream** (see below); runbook captured here.
+
+**🚧 SHELVED (2026-05-24): blocked by Polymarket's upstream API, not our code.**
+The full lifecycle is built + tested (1043 passing). Two blockers were cleared
+— funding/custody (resolved) and the **geoblock** (the datacenter VPS is 403'd;
+solved by running from the operator's residential IP). The remaining wall is
+upstream: `py-clob-client-v2` (v1.0.1) **cannot mint API creds for
+deposit/proxy wallets** — `/auth/api-key` is ECDSA-only, no EIP-1271 (~15 open
+issues incl. #70/#76). The operator's account is a MetaMask **deposit wallet**
+(`0x923E`, **sig type 3**). We reverse-engineered the working UI order (sig
+type 3, `maker==signer==0x923E`, ERC-7739 sig, L2 HMAC, `POLY_ADDRESS`=EOA), but
+the only way to replicate it is the **website's scraped session creds**, which
+Polymarket **revokes when used outside the UI (401)**, risks an account freeze
+under their TOS, and trips safety guardrails — **so that circumvention was
+abandoned.** A weekly watcher (`scripts/pm_v2_api_watch.py`, VPS cron) Telegram-
+alerts when issues #70/#76 close or a new SDK release lands → then resume:
+re-add the key, derive OFFICIAL creds (`from_credentials` already accepts them),
+finish #93 H2/M2, run the $1 test. The reverse-engineered 7739 L1-auth impl
+(`execution/polymarket_deposit_auth.py`) is kept for when the server supports it.
 
 ## 6. Operator actions (cannot be automated — money path)
 

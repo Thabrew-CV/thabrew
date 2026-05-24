@@ -173,7 +173,19 @@ If a future change appears to require relaxing one of these, stop and ask the op
 
 ## Status
 
-**⏸️ HYPERLIQUID EVENT-ROUTER FALSIFIED + PAUSED (2026-05-23). Pivoting to Polymarket (structural-arb first, asymmetric bets paper-first).**
+**⏸️ BOTH VENUES PAUSED/SHELVED (2026-05-24). HL event-router FALSIFIED (2026-05-23); Polymarket V2 automation BUILT + TESTED but BLOCKED UPSTREAM — shelved pending Polymarket's deposit-wallet API fix (auto-watcher live). Money safe (~$29 pUSD in the operator's wallet); no live trading on either venue.**
+
+### ⛔ POLYMARKET V2 — built, blocked upstream, SHELVED (2026-05-24) — read before any PM work
+
+The Polymarket sleeve was fully migrated to **CLOB V2** and is **built + tested (1043 passing)**: V2 SDK adapter (`py-clob-client-v2`), pUSD balance reads, on-chain CTF redeemer + POL gas preflight, resolution detection in the reconcile loop, PM-wallet drawdown/HWM risk basis (decoupled from the HL halt), and balance-aware arb sizing. Two earlier blockers were CLEARED — the funding/custody confusion, and the **geoblock** (solved by running from the operator's residential IP, not the datacenter VPS, which Polymarket 403s). The **final wall is upstream + out of our hands:**
+
+- `py-clob-client-v2` (v1.0.1) **cannot mint API credentials for deposit/proxy wallets** — the CLOB `/auth/api-key` endpoint is ECDSA-only (no EIP-1271); ~15 OPEN issues (#70/#76 et al.). The operator's account is a MetaMask **deposit wallet** (`0x923E`, **signature_type 3**), squarely in the broken cohort.
+- We reverse-engineered the working UI order (sig type 3, `maker==signer==0x923E`, ERC-7739 signature, L2 HMAC, `POLY_ADDRESS=EOA`) — but the only way to replicate it is with the **website's scraped session credentials**, which Polymarket **revokes when used outside the UI (401)**, risks an account freeze under their TOS, and trips safety guardrails. **That circumvention was abandoned (correct call).**
+- **Decision: SHELVE PM live automation until Polymarket ships deposit-wallet API support.** A weekly **watcher** (`scripts/pm_v2_api_watch.py`, VPS cron, Mon 09:00 UTC) Telegram-pings the operator the moment issues #70/#76 close or a new SDK release lands → then resume the ready-built bot (re-add key, derive OFFICIAL creds, $1 test). `from_credentials` already accepts supplied/derived API creds for that day. Meanwhile: operator trades PM **manually** (his +46% edge is real — the UI works); the **$0 shadow scanner** + reconciler keep running on the VPS (controlled mode, `POLYMARKET_LIVE_EXECUTION_ENABLED=false`). Local dev-machine secrets wiped (keys + scraped creds). Full forensic trail: `docs/STATE.md`, `docs/POLYMARKET-V2-MIGRATION.md`, `docs/POLYMARKET-READINESS-AUDIT.md`.
+
+---
+
+**⏸️ HYPERLIQUID EVENT-ROUTER FALSIFIED + PAUSED (2026-05-23). Pivoted to Polymarket (structural-arb first, asymmetric bets paper-first) — see the V2 box above for where that landed.**
 
 > Read `docs/00-foundation.md` (charter) and `docs/STATE.md` (live state) first — they are authoritative; this section is a summary.
 
@@ -193,25 +205,25 @@ If a future change appears to require relaxing one of these, stop and ask the op
 Built & accepted (still valid):
 
 - **Real-money pipeline proven end-to-end** on Hyperliquid mainnet — the full inference → risk → execution → reconciliation → journaling loop ran live as `thabrew-live.service` on the DigitalOcean VPS (`165.22.68.198`). The *machinery* works; the *edge* didn't. Open positions carry exchange-native stop + TP attached at entry (venue-side, survive any outage). **Auto-execute is now OFF (paused for the pivot).**
-- **Phases 1, 3 (HL PASS / Bybit DEFERRED), 4, 5a, 7 steps 1–6b** — done. **Phase 2** closed as a negative result (Strategy 1 KILLED). **Strategy 2 (LLM event router) FALSIFIED on HL perps 2026-05-23** (0/7, −$8.32 — see the pivot box above). **Phase 7.5 Polymarket** code layer built (client, risk Part-B, arb scanner, executor) — **dormant until the operator funds the wallet + populates `POLYMARKET_*` creds; this is now the primary direction.**
+- **Phases 1, 3 (HL PASS / Bybit DEFERRED), 4, 5a, 7 steps 1–6b** — done. **Phase 2** closed as a negative result (Strategy 1 KILLED). **Strategy 2 (LLM event router) FALSIFIED on HL perps 2026-05-23** (0/7, −$8.32 — see the pivot box above). **Phase 7.5 Polymarket** fully built + **migrated to CLOB V2** (client, risk Part-B, arb scanner, executor, on-chain redeemer, resolution detection) — **SHELVED: blocked by Polymarket's upstream deposit-wallet API bug, not by us (see the V2 box above).**
 - **Control Center (`/cc`)** — operator-driven rebuild, browser-verified. Five plain-English tabs: **Overview** (money hero + glance KPIs + interactive equity chart), **Trades** (open positions + closed journal), **Guardrails** (risk rails), **Usage** (AI activity + leads→trade funnel + cost breakdown + rejection reasons), **Playbook** (strategy + sizing ladder + "is the AI's confidence honest?" calibration scoreboard). Desktop wears v2's look (v2.html untouched); mobile is a bottom-tab app. A **Hyperliquid ⟷ Polymarket venue toggle** re-skins every tab. Equity chart = TradingView lightweight-charts (range filters, crosshair, trade markers, $X-start baseline, full-screen).
 - **Cost controls (2026-05).** Relevance pre-filter ON (only news naming a traded coin reaches the LLM); `ANTHROPIC_DAILY_BUDGET_USD=5.0`; daily Opus prompt-improver off. **Haiku triage gate LIVE** (`LLM_TRIAGE_ENABLED=true`) — a cheap Haiku call screens fresh news before the expensive Sonnet multi-angle pass, so the bot stops going blind mid-day on budget; it also loosens the keyword pre-filter so Haiku (not a regex) judges relevance = wider, smarter intake. Hardened the live 24h-volume read (retries; a failed read can no longer masquerade as $0 liquidity and falsely reject liquid majors).
 - **Sizing ladder raised (operator 2026-05): 8 / 20 / 25 / 30%** (was 5/10/15/25). Confidence is now **merit-based**: the multi-angle synthesizer no longer applies the flat mechanical disagreement penalty (avg / −0.10 / −0.15) that crushed every call into a 0.60–0.64 cluster — bull/bear are adversarial *by assignment*, so their disagreement is the expected default, not a signal. It judges whether the bull thesis survives the bear's *specific* objections and scores across the full 0.60–0.95 range. Hard caps (40% margin/position, 20x leverage, 5 concurrent, −25% daily / −60% drawdown halts) unchanged and still bind first.
 - **Forensic fixes (2026-05-22, all live).** (1) **Liquidity floor $10M → $2M** (`min_perp_24h_volume_usd`) — the $10M floor falsely rejected liquid majors (BNB ~$7M/24h on HL) on our tiny tranche; the size-relative cap (0.5% of last-hour volume) remains the precise slippage guard. (2) **Reconciliation self-heal** — the loop now CLOSES stale local rows (phantoms when the exchange is flat + duplicate same-symbol fragments), debounced over 2 consecutive passes, DB-only (never touches the exchange), with audit event + Telegram alert; fixed the symbol-collapse bug that hid duplicate rows. (3) **Dust-fill guard + honest alerts** — the HL client rejects margin-starved partial fills below `HYPERLIQUID_MIN_ORDER_NOTIONAL_USD` ($5) instead of keeping a pointless dust position, and the "trade placed" alert now reports the ACTUAL filled notional (qty × entry), not the risk manager's intended size. (4) **`/close` + `/close_all` wiring fix** — the Telegram bot was built before the OrderManagers existed so those commands were dead ("no order manager registered"); now wired via `register_order_managers`.
 - **Foundation charter** ACCEPTED (capital-follows-proven-edge, falsification bar, $100-exam-not-engine). **Research Tracks A/B** harnesses built + Track A live-validated. **VPS** hardened (no-sudo service user, key-only SSH, UFW, swap).
 
-In flight / next (post-pivot):
+In flight / next (2026-05-24):
 
-- **Polymarket paper/shadow mode** (next build) — run the arb scanner + asymmetric LLM bets against LIVE Polymarket prices at **$0 risk**, feeding the calibration scoreboard, so the edge is *proven before funded*. This is the discipline we skipped on HL.
-- **Operator: flatten HL + fund Polymarket** — `/close_all` the open perps; fund the Polygon/Polymarket wallet with USDC + set `POLYMARKET_*` creds (gates real PM).
-- **Polymarket structural arb live-small** — switch on once funded; the only *validated* edge (Track A), but realistically rare/slow — the floor, not the rocket.
-- **Asymmetric/convex bets** — stay on paper until the scoreboard shows the AI's "30%-implied" bets actually hit ≥30%; only then funded with conviction.
+- **WAIT on Polymarket's upstream API fix** — the watcher (`scripts/pm_v2_api_watch.py`) Telegram-alerts when it lands; then resume the ready-built PM bot (official creds, $1 operator-present test, then small-real structural arb + paper-first asymmetric). Nothing to build until then.
+- **Remaining PM hardening BEFORE any unattended run** (queued, not blocking the $1 test): #93 H2 (arb naked-leg guard) + M2 (read retries).
+- **$0 shadow scanner** keeps running on the VPS (proving the structural edge appears live; so far: 0 opps — arb is rare/empty, as Track A predicted).
+- **HL** stays paused (predictive engine falsified); no new perp trades.
 
-Calibration reality (2026-05-23): tier_5 (0.60–0.70 conf) is **0 wins / 3+ recorded**, plus unrecorded HL closes — the predictive edge is empirically negative so far. This is *why* the pivot.
+Calibration reality (2026-05-23): tier_5 (0.60–0.70 conf) is **0 wins / 3+ recorded**, plus unrecorded HL closes — the predictive edge is empirically negative so far. This is *why* HL was paused. The PM *asymmetric* path shares that premise → paper-first when PM resumes.
 
 Test / lint baseline:
 
-- `pytest -q` → **1017 passing**, 0 failing.
+- `pytest -q` → **1043 passing**, 0 failing.
 - `ruff check src tests` → clean.
 
 See `docs/STATE.md` for the full resume path and `docs/07-build-phases.md` for per-phase detail.

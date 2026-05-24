@@ -7,9 +7,15 @@
 > canonical specs live in `docs/0X-*.md`; the phase ledger lives in
 > `docs/07-build-phases.md`; project rules live in `CLAUDE.md`.
 >
-> Last synced: 2026-05-23 (**⏸️ HYPERLIQUID PAUSED — event-router FALSIFIED;
-> pivoting to Polymarket**). Earlier 05-22 state was "LIVE auto-executing on
-> HL"; that engine is now paused (see PIVOT below).
+> Last synced: 2026-05-24 (**⏸️ BOTH VENUES PAUSED/SHELVED**). HL event-router
+> FALSIFIED + paused (2026-05-23). **Polymarket fully migrated to CLOB V2 +
+> built/tested (1043) but SHELVED — blocked by Polymarket's upstream
+> deposit-wallet API bug; geoblock solved (run local), scraped-creds
+> circumvention abandoned (TOS/safety).** A weekly watcher
+> (`scripts/pm_v2_api_watch.py`) Telegram-alerts when the upstream fix lands →
+> then resume the ready bot. Money safe (~$29 pUSD in operator's wallet); no
+> live trading. Local dev secrets wiped; VPS in controlled/no-live-exec mode.
+> See the dated notes below for the full forensic trail.
 >
 > ## ⛔ PIVOT — 2026-05-23 (read first)
 >
