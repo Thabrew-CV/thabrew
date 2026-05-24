@@ -207,5 +207,30 @@ class PolymarketGammaClient:
                 break
         return out
 
+    async def fetch_market(self, slug: str) -> GammaMarket | None:
+        """Fetch a single market by slug **including resolved/closed ones**
+        (no ``closed`` filter), so the reconciler can detect resolution and
+        read the winning ``outcome_prices``. Returns None on miss or transient
+        failure (logged WARNING) — never raises, per the feed convention."""
+        client = self._ensure_client()
+        params = {"slug": slug, "limit": "1"}
+        try:
+            resp = await client.get(f"{self._base}/markets", params=params)
+            resp.raise_for_status()
+            body = resp.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            _log.warning(
+                "gamma_fetch_market_failed base=%s slug=%s err=%s",
+                self._base, slug, exc,
+            )
+            return None
+        rows = body if isinstance(body, list) else body.get("data") or []
+        for raw in rows:
+            if isinstance(raw, dict):
+                m = parse_gamma_market(raw)
+                if m is not None and m.slug == slug:
+                    return m
+        return None
+
 
 __all__ = ["GammaMarket", "PolymarketGammaClient", "parse_gamma_market"]

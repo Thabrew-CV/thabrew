@@ -324,3 +324,66 @@ class TestAlerts:
         ex = _reconciler(session_factory, FakeClient(), paper=True, alert=alert)
         await ex.settle_resolved(pid, won=True)
         assert any(ev == "polymarket_settled" for ev, _ in events)
+
+
+# ── resolution detection (audit CR3) ─────────────────────────────────────────
+def _market(*, closed=True, prices=(1.0, 0.0)):
+    from types import SimpleNamespace
+    return SimpleNamespace(closed=closed, outcome_prices=list(prices))
+
+
+def _resolver(market):
+    async def fn(slug):
+        return market
+    return fn
+
+
+class TestResolvedWinner:
+    def test_yes_won(self):
+        from thabrew.runtime.polymarket_reconciler import _resolved_winner
+        assert _resolved_winner(_market(prices=(1.0, 0.0)), "yes") is True
+        assert _resolved_winner(_market(prices=(1.0, 0.0)), "no") is False
+
+    def test_no_won(self):
+        from thabrew.runtime.polymarket_reconciler import _resolved_winner
+        assert _resolved_winner(_market(prices=(0.0, 1.0)), "no") is True
+        assert _resolved_winner(_market(prices=(0.0, 1.0)), "yes") is False
+
+    def test_not_closed_is_none(self):
+        from thabrew.runtime.polymarket_reconciler import _resolved_winner
+        assert _resolved_winner(_market(closed=False), "yes") is None
+
+    def test_ambiguous_split_is_none(self):
+        from thabrew.runtime.polymarket_reconciler import _resolved_winner
+        # closed but not a clean 1/0 split (e.g. mid-resolution / void)
+        assert _resolved_winner(_market(prices=(0.5, 0.5)), "yes") is None
+
+    def test_missing_market_is_none(self):
+        from thabrew.runtime.polymarket_reconciler import _resolved_winner
+        assert _resolved_winner(None, "yes") is None
+
+
+class TestSettleResolvedPositions:
+    async def test_paper_winner_settles_and_closes(self, session_factory):
+        await _seed(session_factory, outcome="yes", paper=True)
+        ex = _reconciler(session_factory, FakeClient(), paper=True)
+        n = await ex.settle_resolved_positions(_resolver(_market(prices=(1.0, 0.0))))
+        assert n == 1
+        assert await _positions(session_factory) == []      # row moved out
+        trades = await _trades(session_factory)
+        assert len(trades) == 1 and trades[0].exit_price == 1.0
+
+    async def test_unresolved_left_open(self, session_factory):
+        await _seed(session_factory, paper=True)
+        ex = _reconciler(session_factory, FakeClient(), paper=True)
+        n = await ex.settle_resolved_positions(_resolver(_market(closed=False)))
+        assert n == 0
+        assert len(await _positions(session_factory)) == 1   # untouched
+
+    async def test_live_winner_redeems_on_chain(self, session_factory):
+        await _seed(session_factory, outcome="yes", paper=False)
+        client = FakeClient()
+        ex = _reconciler(session_factory, client, paper=False)
+        n = await ex.settle_resolved_positions(_resolver(_market(prices=(1.0, 0.0))))
+        assert n == 1
+        assert client.redeemed == ["0xcond"]                 # claimed on-chain

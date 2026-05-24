@@ -658,6 +658,15 @@ class _RuntimeHandle:
                         summary.open_positions, summary.marks_updated,
                         summary.mark_failures,
                     )
+                # Resolution detection (audit CR3): claim winners + free
+                # capital. Best-effort; wired only when a market resolver is
+                # present (it always is once PM creds are configured).
+                if self._pm_resolve_market is not None:
+                    settled = await self._pm_reconciler.settle_resolved_positions(
+                        self._pm_resolve_market,
+                    )
+                    if settled:
+                        self._log.info("polymarket_resolved_settled n=%d", settled)
             except Exception as exc:
                 self._log.error("polymarket_reconcile_tick_failed err=%s", exc)
             await asyncio.sleep(interval)
@@ -1033,6 +1042,7 @@ class _RuntimeHandle:
         pm_executor = None
         self._pm_arb_scanner = None
         self._pm_reconciler = None
+        self._pm_resolve_market = None
         if settings.polymarket_private_key and settings.polymarket_proxy_address:
             from thabrew.data.polymarket_gamma import PolymarketGammaClient
             from thabrew.execution.polymarket_client import (
@@ -1197,6 +1207,10 @@ class _RuntimeHandle:
                 paper=state_is_paper,
                 alert=llm_alert,
             )
+            # Resolution detection (audit CR3): the reconcile loop uses this to
+            # fetch each open position's market (incl. closed) and settle/redeem
+            # resolved ones. Gamma fetch-by-slug includes resolved markets.
+            self._pm_resolve_market = pm_gamma.fetch_market
 
             async def _open_arb_count() -> int:
                 from collections import Counter

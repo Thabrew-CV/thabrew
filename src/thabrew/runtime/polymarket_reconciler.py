@@ -245,6 +245,52 @@ class PolymarketReconciler:
                     return None
         return await self.settle_resolved(position_id, won=won)
 
+    # ── 3. Resolution detection (audit CR3) ─────────────────────────────────
+
+    async def settle_resolved_positions(
+        self,
+        resolve_market: Callable[[str], Awaitable[Any]],
+    ) -> int:
+        """Detect resolved markets among open positions and book/redeem them.
+
+        For each open position, fetch its market (incl. closed) via
+        ``resolve_market``. When the market is closed with a decisive resolved
+        split, determine whether OUR outcome won and call ``redeem_and_settle``
+        — which claims the on-chain pUSD for a live winner and books the trade,
+        freeing capital against the exposure cap. This is the pass that
+        actually claims winnings over a multi-day run (the loop previously only
+        marked-to-market). Returns the number of positions settled.
+        """
+        async with self._session_factory() as session:
+            rows = (await session.execute(
+                select(PolymarketPosition).where(
+                    PolymarketPosition.status == "open"
+                )
+            )).scalars().all()
+            targets = [(r.id, r.market_slug, r.outcome) for r in rows]
+
+        settled = 0
+        for pid, slug, outcome in targets:
+            try:
+                market = await resolve_market(slug)
+            except Exception as exc:  # pragma: no cover - defensive
+                _log.warning(
+                    "polymarket_resolve_check_failed id=%s market=%s err=%s",
+                    pid, slug, exc,
+                )
+                continue
+            won = _resolved_winner(market, outcome)
+            if won is None:
+                continue  # not resolved / not a clean split -> leave open
+            result = await self.redeem_and_settle(pid, won=won)
+            if result is not None:
+                settled += 1
+                _log.info(
+                    "polymarket_position_settled id=%s market=%s outcome=%s won=%s",
+                    pid, slug, outcome, won,
+                )
+        return settled
+
     # ── shared close path ───────────────────────────────────────────────────
 
     async def _close_to_trade(
@@ -378,6 +424,28 @@ class PolymarketReconciler:
             await self._alert(event, payload)
         except Exception as exc:  # pragma: no cover - defensive
             _log.error("polymarket_alert_failed event=%s err=%s", event, exc)
+
+
+def _resolved_winner(market: Any, outcome: str) -> bool | None:
+    """Whether our ``outcome`` won a cleanly-resolved binary market.
+
+    Returns True/False when ``market`` is closed with a decisive 1/0 split,
+    or None when it is not resolved or the split is ambiguous (still trading,
+    or a 50/50 void) — the caller then leaves the position open rather than
+    mis-settling it. Duck-typed so a fake (or GammaMarket) both work.
+    """
+    if market is None or not getattr(market, "closed", False):
+        return None
+    prices = list(getattr(market, "outcome_prices", []) or [])
+    if len(prices) < 2:
+        return None
+    yes_p, no_p = float(prices[0]), float(prices[1])
+    decisive = (
+        (yes_p >= 0.99 and no_p <= 0.01) or (no_p >= 0.99 and yes_p <= 0.01)
+    )
+    if not decisive:
+        return None
+    return prices[0 if outcome == "yes" else 1] >= 0.5
 
 
 def _snapshot(row: PolymarketPosition) -> dict[str, Any]:
