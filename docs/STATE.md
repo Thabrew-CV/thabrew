@@ -67,7 +67,32 @@
 > top of the readiness-audit fixes (redemption wiring, cap rescale, false
 > drawdown-halt clear). Decision pending: do the V2 rebuild for an UNPROVEN
 > edge (shadow arb = 0 opps; asymmetric just failed on HL), or trade manually
-> for now.** Audit detail: `docs/POLYMARKET-READINESS-AUDIT.md`.
+ for now.** Audit detail: `docs/POLYMARKET-READINESS-AUDIT.md`.
+>
+> **✅ 2026-05-24 FUNDING/CUSTODY RESOLVED + V2 build underway.** Operator
+> **withdrew everything to the self-custody MetaMask EOA `0x0551…` and now
+> holds ~$32 pUSD there** (the V2 collateral token) — so the managed-balance
+> wall is gone: the API bot signs from this EOA and can spend it directly.
+> **Plan: sig type 0 (EOA), funder = `0x0551…`, key = that wallet's key.**
+> Remaining operator step: **export `0x0551`'s private key from MetaMask** into
+> `.env.live` (the current key in the file is for the old proxy `0x923E` / sig
+> type 1 — replace it), set `POLYMARKET_SIGNATURE_TYPE=0`,
+> `POLYMARKET_PROXY_ADDRESS=0x0551…` (DONE — key securely injected to the VPS
+> `.env.live`, sig type 0). Operator now holds **~$32 pUSD in `0x0551`** + $2 POL.
+>
+> **✅ 2026-05-24 V2 BUILD ~COMPLETE — full lifecycle built + tested (1043
+> passing, ruff clean).** Done: dep swap to `py-clob-client-v2` (#88), V2 CLOB
+> adapter (#89), pUSD balance read → PM sizing off the wallet (#90), on-chain
+> CTF redeemer + POL gas preflight (#91), resolution detection in the reconcile
+> loop (#92 — enter→mark→resolve→redeem now complete), arb sized to the wallet
+> exposure budget (#93 H1), PM-book drawdown/HWM basis + decouple from the HL
+> halt (#94). **Remaining: #93 H2 (arb naked-leg guard) + M2 (read retries) —
+> hardening required BEFORE an unattended multi-day run, NOT before the
+> operator-present $1 test; #95 deploy + $1 live test.** Next operator-gated
+> step: pull the V2 code to the VPS, approve installing `py-clob-client-v2`+`web3`
+> on the VPS, then run a single $1 test together. Discipline unchanged:
+> structural arb small-real, asymmetric paper-first. Spec:
+> `docs/POLYMARKET-V2-MIGRATION.md`.
 >
 > **2026-05-22 forensic fixes (all live on the VPS):**
 > 1. **Liquidity floor $10M -> $2M** (`min_perp_24h_volume_usd`). The $10M
