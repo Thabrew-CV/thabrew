@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     # (paper runs, or before the wallet is funded). Live mode reads the real
     # pUSD wallet balance instead (docs/POLYMARKET-V2-MIGRATION.md; audit H3).
     polymarket_paper_capital_usd: float = 100.0
+    # Minimum native POL (gas) the wallet must hold before the redeemer will
+    # broadcast an on-chain redemption tx. Below this it alerts + raises so
+    # the reconciler retries later instead of sending a doomed tx (audit CR4).
+    polymarket_min_gas_pol: float = 0.02
     # How often (seconds) the reconciler marks open Polymarket positions to
     # the current price (no exchange stream exists; marks are stale until
     # this runs). 120s is plenty for a small, slow-moving event book.

@@ -1066,11 +1066,38 @@ class _RuntimeHandle:
             async def _pm_token_resolver(slug: str, outcome: str) -> str | None:
                 return await pm_resolver.resolve_token(slug, outcome)
 
+            # On-chain CTF redeemer (audit CR4): claims pUSD for resolved
+            # winners with a POL gas preflight. Live-only — built when a
+            # Polygon RPC is configured. Paper mode settles at $0/$1 with no
+            # chain call, so the redeemer stays None there.
+            pm_redeemer = None
+            _rpc_list = settings.polygon_rpc_url_list
+            if not state_is_paper and _rpc_list:
+                from thabrew.execution.polymarket_redeemer import (
+                    build_real_chain_adapter,
+                    build_redeemer,
+                )
+                _chain = build_real_chain_adapter(
+                    private_key=settings.polymarket_private_key.get_secret_value(),
+                    rpc_url=_rpc_list[0],
+                )
+                pm_redeemer = build_redeemer(
+                    chain=_chain,
+                    min_gas_wei=int(settings.polymarket_min_gas_pol * 1e18),
+                    alert=llm_alert,
+                )
+            elif not state_is_paper:
+                self._log.warning(
+                    "polymarket_redeemer_disabled — no POLYGON_RPC_URL; "
+                    "resolved winners cannot be claimed on-chain (audit CR4)",
+                )
+
             pm_client = PolymarketTradingClient.from_credentials(
                 private_key=settings.polymarket_private_key.get_secret_value(),
                 funder_address=settings.polymarket_proxy_address,
                 token_resolver=_pm_token_resolver,
                 signature_type=settings.polymarket_signature_type,
+                redeemer=pm_redeemer,
             )
 
             async def polymarket_account_state_provider(
