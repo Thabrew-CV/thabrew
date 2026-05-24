@@ -185,6 +185,66 @@ def make_arb_on_opportunity(
     return on_opportunity
 
 
+def _as_utc(dt: datetime) -> datetime:
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+
+
+def pm_book_equity(balance_usd: float, open_positions) -> float:
+    """Total Polymarket book value = spendable pUSD + cost-basis of open
+    positions. Cost-basis (not live marks) keeps this a dependency-free,
+    conservative drawdown basis: a loser only dents equity once it resolves
+    and the cash fails to return; a winner lifts it on redemption."""
+    deployed = sum(float(getattr(p, "usdc_in", 0.0) or 0.0) for p in open_positions)
+    return max(0.0, float(balance_usd)) + deployed
+
+
+async def resolve_pm_equity_rails(
+    session_factory,
+    *,
+    equity: float,
+    now: datetime,
+    throttle_seconds: float = 300.0,
+) -> tuple[float, float]:
+    """Persist + read the PM book's equity curve (``system_events`` kind
+    ``pm_equity``) to derive the high-water mark and the UTC-day-open equity.
+
+    This drives the Polymarket drawdown + daily-loss rails (rules 12/13) off
+    the **PM book**, independent of the Hyperliquid book (two-projects
+    doctrine; audit CR2/H3). Returns ``(high_water_mark, daily_start)``, both
+    floored to the current equity so the rails can't false-trip on an empty
+    history. A snapshot is written at most once per ``throttle_seconds``.
+    """
+    from thabrew.storage.models import SystemEvent
+    from thabrew.storage.system_events import write_system_event
+
+    now = _as_utc(now)
+    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    async with session_factory() as s:
+        rows = (await s.execute(
+            select(SystemEvent)
+            .where(SystemEvent.kind == "pm_equity")
+            .order_by(SystemEvent.ts.asc())
+        )).scalars().all()
+
+    equities = [
+        float(r.payload["equity"])
+        for r in rows
+        if r.payload and "equity" in r.payload
+    ]
+    hwm = max([equity, *equities]) if equities else equity
+    day_open = equity
+    for r in rows:
+        if r.payload and "equity" in r.payload and _as_utc(r.ts) <= day_start:
+            day_open = float(r.payload["equity"])
+    latest_ts = _as_utc(rows[-1].ts) if rows else None
+    if latest_ts is None or (now - latest_ts).total_seconds() >= throttle_seconds:
+        await write_system_event(
+            session_factory, kind="pm_equity", severity="info",
+            source="pm_equity", payload={"equity": equity}, logger=_log,
+        )
+    return (hwm if hwm > 0 else equity), (day_open if day_open > 0 else equity)
+
+
 def make_clob_read_client() -> PolymarketClobReadClient:
     return PolymarketClobReadClient()
 
@@ -238,4 +298,6 @@ __all__ = [
     "make_arb_on_opportunity",
     "make_clob_read_client",
     "make_shadow_on_opportunity",
+    "pm_book_equity",
+    "resolve_pm_equity_rails",
 ]

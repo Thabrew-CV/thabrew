@@ -255,3 +255,80 @@ class TestShadowOnOpportunity:
         assert p["fillable_depth_usd"] == 120.0
         assert rows[0].severity == "info"
         assert rows[0].source == "pm_arb_shadow"
+
+
+# ── PM equity rails (audit CR2/H3) ───────────────────────────────────────────
+class TestPmBookEquity:
+    def test_balance_plus_cost_basis(self):
+        from thabrew.runtime.polymarket_compose import pm_book_equity
+        pos = [_pos_view(4.0), _pos_view(6.0)]
+        assert pm_book_equity(20.0, pos) == pytest.approx(30.0)
+
+    def test_negative_balance_floored_to_zero(self):
+        from thabrew.runtime.polymarket_compose import pm_book_equity
+        assert pm_book_equity(-5.0, []) == 0.0
+
+
+def _pos_view(usdc_in: float):
+    from types import SimpleNamespace
+    return SimpleNamespace(usdc_in=usdc_in)
+
+
+async def _add_equity_event(sf, *, equity, ts):
+    from thabrew.storage.models import SystemEvent
+    async with sf() as s:
+        s.add(SystemEvent(
+            ts=ts, kind="pm_equity", severity="info",
+            source="pm_equity", payload={"equity": equity},
+        ))
+        await s.commit()
+
+
+async def _count_equity_events(sf) -> int:
+    from sqlalchemy import select
+
+    from thabrew.storage.models import SystemEvent
+    async with sf() as s:
+        rows = (await s.execute(
+            select(SystemEvent).where(SystemEvent.kind == "pm_equity")
+        )).scalars().all()
+    return len(rows)
+
+
+class TestPmEquityRails:
+    async def test_empty_history_floors_to_equity_and_writes(self, session_factory):
+        from thabrew.runtime.polymarket_compose import resolve_pm_equity_rails
+        now = datetime(2026, 5, 24, 12, tzinfo=UTC)
+        hwm, day = await resolve_pm_equity_rails(session_factory, equity=30.0, now=now)
+        assert hwm == pytest.approx(30.0)
+        assert day == pytest.approx(30.0)
+        assert await _count_equity_events(session_factory) == 1  # snapshot written
+
+    async def test_hwm_is_max_over_history(self, session_factory):
+        from thabrew.runtime.polymarket_compose import resolve_pm_equity_rails
+        now = datetime(2026, 5, 24, 12, tzinfo=UTC)
+        await _add_equity_event(session_factory, equity=50.0,
+                                ts=datetime(2026, 5, 20, 9, tzinfo=UTC))
+        hwm, _ = await resolve_pm_equity_rails(session_factory, equity=30.0, now=now)
+        assert hwm == pytest.approx(50.0)  # peak preserved despite lower current
+
+    async def test_day_open_from_pre_daystart_snapshot(self, session_factory):
+        from thabrew.runtime.polymarket_compose import resolve_pm_equity_rails
+        now = datetime(2026, 5, 24, 12, tzinfo=UTC)
+        # yesterday close (pre day-start) = 40; today intraday (post) = 25
+        await _add_equity_event(session_factory, equity=40.0,
+                                ts=datetime(2026, 5, 23, 23, tzinfo=UTC))
+        await _add_equity_event(session_factory, equity=25.0,
+                                ts=datetime(2026, 5, 24, 8, tzinfo=UTC))
+        hwm, day = await resolve_pm_equity_rails(session_factory, equity=30.0, now=now)
+        assert day == pytest.approx(40.0)   # latest snapshot at/before 00:00 today
+        assert hwm == pytest.approx(40.0)   # max(30, 40, 25)
+
+    async def test_throttle_skips_recent_write(self, session_factory):
+        from thabrew.runtime.polymarket_compose import resolve_pm_equity_rails
+        now = datetime(2026, 5, 24, 12, 0, 0, tzinfo=UTC)
+        await _add_equity_event(session_factory, equity=30.0,
+                                ts=datetime(2026, 5, 24, 11, 59, 0, tzinfo=UTC))  # 60s ago
+        await resolve_pm_equity_rails(session_factory, equity=31.0, now=now,
+                                      throttle_seconds=300.0)
+        assert await _count_equity_events(session_factory) == 1  # no new write (throttled)

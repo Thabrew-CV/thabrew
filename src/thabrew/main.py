@@ -1044,6 +1044,8 @@ class _RuntimeHandle:
                 load_open_polymarket_positions,
                 make_arb_on_opportunity,
                 make_clob_read_client,
+                pm_book_equity,
+                resolve_pm_equity_rails,
             )
             from thabrew.runtime.polymarket_executor import PolymarketExecutor
             from thabrew.runtime.polymarket_reconciler import (
@@ -1105,29 +1107,44 @@ class _RuntimeHandle:
                 open_pms = await load_open_polymarket_positions(
                     session_scope, paper=state_is_paper,
                 )
-                # Polymarket risk is driven off the PM WALLET, not the
-                # Hyperliquid book (two-projects doctrine; audit H3). Live:
-                # read spendable pUSD; a 0 read fails closed (skip — never
-                # size a bet on an unreadable/unfunded wallet). Paper: use the
-                # configured bankroll. (#94 will move the drawdown/HWM basis
-                # off perp too; this commit fixes the sizing/exposure basis.)
+                # Polymarket risk is driven off the PM WALLET + PM book, not
+                # the Hyperliquid book (two-projects doctrine; audit CR2/H3).
+                # Live: read spendable pUSD; a 0 read with no open positions
+                # fails closed (skip — never size a bet on an unreadable/
+                # unfunded wallet). Paper: use the configured bankroll.
                 if state_is_paper:
-                    active_capital = settings.polymarket_paper_capital_usd
+                    balance = settings.polymarket_paper_capital_usd
                 else:
-                    active_capital = await pm_client.get_collateral_balance()
-                    if active_capital <= 0:
+                    balance = await pm_client.get_collateral_balance()
+                    if balance <= 0 and not open_pms:
                         self._log.warning(
                             "polymarket_zero_balance — skipping order "
                             "(fund the pUSD wallet; see "
                             "docs/POLYMARKET-V2-MIGRATION.md)",
                         )
                         return None
+                # Total PM book = cash + cost-basis of open positions; this is
+                # both the exposure-cap basis and the drawdown basis.
+                pm_equity = pm_book_equity(balance, open_pms)
+                if pm_equity <= 0:
+                    return None
+                pm_hwm, pm_day_start = await resolve_pm_equity_rails(
+                    session_scope, equity=pm_equity, now=datetime.now(UTC),
+                )
+                # Decouple PM from the HL auto-halts (drawdown/daily are HL-book
+                # rails); the PM rails are enforced below from pm_equity/HWM.
+                # An explicit operator kill (halted_manual) still stops PM.
+                pm_status = (
+                    "halted_manual"
+                    if perp.bot_status == "halted_manual"
+                    else "running"
+                )
                 return PolymarketAccountState(
-                    equity=perp.equity,
-                    high_water_mark=perp.high_water_mark,
-                    daily_starting_equity=perp.daily_starting_equity,
-                    bot_status=perp.bot_status,
-                    active_capital_usd=active_capital,
+                    equity=pm_equity,
+                    high_water_mark=pm_hwm,
+                    daily_starting_equity=pm_day_start,
+                    bot_status=pm_status,
+                    active_capital_usd=pm_equity,
                     open_polymarket_positions=open_pms,
                     market_24h_volume_usd=vol24,
                     market_last_hour_volume_usd=0.0,
