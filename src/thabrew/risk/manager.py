@@ -281,6 +281,11 @@ class RiskConfig:
     max_size_pct_of_last_hour_volume: float = 0.005  # 0.5% of last-hour volume
 
     # ── Polymarket (docs/03-risk-rules.md Part B) ───────────────────────
+    # Per-position ceiling (absolute backstop). The real wallet guard is the
+    # exposure cap below: since #90 drives active_capital off the live pUSD
+    # balance, no single bet can exceed 40% of the wallet regardless of this
+    # ceiling, so on a ~$32 wallet this $100 never binds (audit H1 resolved
+    # by the exposure basis, not by lowering this). Hard cap ($200) unchanged.
     polymarket_max_per_position_usd: float = 100.0
     polymarket_max_total_exposure_pct: float = 0.40   # of active capital
     polymarket_max_positions: int = 7

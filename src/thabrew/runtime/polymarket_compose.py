@@ -131,14 +131,20 @@ def make_arb_on_opportunity(
     open_arb_count_provider: Callable[[], Awaitable[int]],
     per_position_cap_usd: float,
     max_concurrent_arbs: int = 2,
+    pair_budget_provider: Callable[[], Awaitable[float]] | None = None,
 ) -> Callable[[PolymarketArbOpportunity], Awaitable[None]]:
     """Build the arb-scanner `on_opportunity` callback.
 
     Sizes the pair to equal whole shares within (a) the per-position USD
-    cap on the costlier leg and (b) the fillable book depth, enforces the
-    2-concurrent-arb cap (docs/08 Strategy B), and executes both legs via
-    the executor (both flagged is_hedge_leg so the self-hedge guard
-    allows the pair).
+    cap on the costlier leg, (b) the fillable book depth, and (c) — when a
+    `pair_budget_provider` is wired — the USD available for the COMBINED
+    pair (yes+no legs). The runtime sets that budget to the wallet's
+    exposure allowance (40% of live pUSD balance), so the arb sizes to what
+    the risk gate will actually approve instead of computing a leg the
+    on-chain order can't pay for, then getting rejected (audit H1). Enforces
+    the 2-concurrent-arb cap (docs/08 Strategy B) and executes both legs via
+    the executor (both flagged is_hedge_leg so the self-hedge guard allows
+    the pair).
     """
 
     async def on_opportunity(opp: PolymarketArbOpportunity) -> None:
@@ -150,13 +156,20 @@ def make_arb_on_opportunity(
             )
             return
         costly_ask = max(opp.yes_ask, opp.no_ask)
-        if costly_ask <= 0:
+        pair_ask = opp.yes_ask + opp.no_ask
+        if costly_ask <= 0 or pair_ask <= 0:
             return
-        # Whole shares bounded by per-position cap (costlier leg) and
-        # fillable depth (the min of both legs, already in the opp).
+        # Whole shares bounded by the per-leg cap and fillable depth (the
+        # min of both legs, already in the opp).
         cap_shares = math.floor(per_position_cap_usd / costly_ask)
         depth_shares = math.floor(opp.fillable_depth_usd / costly_ask)
         shares = min(cap_shares, depth_shares)
+        # The arb buys BOTH legs, so the combined cost ≈ shares * (yes+no).
+        # Bound it to the wallet's exposure budget (audit H1) so the pair is
+        # sized to what the risk gate will approve.
+        if pair_budget_provider is not None:
+            budget = await pair_budget_provider()
+            shares = min(shares, math.floor(budget / pair_ask))
         if shares < 5:  # Polymarket protocol minimum
             _log.info(
                 "pm_arb_skipped_min_shares shares=%d slug=%s",

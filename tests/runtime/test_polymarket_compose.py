@@ -178,10 +178,40 @@ class TestArbOnOpportunity:
         await cb(_opp())
         assert ex.legs == []
 
+    async def test_pair_budget_caps_combined_cost(self):
+        # $10 pair budget, yes+no=0.84/share: combined cost must stay <= budget.
+        # per-leg cap floor(100/0.42)=238, but pair guard floor(10/0.84)=11 wins.
+        ex = FakeExecutor()
+        cb = make_arb_on_opportunity(
+            executor=ex, open_arb_count_provider=_count(0),
+            per_position_cap_usd=100.0, pair_budget_provider=_bal(10.0),
+        )
+        await cb(_opp(depth=500.0))
+        assert len(ex.legs) == 2
+        shares = int(ex.legs[0].position_size_usd / ex.legs[0].max_entry_price)
+        assert shares == 11
+        # Both legs together cost <= the budget.
+        assert shares * (0.42 + 0.42) <= 10.0
+
+    async def test_zero_budget_skips(self):
+        ex = FakeExecutor()
+        cb = make_arb_on_opportunity(
+            executor=ex, open_arb_count_provider=_count(0),
+            per_position_cap_usd=100.0, pair_budget_provider=_bal(0.0),
+        )
+        await cb(_opp())
+        assert ex.legs == []
+
 
 def _count(n):
     async def provider():
         return n
+    return provider
+
+
+def _bal(x):
+    async def provider():
+        return x
     return provider
 
 

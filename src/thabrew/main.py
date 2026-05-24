@@ -1163,11 +1163,25 @@ class _RuntimeHandle:
                 return sum(1 for v in counts.values() if v >= 2)
 
             from thabrew.risk.manager import RiskConfig as _RC
+
+            async def _pm_balance() -> float:
+                """Live pUSD wallet balance (paper: the configured bankroll)."""
+                if state_is_paper:
+                    return settings.polymarket_paper_capital_usd
+                return await pm_client.get_collateral_balance()
+
+            async def _pm_arb_pair_budget() -> float:
+                """USD an arb pair may spend = the wallet's exposure allowance
+                (40% of live balance). Sizes arb to what the risk gate will
+                approve on the small wallet (audit H1)."""
+                return _RC().polymarket_max_total_exposure_pct * await _pm_balance()
+
             arb_cb = make_arb_on_opportunity(
                 executor=pm_executor,
                 open_arb_count_provider=_open_arb_count,
                 per_position_cap_usd=_RC().polymarket_max_per_position_usd,
                 max_concurrent_arbs=2,
+                pair_budget_provider=_pm_arb_pair_budget,
             )
             self._pm_arb_scanner = PolymarketArbScanner(
                 gamma=pm_gamma, clob=pm_clob, on_opportunity=arb_cb,
