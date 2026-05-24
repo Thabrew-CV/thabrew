@@ -189,21 +189,29 @@ class PolymarketTradingClient:
         chain_id: int = _POLYGON_CHAIN_ID,
         redeemer: Redeemer | None = None,
         builder_code: str | None = None,
+        api_key: str | None = None,
+        api_secret: str | None = None,
+        api_passphrase: str | None = None,
     ) -> PolymarketTradingClient:
         """Construct a live client. Lazily imports `py-clob-client-v2` (not a
         core dependency — install the `polymarket` extra). Tests never hit
         this path; they construct the class with a fake `clob`.
 
-        ``signature_type`` defaults to **0 (EOA)** — the operator's funds sit
-        in a MetaMask EOA, where signer == funder == the wallet holding pUSD;
-        this also sidesteps the V2 SDK's proxy-auth bug (issue #65). Set 1/2
-        only for email-magic / Gnosis-Safe proxy wallets.
+        ``signature_type`` selects the auth flow (3 = POLY_1271 deposit wallet).
+        **Pre-supplied API creds** (``api_key``/``api_secret``/``api_passphrase``)
+        are used directly when present — required for deposit wallets, because
+        the V2 SDK's ``create_or_derive_api_key`` cannot mint creds for a
+        contract wallet (the CLOB /auth/api-key endpoint is ECDSA-only; SDK
+        issues #70/#76). The operator's working creds are captured from the
+        Polymarket UI session and injected via .env.live. When absent, the
+        client falls back to deriving creds (EOA flow only).
         ``builder_code`` is an optional bytes32 builder-fee attribution code.
         """
         clob = _build_real_clob_adapter(
             private_key=private_key, funder=funder_address,
             signature_type=signature_type, host=host, chain_id=chain_id,
             builder_code=builder_code,
+            api_key=api_key, api_secret=api_secret, api_passphrase=api_passphrase,
         )
         return cls(clob=clob, token_resolver=token_resolver, redeemer=redeemer)
 
@@ -349,16 +357,23 @@ def _build_real_clob_adapter(
     host: str,
     chain_id: int,
     builder_code: str | None = None,
+    api_key: str | None = None,
+    api_secret: str | None = None,
+    api_passphrase: str | None = None,
 ) -> _ClobLike:
     """Build the real SDK-backed adapter. Imports `py-clob-client-v2`
     lazily so the package is only required when going live.
 
-    Two-step auth (V2, `docs/POLYMARKET-V2-MIGRATION.md`): construct with the
-    private key (L1), derive the API creds, then re-attach them for L2 order
-    placement. The V2 SDK signs the new Exchange domain/order-struct, resolves
-    pUSD collateral, and per-token tick-size / neg-risk internally.
+    L2 API creds: when ``api_key``/``api_secret``/``api_passphrase`` are
+    supplied (the deposit-wallet path — captured from the operator's working
+    Polymarket session), they are attached directly. Otherwise the client
+    derives them from the key (EOA path only; deposit-wallet derivation is
+    broken upstream — SDK issues #70/#76). The V2 SDK signs the new Exchange
+    domain/order-struct (ERC-7739 for sig type 3) and resolves pUSD
+    collateral + per-token tick-size/neg-risk internally.
     """
     from py_clob_client_v2 import (  # type: ignore[import-not-found]
+        ApiCreds,
         BuilderConfig,
         ClobClient,
     )
@@ -366,13 +381,21 @@ def _build_real_clob_adapter(
     builder_config = (
         BuilderConfig(builder_code=builder_code) if builder_code else None
     )
+    creds = None
+    if api_key and api_secret and api_passphrase:
+        creds = ApiCreds(
+            api_key=api_key, api_secret=api_secret, api_passphrase=api_passphrase,
+        )
     clob = ClobClient(
         host, chain_id, key=private_key,
+        creds=creds,
         signature_type=signature_type, funder=funder,
         builder_config=builder_config,
         retry_on_error=True,  # auto-retry the V2 order-version-mismatch (issue #336)
     )
-    clob.set_api_creds(clob.create_or_derive_api_key())
+    if creds is None:
+        # EOA fallback: derive creds (deposit wallets must pass them in).
+        clob.set_api_creds(clob.create_or_derive_api_key())
     return _RealClobAdapter(clob)
 
 

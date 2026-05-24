@@ -48,10 +48,9 @@ def _load_env(path: str = ".env.live") -> None:
 async def _run(slug: str, outcome: str, usd: float, confirm: bool) -> int:
     # Windows consoles default to cp1252, which can't encode Gamma text
     # (en-dashes etc.) — force UTF-8 so prints never crash.
-    try:
+    import contextlib
+    with contextlib.suppress(Exception):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
     _load_env()
     from thabrew.config.settings import get_settings
     from thabrew.data.polymarket_gamma import PolymarketGammaClient
@@ -87,11 +86,17 @@ async def _run(slug: str, outcome: str, usd: float, confirm: bool) -> int:
     async def _resolver(_slug: str, _outcome: str) -> str | None:
         return market.token_ids[0 if _outcome == "yes" else 1]
 
+    def _sv(x):
+        return x.get_secret_value() if x is not None else None
+
     client = PolymarketTradingClient.from_credentials(
         private_key=s.polymarket_private_key.get_secret_value(),
         funder_address=s.polymarket_proxy_address,
         token_resolver=_resolver,
         signature_type=s.polymarket_signature_type,
+        api_key=_sv(s.polymarket_api_key),
+        api_secret=_sv(s.polymarket_api_secret),
+        api_passphrase=_sv(s.polymarket_api_passphrase),
     )
 
     ask = await client.get_market_price(slug, outcome)
