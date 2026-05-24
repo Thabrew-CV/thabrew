@@ -1105,12 +1105,29 @@ class _RuntimeHandle:
                 open_pms = await load_open_polymarket_positions(
                     session_scope, paper=state_is_paper,
                 )
+                # Polymarket risk is driven off the PM WALLET, not the
+                # Hyperliquid book (two-projects doctrine; audit H3). Live:
+                # read spendable pUSD; a 0 read fails closed (skip — never
+                # size a bet on an unreadable/unfunded wallet). Paper: use the
+                # configured bankroll. (#94 will move the drawdown/HWM basis
+                # off perp too; this commit fixes the sizing/exposure basis.)
+                if state_is_paper:
+                    active_capital = settings.polymarket_paper_capital_usd
+                else:
+                    active_capital = await pm_client.get_collateral_balance()
+                    if active_capital <= 0:
+                        self._log.warning(
+                            "polymarket_zero_balance — skipping order "
+                            "(fund the pUSD wallet; see "
+                            "docs/POLYMARKET-V2-MIGRATION.md)",
+                        )
+                        return None
                 return PolymarketAccountState(
                     equity=perp.equity,
                     high_water_mark=perp.high_water_mark,
                     daily_starting_equity=perp.daily_starting_equity,
                     bot_status=perp.bot_status,
-                    active_capital_usd=perp.equity,
+                    active_capital_usd=active_capital,
                     open_polymarket_positions=open_pms,
                     market_24h_volume_usd=vol24,
                     market_last_hour_volume_usd=0.0,

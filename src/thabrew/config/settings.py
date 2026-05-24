@@ -61,6 +61,11 @@ class Settings(BaseSettings):
     # The CLOB client derives its API creds from the private key, so the
     # api_key/secret/passphrase above are optional.
     polymarket_signature_type: int = 0
+    # Paper-mode bankroll (USD) used as the Polymarket active-capital basis
+    # for sizing + the exposure cap when no live pUSD balance can be read
+    # (paper runs, or before the wallet is funded). Live mode reads the real
+    # pUSD wallet balance instead (docs/POLYMARKET-V2-MIGRATION.md; audit H3).
+    polymarket_paper_capital_usd: float = 100.0
     # How often (seconds) the reconciler marks open Polymarket positions to
     # the current price (no exchange stream exists; marks are stale until
     # this runs). 120s is plenty for a small, slow-moving event book.

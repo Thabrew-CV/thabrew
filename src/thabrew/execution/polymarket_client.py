@@ -73,6 +73,8 @@ class _ClobLike(Protocol):
 
     def cancel(self, order_id: str) -> Any: ...
 
+    def get_collateral_balance(self) -> Any: ...
+
 
 def _parse_price(raw: Any) -> float:
     """Coerce a CLOB get_price response ({"price": "0.40"} or a scalar)
@@ -80,6 +82,27 @@ def _parse_price(raw: Any) -> float:
     value = raw.get("price") if isinstance(raw, dict) else raw
     try:
         return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+# pUSD (like USDC) is a 6-decimal ERC-20; the CLOB balance-allowance endpoint
+# returns the collateral balance in base units (e.g. "58960000" = $58.96).
+_COLLATERAL_DECIMALS = 6
+
+
+def _parse_balance(raw: Any) -> float:
+    """Coerce a get_balance_allowance response into spendable USD.
+
+    Shape: ``{"balance": "<base-units>"}`` (6-dp base units) or a bare
+    scalar. Returns 0.0 on anything unparseable — a 0 read fails closed
+    (no PM sizing), never masquerades as funds. The caller logs the raw +
+    parsed value so the operator-present $1 live test surfaces any
+    decimals/shape mismatch immediately.
+    """
+    value = raw.get("balance") if isinstance(raw, dict) else raw
+    try:
+        return float(value) / (10 ** _COLLATERAL_DECIMALS)
     except (TypeError, ValueError):
         return 0.0
 
@@ -285,6 +308,19 @@ class PolymarketTradingClient:
             return 0.0
         return _parse_price(raw)
 
+    async def get_collateral_balance(self) -> float:
+        """Spendable pUSD collateral (USD) in the trading wallet, via the V2
+        SDK's L2 balance-allowance read. 0.0 (fail-closed) on any error —
+        a wallet that can't be read must not size a bet."""
+        try:
+            raw = await asyncio.to_thread(self._clob.get_collateral_balance)
+        except Exception as exc:
+            _log.warning("polymarket_get_balance_failed err=%s", exc)
+            return 0.0
+        bal = _parse_balance(raw)
+        _log.info("polymarket_collateral_balance usd=%.4f raw=%s", bal, raw)
+        return bal
+
     async def cancel_order(self, order_id: str) -> None:
         """Cancel a resting order. Never raises on already-cancelled/filled
         (mirrors the perp client contract)."""
@@ -385,6 +421,16 @@ class _RealClobAdapter:
         from py_clob_client_v2 import OrderPayload  # type: ignore[import-not-found]
 
         return self._c.cancel_order(OrderPayload(orderID=order_id))
+
+    def get_collateral_balance(self) -> Any:
+        from py_clob_client_v2 import (  # type: ignore[import-not-found]
+            AssetType,
+            BalanceAllowanceParams,
+        )
+
+        return self._c.get_balance_allowance(
+            BalanceAllowanceParams(asset_type=AssetType.COLLATERAL)
+        )
 
 
 __all__ = [

@@ -15,6 +15,7 @@ import pytest
 
 from thabrew.execution.polymarket_client import (
     PolymarketTradingClient,
+    _parse_balance,
     _parse_post_order_response,
     _parse_price,
 )
@@ -28,7 +29,9 @@ class FakeClob:
         self.calls: list[tuple[str, dict]] = []
         self.place_resp: Any = {"success": True, "orderID": "0xabc", "status": "matched"}
         self.price_resp: Any = {"price": "0.42"}
+        self.balance_resp: Any = {"balance": "58960000"}  # $58.96 in 6-dp base units
         self.raise_on_place: Exception | None = None
+        self.raise_on_balance: Exception | None = None
 
     def place_limit_buy(self, *, token_id: str, price: float, size: float) -> dict:
         self.calls.append(("place_limit_buy", {"token_id": token_id, "price": price, "size": size}))
@@ -43,6 +46,12 @@ class FakeClob:
     def cancel(self, order_id: str) -> Any:
         self.calls.append(("cancel", {"order_id": order_id}))
         return {"success": True}
+
+    def get_collateral_balance(self) -> Any:
+        self.calls.append(("get_collateral_balance", {}))
+        if self.raise_on_balance is not None:
+            raise self.raise_on_balance
+        return self.balance_resp
 
 
 def _resolver(mapping: dict[tuple[str, str], str | None]):
@@ -214,3 +223,30 @@ class TestParsers:
         )
         assert out.status == "cancelled"
         assert out.outcome == "no"
+
+
+# ── collateral balance (pUSD, V2 / audit H3) ─────────────────────────────────
+class TestParseBalance:
+    def test_base_units_to_usd(self):
+        assert _parse_balance({"balance": "58960000"}) == pytest.approx(58.96)
+
+    def test_scalar_base_units(self):
+        assert _parse_balance(1_000_000) == pytest.approx(1.0)
+
+    def test_garbage_is_zero(self):
+        assert _parse_balance({"nope": 1}) == 0.0
+        assert _parse_balance(None) == 0.0
+
+
+class TestGetCollateralBalance:
+    async def test_reads_and_parses(self):
+        clob = FakeClob()
+        bal = await _client(clob).get_collateral_balance()
+        assert bal == pytest.approx(58.96)
+        assert any(c[0] == "get_collateral_balance" for c in clob.calls)
+
+    async def test_error_fails_closed_to_zero(self):
+        clob = FakeClob()
+        clob.raise_on_balance = RuntimeError("rpc down")
+        bal = await _client(clob).get_collateral_balance()
+        assert bal == 0.0

@@ -124,4 +124,11 @@ class PolymarketClient(Protocol):
 
     async def get_market_price(self, market_slug: str, outcome: str) -> float: ...
 
+    async def get_collateral_balance(self) -> float:
+        """Spendable pUSD collateral (USD) in the trading wallet. 0.0 when
+        unreadable. Drives the Polymarket exposure cap + sizing off the PM
+        wallet rather than the Hyperliquid book (docs/POLYMARKET-V2-MIGRATION
+        .md; audit H3)."""
+        ...
+
     async def redeem_resolved(self, condition_id: str) -> dict[str, Any]: ...
