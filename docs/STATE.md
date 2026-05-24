@@ -94,6 +94,49 @@
 > structural arb small-real, asymmetric paper-first. Spec:
 > `docs/POLYMARKET-V2-MIGRATION.md`.
 >
+> **🚧 2026-05-24 LIVE-TEST BLOCKED on wallet/signing flow (geoblock SOLVED).**
+> Deployed V2 to VPS + installed SDK; **smoke test passed (auth + read $29.04
+> pUSD)**. But ORDER placement is blocked:
+> 1. **From the VPS:** `403 Trading restricted in your region` — Polymarket
+>    geoblocks the datacenter IP. **Fix: run locally** (operator's residential
+>    IP). Installed + configured locally; the 403 is GONE locally. ✅
+> 2. **From local, the WALLET flow fails.** On-chain truth: **all funds are in
+>    the MetaMask wallet `0x0551` — $29.04 pUSD + ~22 POL**; proxies `0x923E`
+>    (deployed contract) + `0x772a` (EOA) hold **$0**. `0x0551` itself has 23B
+>    of code = an **EIP-7702 smart EOA**.
+>    - sig type **0** (EOA, funder=0x0551) → `400 maker address not allowed,
+>      use the deposit wallet flow`.
+>    - sig type **3** (POLY_1271, funder=0x0551) → `400 the order signer address
+>      has to be the address of the API KEY` (the known early-stage SDK bug #65
+>      for the deposit-wallet/1271 path).
+> **Root issue:** Polymarket V2 requires the **deposit-wallet (proxy) flow**,
+> but the operator **withdrew all funds to a bare MetaMask smart-wallet**, which
+> isn't a valid maker; and the SDK's deposit-wallet auth is buggy. **Need from
+> operator: how they log into Polymarket for their working MANUAL account
+> (email/Google "Magic" → sig type 1 POLY_PROXY + Magic key; or MetaMask →
+> Gnosis/1271).** The bot must use that same working account, with the pUSD
+> moved back INTO it. SignatureTypeV2: EOA=0, POLY_PROXY=1, POLY_GNOSIS_SAFE=2,
+> POLY_1271=3.
+>
+> **⛔ 2026-05-24 VERDICT — PM API automation BLOCKED EXTERNALLY (not our code).**
+> `py-clob-client-v2` v1.0.1 (launched weeks ago) currently **cannot place
+> orders for any wallet type** — confirmed by ~15 OPEN issues on
+> `github.com/Polymarket/py-clob-client-v2`: #76 "SDK unusable for deposit
+> wallets", #70/71/75/77 (POLY_1271 signer/API-key bug — our exact error),
+> #48 (GNOSIS_SAFE maker rejected), #51/52/53 (even plain-EOA maker rejected),
+> #57 (deposit wallets use **Privy TSS** — keys managed by Polymarket's infra,
+> so a third-party signer fundamentally can't sign). Reads (auth, balance,
+> prices) work; **post_order is broken across the board.** No config/our-code
+> change fixes it; patching their auth/Privy signing is infeasible. **Geoblock
+> is solved (run locally).** The full V2 rebuild (tasks #88-94, 1043 tests) is
+> sound and will work once Polymarket ships a working SDK — nothing wasted.
+> **Recommendation (charter-aligned): SHELVE live PM automation. Keep the $0
+> shadow scanner running; operator trades PM MANUALLY (the UI uses Polymarket's
+> own Privy signing — his access + +46% edge are real, only the 3rd-party API
+> is blocked); revisit when the SDK is fixed.** Both PM bot-edges remain
+> unproven anyway (arb=0 opps; predictive failed on HL) — no capital should
+> chase this now.
+>
 > **2026-05-22 forensic fixes (all live on the VPS):**
 > 1. **Liquidity floor $10M -> $2M** (`min_perp_24h_volume_usd`). The $10M
 >    floor was too high for our tiny tranche and falsely rejected liquid

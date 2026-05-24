@@ -46,6 +46,12 @@ def _load_env(path: str = ".env.live") -> None:
 
 
 async def _run(slug: str, outcome: str, usd: float, confirm: bool) -> int:
+    # Windows consoles default to cp1252, which can't encode Gamma text
+    # (en-dashes etc.) — force UTF-8 so prints never crash.
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     _load_env()
     from thabrew.config.settings import get_settings
     from thabrew.data.polymarket_gamma import PolymarketGammaClient
@@ -97,7 +103,7 @@ async def _run(slug: str, outcome: str, usd: float, confirm: bool) -> int:
         shares = 5  # Polymarket protocol minimum
     cost = round(shares * ask, 4)
 
-    print("── Test order plan ─────────────────────────────────────────")
+    print("-- Test order plan ------------------------------------------")
     print(f"  market    : {slug}")
     print(f"  question  : {market.question}")
     print(f"  conditionId: {market.condition_id or '(none — redeem would be manual)'}")
@@ -105,7 +111,7 @@ async def _run(slug: str, outcome: str, usd: float, confirm: bool) -> int:
     print(f"  best ask  : ${ask:.4f}/share")
     print(f"  shares    : {shares}  (>=5 protocol min)")
     print(f"  est. cost : ${cost:.4f}")
-    print("────────────────────────────────────────────────────────────")
+    print("-------------------------------------------------------------")
 
     if not confirm:
         print("DRY-RUN — no order placed. Re-run with --confirm to place it.")
