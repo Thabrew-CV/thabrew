@@ -55,13 +55,15 @@ dev = [
     "freezegun>=1.5",
     "respx>=0.21",                  # httpx mocking
 ]
-# Polymarket live trading (Phase 7.5). Optional: the bot's core (perps)
-# runs without it; the Polymarket execution client lazily imports these
-# only when constructed from live credentials. `py-clob-client` is the
-# official Polymarket SDK (note: archived upstream in favour of a v2
-# client — we isolate it behind an adapter to ease the future swap).
+# Polymarket live trading (Phase 7.5; migrated to CLOB V2 on 2026-05-24).
+# Optional: the bot's core (perps) runs without it; the Polymarket
+# execution client lazily imports these only when constructed from live
+# credentials. `py-clob-client-v2` is the official Polymarket SDK for
+# CLOB V2 (the legacy `py-clob-client` no longer works against production
+# CLOB V2 — see docs/POLYMARKET-V2-MIGRATION.md). It is isolated behind
+# the `_RealClobAdapter` so the SDK swap is a one-class change.
 polymarket = [
-    "py-clob-client>=0.17",
+    "py-clob-client-v2>=1.0.1",
     "web3>=6.0",                    # on-chain redemption (CTF) via Polygon RPC
 ]
 

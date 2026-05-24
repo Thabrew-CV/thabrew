@@ -7,7 +7,7 @@ outcome shares, **no leverage, no exchange stop/tp**, capped loss =
 entry cost — so it does NOT implement the perp `ExchangeClient` contract.
 
 Design (mirrors `hyperliquid_client.py`):
-  - The underlying SDK (`py-clob-client`) is synchronous; we wrap calls
+  - The underlying SDK (`py-clob-client-v2`) is synchronous; we wrap calls
     in `asyncio.to_thread` to keep the public surface async.
   - **All SDK interaction is isolated behind the `_ClobLike` adapter**,
     whose methods take plain Python types (no SDK classes). Tests inject
@@ -15,8 +15,15 @@ Design (mirrors `hyperliquid_client.py`):
     `from_credentials()` which lazily imports the SDK. This means the
     whole client + its tests run with the SDK *not installed* — the
     import only happens when live credentials are wired.
-  - `py-clob-client` is archived upstream (a v2 client exists); keeping
-    the SDK behind the adapter makes a future swap a one-class change.
+  - Migrated to **CLOB V2** on 2026-05-24 (`docs/POLYMARKET-V2-MIGRATION.md`):
+    the legacy `py-clob-client` (V1) no longer works against production.
+    Because the SDK lives behind this one adapter, the swap was the
+    "one-class change" the original design anticipated — the protocol
+    (`_ClobLike`), the public client surface, and every test are unchanged.
+    The V2 SDK handles the new EIP-712 domain/struct, pUSD collateral, and
+    builder-code attribution internally; the adapter only maps our
+    plain-typed calls onto `create_and_post_order` / `get_price` /
+    `cancel_order` / `get_balance_allowance`.
 
 Order semantics (docs/03-risk-rules.md → "Order placement contract
 (Polymarket)"): place a GTC limit at/below `max_price`; the CLOB either
@@ -154,17 +161,26 @@ class PolymarketTradingClient:
         private_key: str,
         funder_address: str,
         token_resolver: TokenResolver,
-        signature_type: int = 1,
+        signature_type: int = 0,
         host: str = _DEFAULT_HOST,
         chain_id: int = _POLYGON_CHAIN_ID,
         redeemer: Redeemer | None = None,
+        builder_code: str | None = None,
     ) -> PolymarketTradingClient:
-        """Construct a live client. Lazily imports `py-clob-client` (not a
+        """Construct a live client. Lazily imports `py-clob-client-v2` (not a
         core dependency — install the `polymarket` extra). Tests never hit
-        this path; they construct the class with a fake `clob`."""
+        this path; they construct the class with a fake `clob`.
+
+        ``signature_type`` defaults to **0 (EOA)** — the operator's funds sit
+        in a MetaMask EOA, where signer == funder == the wallet holding pUSD;
+        this also sidesteps the V2 SDK's proxy-auth bug (issue #65). Set 1/2
+        only for email-magic / Gnosis-Safe proxy wallets.
+        ``builder_code`` is an optional bytes32 builder-fee attribution code.
+        """
         clob = _build_real_clob_adapter(
             private_key=private_key, funder=funder_address,
             signature_type=signature_type, host=host, chain_id=chain_id,
+            builder_code=builder_code,
         )
         return cls(clob=clob, token_resolver=token_resolver, redeemer=redeemer)
 
@@ -296,62 +312,79 @@ def _build_real_clob_adapter(
     signature_type: int,
     host: str,
     chain_id: int,
+    builder_code: str | None = None,
 ) -> _ClobLike:
-    """Build the real SDK-backed adapter. Imports `py-clob-client` lazily
-    so the package is only required when going live."""
-    from py_clob_client.client import ClobClient  # type: ignore[import-not-found]
+    """Build the real SDK-backed adapter. Imports `py-clob-client-v2`
+    lazily so the package is only required when going live.
 
-    clob = ClobClient(
-        host, key=private_key, chain_id=chain_id,
-        signature_type=signature_type, funder=funder,
+    Two-step auth (V2, `docs/POLYMARKET-V2-MIGRATION.md`): construct with the
+    private key (L1), derive the API creds, then re-attach them for L2 order
+    placement. The V2 SDK signs the new Exchange domain/order-struct, resolves
+    pUSD collateral, and per-token tick-size / neg-risk internally.
+    """
+    from py_clob_client_v2 import (  # type: ignore[import-not-found]
+        BuilderConfig,
+        ClobClient,
     )
-    clob.set_api_creds(clob.create_or_derive_api_creds())
+
+    builder_config = (
+        BuilderConfig(builder_code=builder_code) if builder_code else None
+    )
+    clob = ClobClient(
+        host, chain_id, key=private_key,
+        signature_type=signature_type, funder=funder,
+        builder_config=builder_config,
+        retry_on_error=True,  # auto-retry the V2 order-version-mismatch (issue #336)
+    )
+    clob.set_api_creds(clob.create_or_derive_api_key())
     return _RealClobAdapter(clob)
 
 
 class _RealClobAdapter:
-    """Adapts the synchronous `py-clob-client` ClobClient to `_ClobLike`,
-    keeping all SDK types (OrderArgs/OrderType/BUY) out of the rest of the
-    module."""
+    """Adapts the synchronous `py-clob-client-v2` ClobClient to `_ClobLike`,
+    keeping all SDK types (OrderArgs/OrderType/Side/...) out of the rest of
+    the module. `options=PartialCreateOrderOptions()` lets the SDK auto-resolve
+    each token's tick-size and neg-risk (→ correct Exchange domain)."""
 
     def __init__(self, clob: Any) -> None:
         self._c = clob
 
+    def _place(
+        self, *, token_id: str, price: float, size: float, buy: bool
+    ) -> dict[str, Any]:
+        from py_clob_client_v2 import (  # type: ignore[import-not-found]
+            OrderArgs,
+            OrderType,
+            PartialCreateOrderOptions,
+            Side,
+        )
+
+        side = Side.BUY if buy else Side.SELL
+        return self._c.create_and_post_order(
+            order_args=OrderArgs(
+                token_id=token_id, price=price, size=size, side=side
+            ),
+            options=PartialCreateOrderOptions(),
+            order_type=OrderType.GTC,
+        )
+
     def place_limit_buy(
         self, *, token_id: str, price: float, size: float
     ) -> dict[str, Any]:
-        from py_clob_client.clob_types import (  # type: ignore[import-not-found]
-            OrderArgs,
-            OrderType,
-        )
-        from py_clob_client.order_builder.constants import (  # type: ignore[import-not-found]
-            BUY,
-        )
-
-        args = OrderArgs(token_id=token_id, price=price, size=size, side=BUY)
-        signed = self._c.create_order(args)
-        return self._c.post_order(signed, OrderType.GTC)
+        return self._place(token_id=token_id, price=price, size=size, buy=True)
 
     def place_limit_sell(
         self, *, token_id: str, price: float, size: float
     ) -> dict[str, Any]:
-        from py_clob_client.clob_types import (  # type: ignore[import-not-found]
-            OrderArgs,
-            OrderType,
-        )
-        from py_clob_client.order_builder.constants import (  # type: ignore[import-not-found]
-            SELL,
-        )
-
-        args = OrderArgs(token_id=token_id, price=price, size=size, side=SELL)
-        signed = self._c.create_order(args)
-        return self._c.post_order(signed, OrderType.GTC)
+        return self._place(token_id=token_id, price=price, size=size, buy=False)
 
     def get_price(self, token_id: str, side: str) -> Any:
         return self._c.get_price(token_id, side)
 
     def cancel(self, order_id: str) -> Any:
-        return self._c.cancel(order_id)
+        from py_clob_client_v2 import OrderPayload  # type: ignore[import-not-found]
+
+        return self._c.cancel_order(OrderPayload(orderID=order_id))
 
 
 __all__ = [
