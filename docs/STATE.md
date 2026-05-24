@@ -50,6 +50,25 @@
 > enabled (service not restarted with creds → live PM path dormant; only the
 > $0-risk shadow runs). HL key/creds untouched.
 >
+> **🚨 2026-05-23 ROOT CAUSE FOUND — Polymarket migrated to CLOB V2; our PM
+> layer is built on the now-DEFUNCT V1 SDK.** Per Polymarket's own
+> `docs.polymarket.com/v2-migration`: the legacy `py-clob-client` (what
+> `execution/polymarket_client.py` uses, installed v0.34.6) "no longer works
+> against production CLOB V2." Collateral changed **USDC.e → pUSD** (wrap via
+> Collateral Onramp `0x93070a847efef7f70739046a929d47a521f5b8ee`); the new
+> SDK is **`py-clob-client-v2`**; order signing changed (V2 verifyingContract,
+> domain version 1→2, new order struct: drop taker/expiration/nonce/
+> feeRateBps, add timestamp/metadata/builder; fees set at match time;
+> builderCode replaces POLY_BUILDER_* headers). **This is why the bot reads
+> $0 and can't trade — it's talking to a Polymarket that no longer exists.**
+> Operator's withdrawn funds are now $58.96 **native USDC** at EOA `0x0551`
+> (0 gas). **To automate PM, the entire PM execution layer must be migrated
+> to V2 (py-clob-client-v2 + pUSD wrap + new signing) — a real rebuild, on
+> top of the readiness-audit fixes (redemption wiring, cap rescale, false
+> drawdown-halt clear). Decision pending: do the V2 rebuild for an UNPROVEN
+> edge (shadow arb = 0 opps; asymmetric just failed on HL), or trade manually
+> for now.** Audit detail: `docs/POLYMARKET-READINESS-AUDIT.md`.
+>
 > **2026-05-22 forensic fixes (all live on the VPS):**
 > 1. **Liquidity floor $10M -> $2M** (`min_perp_24h_volume_usd`). The $10M
 >    floor was too high for our tiny tranche and falsely rejected liquid
