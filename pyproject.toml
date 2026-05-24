@@ -118,6 +118,7 @@ ignore = [
 # stdout via print is intentional (parallel to testnet_integration_check.py).
 "src/thabrew/scripts/pm_v2_smoketest.py" = ["T201"]
 "src/thabrew/scripts/pm_v2_test_order.py" = ["T201"]
+"src/thabrew/scripts/pm_v2_api_watch.py" = ["T201"]
 
 [tool.ruff.format]
 quote-style = "double"
