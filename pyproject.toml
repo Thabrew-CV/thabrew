@@ -114,6 +114,10 @@ ignore = [
 # Operator-facing one-shot CLI; structured output to stdout via print is
 # intentional (parallel to show_candle.py's click.echo pattern).
 "src/thabrew/scripts/testnet_integration_check.py" = ["T201"]
+# Operator-facing one-shot V2 smoke test + live test-order CLIs; structured
+# stdout via print is intentional (parallel to testnet_integration_check.py).
+"src/thabrew/scripts/pm_v2_smoketest.py" = ["T201"]
+"src/thabrew/scripts/pm_v2_test_order.py" = ["T201"]
 
 [tool.ruff.format]
 quote-style = "double"
