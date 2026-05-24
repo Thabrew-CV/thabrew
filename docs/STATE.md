@@ -137,6 +137,18 @@
 > unproven anyway (arb=0 opps; predictive failed on HL) — no capital should
 > chase this now.
 >
+> **2026-05-24 PATCH ATTEMPT (operator-requested) — CONFIRMED UNPATCHABLE
+> client-side.** On-chain verified `0x923E.owner() == EOA 0x0551` (it IS the
+> operator's Polymarket POLY_PROXY; 0x0551 is an EIP-7702 smart-EOA delegating
+> to 0x63c0c1…). Tried ALL sig types against live /order: 0 (EOA), 1
+> (POLY_PROXY, funder=0x923E), 2 (GNOSIS, funder=0x923E) → all
+> `maker address not allowed`; 3 (POLY_1271, funder=0x0551) → `signer != API
+> key`. Matches the community's exhausted workaround list (#76): the block is
+> SERVER-SIDE (`/auth/api-key` is ECDSA-only, binds creds to the EOA; the proxy
+> maker is never authorized). Raw-HTTP / patched-headers / monkey-patched
+> signer all fail upstream too. **No client patch is possible.** Revisit only
+> when Polymarket adds EIP-1271 to /auth/api-key (track issues #70/#76).
+>
 > **2026-05-22 forensic fixes (all live on the VPS):**
 > 1. **Liquidity floor $10M -> $2M** (`min_perp_24h_volume_usd`). The $10M
 >    floor was too high for our tiny tranche and falsely rejected liquid
