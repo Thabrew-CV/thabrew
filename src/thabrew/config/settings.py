@@ -66,6 +66,12 @@ class Settings(BaseSettings):
     # (paper runs, or before the wallet is funded). Live mode reads the real
     # pUSD wallet balance instead (docs/POLYMARKET-V2-MIGRATION.md; audit H3).
     polymarket_paper_capital_usd: float = 100.0
+    # Master gate for LIVE auto-execution (the arb scanner placing real
+    # orders). Default OFF: with creds present the bot still runs the shadow
+    # scanner + reconciler (marks / resolution / redemption) but places no
+    # unsupervised auto-bets — the prove-first / controlled-test posture.
+    # Flip to true only after the operator-present $1 test + #93 hardening.
+    polymarket_live_execution_enabled: bool = False
     # Minimum native POL (gas) the wallet must hold before the redeemer will
     # broadcast an on-chain redemption tx. Below this it alerts + raises so
     # the reconciler retries later instead of sending a doomed tx (audit CR4).

@@ -206,7 +206,7 @@ class PolymarketExecutor:
         # Only persist when the CLOB actually filled (or paper fill). A
         # resting GTC with no fill is left to the reconciliation loop.
         if result.status == "filled" and result.filled_shares > 0:
-            await self._persist_position(proposed, verdict, result)
+            await self._persist_position(proposed, verdict, result, state)
             await self._safe_alert("polymarket_executed", {
                 "market_slug": proposed.market_slug,
                 "outcome": proposed.outcome,
@@ -272,15 +272,21 @@ class PolymarketExecutor:
         proposed: ProposedPolymarketOrder,
         verdict: ApprovedPolymarketOrder,
         result: PolymarketOrderResult,
+        state: PolymarketAccountState | None = None,
     ) -> None:
         usdc_in = round(result.filled_shares * result.avg_fill_price, 6)
+        # Prefer the proposal's condition_id; fall back to the resolved market
+        # context (Gamma) so resolved winners can be redeemed on-chain (CR4).
+        condition_id = proposed.condition_id or (
+            state.condition_id if state is not None else ""
+        ) or None
         row = PolymarketPosition(
             id=str(uuid.uuid4()),
             signal_id=proposed.signal_id,
             market_slug=proposed.market_slug,
             market_question=proposed.market_question,
             outcome=proposed.outcome,
-            condition_id=proposed.condition_id,
+            condition_id=condition_id,
             token_id=proposed.token_id or result.token_id,
             entry_time=self._now(),
             entry_price=result.avg_fill_price,

@@ -233,6 +233,10 @@ class PolymarketAccountState(BaseModel):
     market_last_hour_volume_usd: float = Field(ge=0, default=0.0)
     book_depth_usd_at_max_price: float = Field(ge=0, default=0.0)
     seconds_to_resolution: float = Field(default=0.0)
+    # On-chain CTF condition id for the proposed market (from Gamma). Stamped
+    # onto the persisted position so resolved winners can be redeemed on-chain
+    # (audit CR4). Empty when unknown.
+    condition_id: str = ""
 
 
 class ApprovedPolymarketOrder(BaseModel):

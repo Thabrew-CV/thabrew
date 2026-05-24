@@ -1187,6 +1187,7 @@ class _RuntimeHandle:
                     market_last_hour_volume_usd=0.0,
                     book_depth_usd_at_max_price=depth,
                     seconds_to_resolution=secs,
+                    condition_id=(gm.condition_id if gm else ""),
                 )
 
             pm_executor = PolymarketExecutor(
@@ -1234,20 +1235,31 @@ class _RuntimeHandle:
                 approve on the small wallet (audit H1)."""
                 return _RC().polymarket_max_total_exposure_pct * await _pm_balance()
 
-            arb_cb = make_arb_on_opportunity(
-                executor=pm_executor,
-                open_arb_count_provider=_open_arb_count,
-                per_position_cap_usd=_RC().polymarket_max_per_position_usd,
-                max_concurrent_arbs=2,
-                pair_budget_provider=_pm_arb_pair_budget,
-            )
-            self._pm_arb_scanner = PolymarketArbScanner(
-                gamma=pm_gamma, clob=pm_clob, on_opportunity=arb_cb,
-            )
-            self._log.info(
-                "polymarket_runtime_composed paper=%s arb_scanner=on",
-                state_is_paper,
-            )
+            # Live arb auto-execution is gated (default OFF): the reconciler +
+            # shadow scanner always run, but real auto-bets only fire when the
+            # operator flips POLYMARKET_LIVE_EXECUTION_ENABLED after the $1 test
+            # + #93 hardening. Keeps a service restart from auto-trading
+            # unsupervised (controlled-test posture).
+            if settings.polymarket_live_execution_enabled:
+                arb_cb = make_arb_on_opportunity(
+                    executor=pm_executor,
+                    open_arb_count_provider=_open_arb_count,
+                    per_position_cap_usd=_RC().polymarket_max_per_position_usd,
+                    max_concurrent_arbs=2,
+                    pair_budget_provider=_pm_arb_pair_budget,
+                )
+                self._pm_arb_scanner = PolymarketArbScanner(
+                    gamma=pm_gamma, clob=pm_clob, on_opportunity=arb_cb,
+                )
+                self._log.info(
+                    "polymarket_runtime_composed paper=%s arb_scanner=on", state_is_paper,
+                )
+            else:
+                self._log.info(
+                    "polymarket_runtime_composed paper=%s arb_scanner=OFF "
+                    "(reconciler+shadow only; POLYMARKET_LIVE_EXECUTION_ENABLED=false)",
+                    state_is_paper,
+                )
 
         orchestrator = ApprovalOrchestrator(
             approval_manager=approval_manager,

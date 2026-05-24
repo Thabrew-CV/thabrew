@@ -42,6 +42,9 @@ class GammaMarket(BaseModel):
 
     slug: str
     question: str
+    # On-chain CTF condition id (bytes32 hex) — needed to redeem resolved
+    # winners on-chain (audit CR4). Empty when Gamma omits it.
+    condition_id: str = ""
     # CLOB ERC-1155 token ids for the two binary outcomes, [YES, NO].
     token_ids: list[str] = Field(default_factory=list)
     # Best last-trade / mid prices Gamma reports, [YES, NO]; may be empty
@@ -115,6 +118,7 @@ def parse_gamma_market(raw: dict[str, Any]) -> GammaMarket | None:
     return GammaMarket(
         slug=str(slug),
         question=str(raw.get("question") or raw.get("title") or "").strip(),
+        condition_id=str(raw.get("conditionId") or raw.get("condition_id") or "").strip(),
         token_ids=_parse_str_list(raw.get("clobTokenIds") or raw.get("token_ids")),
         outcome_prices=_parse_float_list(raw.get("outcomePrices") or raw.get("outcome_prices")),
         volume_24h_usd=_coerce_float(raw.get("volume24hr") or raw.get("volume_24h")),
